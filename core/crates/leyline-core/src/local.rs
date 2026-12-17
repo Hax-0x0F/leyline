@@ -396,6 +396,11 @@ pub struct LocalState {
     /// workspace data, so each person keeps their own.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub last_access: BTreeMap<Id, String>,
+    /// Whether the person turned the reachability checks off for this
+    /// workspace on this computer (ADR 0033). Off is stored; on, the default,
+    /// is not. The results themselves are never stored.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reachability_off: bool,
     /// Emergency marks and accounts that this computer has seen.
     #[serde(default, skip_serializing_if = "is_empty_record")]
     pub emergency: EmergencyRecord,
@@ -417,6 +422,12 @@ pub struct LocalState {
 /// Whether `id` can be an access entry's id: the schema's slug.
 fn access_id_is_valid(id: &str) -> bool {
     crate::slots::slot_name_is_valid(id)
+}
+
+// serde's `skip_serializing_if` passes a reference.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 fn is_empty_record(record: &EmergencyRecord) -> bool {
@@ -450,6 +461,7 @@ impl LocalState {
             bindings: BTreeSet::new(),
             stopped: BTreeSet::new(),
             last_access: BTreeMap::new(),
+            reachability_off: false,
             emergency: EmergencyRecord::default(),
             kdbx: BTreeMap::new(),
             vaultwarden: BTreeMap::new(),
@@ -524,6 +536,21 @@ impl LocalState {
         }
         self.last_access.insert(resource, access.to_owned());
         true
+    }
+
+    /// Whether the reachability checks are on for this workspace on this
+    /// computer. They are, unless the person turned them off.
+    #[must_use]
+    pub fn reachability_on(&self) -> bool {
+        !self.reachability_off
+    }
+
+    /// Turns the reachability checks on or off for this workspace on this
+    /// computer. Returns whether the state changed.
+    pub fn set_reachability_on(&mut self, on: bool) -> bool {
+        let changed = self.reachability_off == on;
+        self.reachability_off = !on;
+        changed
     }
 
     /// The state in its stored form: a JSON object with `format` and the

@@ -130,6 +130,21 @@ that file might set the colour: it never skips a level, as `resolve_resource`
 does not. `ResolvedResource::colour` holds the same value. A location does not
 take its space's colour.
 
+### Reachability
+
+`reachability` (ADR 0033, section 5) checks whether something answers a TCP
+connection to an access entry's address and port. It closes the connection
+when the handshake ends, sends no data and never logs in. **"Reachable" means
+that something answered, not that it is the right device.**
+
+- `reachability_plan(&ResolvedAccess)` says what to do for an entry: connect to a `ReachabilityTarget`, or skip it with a `ReachabilityReason`. A `direct` route or none is checked, at `host` and `port` (the protocol's default when none is set: 22 for `ssh` and `sftp`, 23, 3389, 5900, and 8291 for WinBox, which the [MikroTik manual](https://manual.mikrotik.com/docs/management-tools/winbox.md) gives; a web entry uses its URL's host and port, else 443 or 80). A `jump`, `external` or `any` route, and a route that cannot be read, give unknown with the reason ("Not checked: behind a jump host"). An `mcp` entry is never checked. A loopback address is never checked, as a web entry never opens one.
+- `check_reachability_targets` and `probe_reachability` do the connecting: **at most 8 at a time, 3 seconds each (name lookup included), no retry**. The core has no async runtime, so they run on plain threads, and add no dependency. A name is looked up on a helper thread, so a slow resolver cannot hold a check past its limit; that thread ends when the resolver does.
+- `ReachabilityBoard` keeps the results **in memory only**: never in the workspace, an event, a history or local state. `check_resources(&workspace, &ids, ReachabilitySettings)` plans, checks and stores every entry of the resources. The shell triggers it: when a workspace opens, when a resource is selected, and every 2 minutes for the resources it shows. `reachability_summary` gives a resource's mark: reachable if any entry answered, unreachable if some were checked and none answered, else unknown.
+- **The off switch** is local state for each workspace on this computer ([local state](local-state.md#reachability-switch)). Off, `ReachabilitySettings { on: false, .. }` connects to nothing, gives "Checks off" for every entry and clears the board.
+- A `ReachabilityReason` has an English `text()`, such as "Port 22 refused", "No answer in 3 s" or "Checks off", and a variant for a shell that translates.
+
+**Local Network permission on macOS** (a hypothesis, not tested: the dialog was not brought up on purpose). macOS asks for this permission when an app connects to an address on the local network, so the first check could bring the dialog up before the person's first Connect. `LocalNetwork::AfterFirstConnect` prevents it: a target whose address is private (10/8, 172.16/12, 192.168/16), link-local, multicast, in 100.64/10, or IPv6 unique local or link-local (`is_local_network`), or whose name ends in `.local`, is not connected to, and is unknown with "Not checked until the first Connect". A name is looked up first and the address it gives counts; the lookup goes through the system resolver, which is not the app's own connection (also a hypothesis). The shell switches to `LocalNetwork::Allowed` after the person's first Connect to a local address, which is when the dialog may appear and the person answers it. The core cannot ask macOS whether the permission is granted: there is no public call for it. If it is denied, a connection to a local address fails, as "No route to the host" (also a hypothesis), which cannot be told from a real missing route.
+
 ### Queries
 
 What a shell shows of a workspace comes from these rules, so every shell

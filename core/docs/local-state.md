@@ -21,6 +21,17 @@ secret values.**
 - **No lost change:** `save_local_state` takes the version the state was loaded from (the SHA-256 of its bytes, or `Absent`), reads the item again, and refuses with `Changed` if it differs. A keychain has no compare-and-swap, so a write between that read and the save is not detected; Leyline writes local state from one place.
 - **Stops are kept** for every caller, so after a restart nothing tries an entry again by itself until a person does (decided on 2026-12-02).
 
+### Reachability switch
+
+`reachability_off` turns the reachability checks off for one workspace on this computer
+([ADR 0033](../../docs/adr/0033-main-window-layout-and-look.md#5-how-reachability-is-checked)).
+It is in the workspace's local state, so a workspace cannot change it for anyone.
+`LocalState::reachability_on` and `set_reachability_on` read and change it; the
+FFI has `Logins::reachability_checks_on` and `set_reachability_checks_on`. On is the default and
+is not stored. The state's format is still `leyline.local/1`, but a version that
+does not know the field refuses a state that has it (`Damaged`), as for any field
+(see "Read strictly" above). The results of the checks are never part of local state.
+
 ### Vault mappings
 
 Where each vault alias points on this computer

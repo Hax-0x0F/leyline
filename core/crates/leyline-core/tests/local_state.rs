@@ -162,6 +162,7 @@ fn alice() -> LocalState {
         .expect("same place");
     state.stop(entry("11111111-1111-4111-8111-111111111116", "ssh"));
     assert!(state.set_last_access(id("11111111-1111-4111-8111-111111111111"), "web"));
+    assert!(state.set_reachability_on(false));
     state
         .emergency
         .entries
@@ -580,6 +581,34 @@ fn a_save_never_overwrites_a_change() {
     };
     assert_eq!(*state, alice());
     save_local_state(&mut store, &state, version).expect("saved");
+}
+
+#[test]
+fn the_reachability_switch_is_local_per_workspace_and_stored_only_when_off() {
+    let mut store = MemoryStore::new();
+    let mut state = LocalState::new(place());
+    assert!(state.reachability_on(), "on by default");
+    assert!(
+        !String::from_utf8(state.encode())
+            .expect("text")
+            .contains("reachability")
+    );
+    assert!(!state.set_reachability_on(true), "no change");
+    assert!(state.set_reachability_on(false));
+    assert!(!state.set_reachability_on(false));
+    save_local_state(&mut store, &state, StoredVersion::Absent).expect("saved");
+    let Loaded::Ready { state, .. } = load_local_state(&store, &place()) else {
+        panic!("readable");
+    };
+    assert!(!state.reachability_on(), "off survives a restart");
+    assert!(
+        String::from_utf8(state.encode())
+            .expect("text")
+            .contains("\"reachability_off\":true")
+    );
+    // Another workspace's state is separate.
+    let other = LocalState::new(place());
+    assert!(other.reachability_on());
 }
 
 #[test]

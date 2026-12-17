@@ -53,6 +53,7 @@ use crate::OpenWorkspace;
 use crate::types::AccessProtocol;
 
 mod last_access;
+mod reachability;
 mod slots;
 pub use slots::*;
 

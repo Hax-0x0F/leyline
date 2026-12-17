@@ -43,6 +43,7 @@ mod markdown;
 pub mod message;
 pub mod model;
 mod query;
+mod reachability;
 mod reader;
 mod resolve;
 mod schema;
@@ -106,6 +107,14 @@ pub use mapping::{
     MappingChange, MappingField, MappingProblem, VaultMapping, named_vaults,
 };
 pub use query::{EventFile, ProblemCounts, ProblemsByFile};
+pub use reachability::{
+    Board as ReachabilityBoard, EntryKey as ReachabilityKey, LocalNetwork,
+    MAX_AT_ONCE as MAX_REACHABILITY_AT_ONCE, Plan as ReachabilityPlan, Reachability,
+    Reason as ReachabilityReason, Settings as ReachabilitySettings, State as ReachabilityState,
+    TIME_LIMIT as REACHABILITY_TIME_LIMIT, Target as ReachabilityTarget,
+    check_targets as check_reachability_targets, is_local_network, plan as reachability_plan,
+    probe as probe_reachability, reachability_summary,
+};
 pub use resolve::{
     Candidate, EffectiveColour, Level, LookupError, Place, Reference, Resolved, ResolvedAccess,
     ResolvedResource, SpaceInfo, Unresolved,

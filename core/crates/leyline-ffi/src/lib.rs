@@ -26,6 +26,7 @@ pub mod logins;
 mod notes;
 pub mod objects;
 pub mod procedures;
+pub mod reachability;
 pub mod saved;
 pub mod single_file;
 pub mod ssh;

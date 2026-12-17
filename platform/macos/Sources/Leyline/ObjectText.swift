@@ -198,6 +198,15 @@ enum ObjectText {
         level == .location ? LOf("%@, from the location", value) : LOf("%@, from the space", value)
     }
 
+    /// What the choice of no login means where it is made, as a line under
+    /// the pop-up, so that the pop-up's own value stays short (ADR 0033, #87;
+    /// HIG, Pop-up buttons: keep the values short).
+    static func noLoginNote(inherits: Bool, emergency: Bool, spaceDefaults: Bool = false) -> String {
+        if emergency { return LO("Emergency access needs its own login.") }
+        if spaceDefaults { return LO("A location may set one, or each person chooses.") }
+        return inherits ? LO("From the defaults, or each person chooses.") : LO("Each person chooses when connecting.")
+    }
+
     /// The choice of no login, worded for where it is made: in an access
     /// entry that inherits a login, in a space's defaults, where a location
     /// may still set one (the user's decision in issue #75), or where

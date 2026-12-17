@@ -321,6 +321,22 @@
         }
       }
     },
+    "A location may set one, or each person chooses.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A location may set one, or each person chooses."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokalizacja może go ustawić, albo każdy wybiera sam."
+          }
+        }
+      }
+    },
     "A name such as admin. Each person sets up their own login for it in Settings.": {
       "localizations": {
         "en": {
@@ -1329,6 +1345,22 @@
         }
       }
     },
+    "Each person chooses when connecting.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each person chooses when connecting."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy wybiera przy łączeniu."
+          }
+        }
+      }
+    },
     "Edit": {
       "localizations": {
         "en": {
@@ -1473,6 +1505,22 @@
         }
       }
     },
+    "Emergency access needs its own login.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emergency access needs its own login."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp awaryjny wymaga własnego loginu."
+          }
+        }
+      }
+    },
     "Enter a name.": {
       "localizations": {
         "en": {
@@ -1581,6 +1629,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dla %@ dostępy biorą stąd tylko trasę."
+          }
+        }
+      }
+    },
+    "From the defaults, or each person chooses.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the defaults, or each person chooses."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z wartości domyślnych, albo każdy wybiera sam."
           }
         }
       }

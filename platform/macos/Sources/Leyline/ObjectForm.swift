@@ -544,6 +544,9 @@ struct ObjectFormView: View {
             }
         }
         .formStyle(.grouped)
+        // Every field looks like one that can be typed in, also when empty,
+        // in one style (ADR 0033, issue #87; HIG, Text fields).
+        .textFieldStyle(.roundedBorder)
         .disabled(model.saving)
         .accessibilityIdentifier("object.form")
         .onAppear {
@@ -848,7 +851,7 @@ struct AccessRowSection: View {
                 field("login", note: row.login == nil && !row.emergency
                     ? ObjectText.inheritedLogin(InheritedValues.login(row.proto, context)) : nil) {
                     LoginEditor(login: $row.login, pointer: FieldPointer.access(index, "login"), choices: model.choices,
-                                noLogin: ObjectText.noLogin(inherits: inherits, emergency: row.emergency),
+                                noLogin: LO("None"), noLoginNote: ObjectText.noLoginNote(inherits: inherits, emergency: row.emergency),
                                 emergency: row.emergency, unlock: unlock, search: search)
                 }
             }
@@ -953,7 +956,7 @@ struct DefaultRowSection: View {
             if row.showsLogin {
                 field("login") {
                     LoginEditor(login: $row.login, pointer: FieldPointer.defaults(row.proto, "login"), choices: model.choices,
-                                noLogin: ObjectText.noLogin(inherits: false, emergency: false, spaceDefaults: true),
+                                noLogin: LO("None"), noLoginNote: ObjectText.noLoginNote(inherits: false, emergency: false, spaceDefaults: true),
                                 emergency: false, unlock: unlock, search: search)
                 }
             }
@@ -997,6 +1000,8 @@ struct LoginEditor: View {
     let choices: LoginChoices
     /// The words for no login, which depend on where this is.
     let noLogin: String
+    /// What no login means here, shown under the pop-up while it is chosen.
+    var noLoginNote: String?
     let emergency: Bool
     let unlock: (String) -> Void
     let search: (String) -> Void
@@ -1037,7 +1042,11 @@ struct LoginEditor: View {
             case let .shared(user, secret, key)?:
                 shared(user: user, secret: secret, key: key)
             case nil:
-                EmptyView()
+                if let noLoginNote {
+                    Text(noLoginNote).font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("object.login.\(pointer).none")
+                }
             }
         }
     }

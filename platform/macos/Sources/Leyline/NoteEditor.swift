@@ -468,6 +468,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     private let moveButton = NSButton(title: "", target: nil, action: nil)
     /// A procedure's front matter, in a sheet (issue #98).
     private let detailsButton = NSButton(title: "", target: nil, action: nil)
+    private let moreButton = NSPopUpButton(frame: .zero, pullsDown: true)
     /// Warnings at the note: conflict copies, a git operation in progress.
     private let warningRow = NSStackView()
     /// A hint that is not a warning: the section headings of a procedure.
@@ -571,10 +572,17 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         detailsButton.toolTip = LP("Edit the title, effect, owner and what the procedure applies to")
         detailsButton.setAccessibilityIdentifier("procedure.details")
         detailsButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        bar.addArrangedSubview(moveButton)
-        bar.addArrangedSubview(trashButton)
-        bar.addArrangedSubview(detailsButton)
+        // The same buttons as an object's bar: Edit and More; Save and
+        // Cancel while editing (ADR 0033, issue #107). Move, Trash and
+        // Edit Details are in More, which `updateBar` fills from these
+        // buttons' state.
+        moreButton.setAccessibilityIdentifier("note.more")
+        moreButton.setAccessibilityLabel(LO("More"))
+        moreButton.toolTip = LO("More commands for this object")
+        moreButton.controlSize = .regular
+        moreButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         bar.addArrangedSubview(editButton)
+        bar.addArrangedSubview(moreButton)
         bar.addArrangedSubview(cancelButton)
         bar.addArrangedSubview(saveButton)
         let warningIcon = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil) ?? NSImage())
@@ -755,8 +763,11 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         saveButton.keyEquivalentModifierMask = [.command]
         saveButton.isEnabled = !saving
         cancelButton.isEnabled = !saving
+        fillMoreMenu()
+        // The bar says only why nothing can be edited; the file's place is
+        // in More › Info (ADR 0033, section 6).
         if let workspace, isEditableKind, document.editable || editing {
-            ContentBar.show(NoteText.place(path: path, in: workspace), editing: editing, in: placeLabel)
+            ContentBar.show(PlaceLine(line: "", help: ""), in: placeLabel)
         } else if let refusal = workspace?.writing.refusal {
             ContentBar.show(notice: NoteText.refusal(refusal), in: placeLabel)
         } else if isProcedure {
@@ -764,6 +775,59 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         } else {
             ContentBar.show(notice: LN("This note cannot be edited."), in: placeLabel)
         }
+    }
+
+    /// More: Info, and the commands that the bar's buttons held before.
+    private func fillMoreMenu() {
+        moreButton.removeAllItems()
+        moreButton.addItem(withTitle: LO("More"))
+        func add(_ title: String, _ action: Selector, _ id: String, enabled: Bool = true, help: String? = nil) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.isEnabled = enabled
+            item.toolTip = help
+            item.setAccessibilityIdentifier(id)
+            moreButton.menu?.addItem(item)
+        }
+        if workspace != nil { add(LO("Info"), #selector(showInfo(_:)), "note.info", help: LO("Where this is saved, and who gets a change")) }
+        if !detailsButton.isHidden { add(detailsButton.title, #selector(editDetails(_:)), "procedure.details", enabled: detailsButton.isEnabled, help: detailsButton.toolTip) }
+        if !moveButton.isHidden {
+            add(LN("Rename or Move…"), #selector(moveNote(_:)), "note.move",
+                enabled: moveButton.isEnabled, help: moveButton.toolTip)
+        }
+        if !trashButton.isHidden { add(trashButton.accessibilityLabel() ?? LN("Move to Trash"), #selector(moveToTrash(_:)), "note.trash", enabled: trashButton.isEnabled, help: trashButton.toolTip) }
+        moreButton.isHidden = editing || moreButton.numberOfItems < 2
+    }
+
+    /// More › Info: the file's path, the workspace's kind, who gets a
+    /// change and what git is doing.
+    @objc private func showInfo(_ sender: Any?) {
+        guard let workspace else { return }
+        let place = NoteText.place(path: path, in: workspace)
+        let kind = workspace.isFile ? LO("one file") : LO("a folder")
+        let text = [place.line, LOf("Workspace: %@ (%@)", workspace.name, kind), place.notice, place.help]
+            .compactMap { $0 }.joined(separator: "\n\n")
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.isSelectable = true
+        label.preferredMaxLayoutWidth = 380
+        label.setAccessibilityIdentifier("note.info.text")
+        let box = NSView()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: box.topAnchor, constant: 12),
+            label.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -12),
+            label.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 12),
+            label.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -12),
+            label.widthAnchor.constraint(lessThanOrEqualToConstant: 380),
+        ])
+        let content = NSViewController()
+        content.view = box
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = content
+        popover.show(relativeTo: moreButton.bounds, of: moreButton, preferredEdge: .minY)
+        DebugBridge.log("note info shown path=\(path.debugDescription)")
     }
 
     // MARK: Links

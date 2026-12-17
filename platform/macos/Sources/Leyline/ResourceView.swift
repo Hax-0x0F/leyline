@@ -18,12 +18,24 @@ struct ResourceView: View {
     /// What a link from a note found here, and the access entry it names.
     var notice: LinkNoticeModel?
     var linkedAccess: String?
+    /// The workspace, and the sessions open now, for the state under the name.
+    var workspaceID: UUID?
+    var sessions: OpenSessions?
+    /// The entry that Return opens: the one opened last on this computer,
+    /// else the first. Asked once; until it answers, the first that opens.
+    var chooseEntry: (([AccessDetails]) async -> String?)?
     @State private var dismissedNotice: UUID?
+    @State private var primaryID: String?
     /// The widest label of all access entries: every entry's labels take
     /// this width, so the values line up from one entry to the next.
     @State private var accessLabelWidth: CGFloat = 0
     /// The page's width, so the access entries' value column fits a narrow tab.
     @State private var pageWidth: CGFloat = ViewLayout.pageWidth
+    @State private var showDetails = false
+
+    private var entries: [AccessDetails] {
+        if case let .resolved(_, _, access, _) = details.inheritance { access } else { [] }
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -40,44 +52,41 @@ struct ResourceView: View {
                     }
                     .accessibilityIdentifier("resource.problems")
                 }
-                accessSection
-                if let fields = details.fields { fieldSections(fields) }
-                childSection
-                DetailSection(title: L("History")) {
-                    if details.events.isEmpty {
-                        EmptyNote(text: L("No events"))
-                    } else {
-                        ShortList(items: details.events, limit: 5) { e in EventRow(event: e, showResource: false, actions: actions) }
-                    }
-                }
-                DetailSection(title: L("Notes")) {
-                    if notes.isEmpty {
-                        EmptyNote(text: L("No note names this resource."))
-                    } else {
+                connectList
+                // An empty section is not shown (ADR 0033, section 1).
+                if !notes.isEmpty {
+                    DetailSection(title: L("Notes")) {
                         ShortList(items: notes, limit: 6) { note in
                             OpenLink(title: D(note.title), symbol: "doc.text", identifier: "resource.note.\(note.path)", keep: { actions.keepDocument(note.path) }) { actions.openDocument(note.path) }
                         }
                     }
-                    if let add = actions.newNote {
-                        Button(LN("New Note…")) { add(details.spaceFolder, details.file) }
-                            .buttonStyle(.link)
-                            .accessibilityIdentifier("resource.newNote")
-                    }
+                    .accessibilityIdentifier("resource.notes")
                 }
-                DetailSection(title: L("Procedures")) {
-                    if details.procedures.isEmpty {
-                        EmptyNote(text: L("No procedure names this resource or its platform."))
-                    } else {
+                if !details.procedures.isEmpty {
+                    DetailSection(title: L("Procedures")) {
                         ForEach(Array(details.procedures.enumerated()), id: \.offset) { _, p in
                             OpenLink(title: D(p.title), symbol: "list.number", identifier: "resource.procedure.\(p.path)", keep: { actions.keepDocument(p.path) }) { actions.openDocument(p.path) }
                         }
                     }
-                    if let add = actions.newProcedure {
-                        Button(LPf("New Procedure for “%@”…", D(details.name))) { add(details.spaceFolder, details.file) }
-                            .buttonStyle(.link)
-                            .accessibilityIdentifier("resource.newProcedure")
-                    }
+                    .accessibilityIdentifier("resource.procedures")
                 }
+                addMenu
+                DisclosureGroup(L("Details"), isExpanded: $showDetails) {
+                    VStack(alignment: .leading, spacing: ViewLayout.sectionSpacing) {
+                        accessSection
+                        if let fields = details.fields { fieldSections(fields) }
+                        childSection
+                        DetailSection(title: L("History")) {
+                            if details.events.isEmpty {
+                                EmptyNote(text: L("No events"))
+                            } else {
+                                ShortList(items: details.events, limit: 5) { e in EventRow(event: e, showResource: false, actions: actions) }
+                            }
+                        }
+                    }
+                    .padding(.top, 8)
+                }
+                .accessibilityIdentifier("resource.moreDetails")
             }
             .padding(.horizontal, ViewLayout.margin)
             .padding(.vertical, ViewLayout.pageInset)
@@ -88,12 +97,86 @@ struct ResourceView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .onAppear { scroll(to: linkedAccess, proxy) }
         .onChange(of: linkedAccess) { _, access in scroll(to: access, proxy) }
+        .task(id: details.file) { primaryID = await chooseEntry?(entries) }
         }
     }
 
     private func scroll(to access: String?, _ proxy: ScrollViewProxy) {
         guard let access else { return }
         proxy.scrollTo("access.\(access)", anchor: .center)
+    }
+
+    // MARK: Connect
+
+    /// Whether this resource has a session open now.
+    private var hasSession: Bool {
+        guard let sessions, let workspaceID else { return false }
+        return sessions.isOpen(workspace: workspaceID, file: details.file)
+    }
+
+    /// One row for each access entry, each with its Connect. The entry that
+    /// Return opens has the prominent one; the others are standard buttons
+    /// of the same size (ADR 0033, section 1; HIG, Buttons: one prominent
+    /// button per view, distinguished by style, not size).
+    @ViewBuilder
+    private var connectList: some View {
+        switch details.inheritance {
+        case let .unavailable(reason):
+            Label(unavailableText(reason), systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        case let .resolved(_, _, access, complete):
+            let primary = access.first { $0.id == linkedAccess && SessionOpening.opens($0.protocol) }?.id
+                ?? primaryID.flatMap { id in access.first { $0.id == id && SessionOpening.opens($0.protocol) }?.id }
+                ?? access.first { SessionOpening.opens($0.protocol) }?.id
+            VStack(alignment: .leading, spacing: 10) {
+                if !complete {
+                    Label(L("Some values cannot be known, because a level that could set them cannot be read. Leyline does not guess them."), systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("resource.incomplete")
+                }
+                ForEach(Array(access.enumerated()), id: \.offset) { _, entry in
+                    ConnectRow(entry: entry, linked: entry.id == linkedAccess, prominent: entry.id == primary,
+                               open: sessions?.isOpen(workspace: workspaceID ?? UUID(), file: details.file, access: entry.id) ?? false,
+                               connect: { newTab in actions.openAccess(details.file, entry.id, newTab) })
+                        .id("access.\(entry.id)")
+                }
+            }
+            .accessibilityIdentifier("resource.connect")
+        }
+    }
+
+    /// The one "+" menu: a note, a procedure or an access entry. Not shown
+    /// where nothing can be written.
+    @ViewBuilder
+    private var addMenu: some View {
+        if actions.newNote != nil || actions.newProcedure != nil || actions.addAccess != nil {
+            Menu {
+                if let add = actions.newNote {
+                    Button(LN("New Note…")) { add(details.spaceFolder, details.file) }
+                        .accessibilityIdentifier("resource.newNote")
+                }
+                if let add = actions.newProcedure {
+                    Button(LP("New Procedure…")) { add(details.spaceFolder, details.file) }
+                        .accessibilityIdentifier("resource.newProcedure")
+                }
+                if let add = actions.addAccess {
+                    Menu(LO("Add Access Entry")) {
+                        ForEach(AccessProtocol.allForms, id: \.self) { p in
+                            Button(Format.accessProtocol(p)) { add(details.file, p) }
+                        }
+                    }
+                    .accessibilityIdentifier("resource.addAccess")
+                }
+            } label: {
+                Label(L("Add"), systemImage: "plus")
+            }
+            .menuStyle(.button)
+            .fixedSize()
+            .help(L("Add a note, a procedure or an access entry"))
+            .accessibilityIdentifier("resource.add")
+        }
     }
 
     // MARK: Child resources
@@ -129,7 +212,22 @@ struct ResourceView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(D(details.name)).font(.largeTitle).accessibilityAddTraits(.isHeader).textSelection(.enabled)
+                .accessibilityIdentifier("resource.name")
             if let fields = details.fields {
+                // What it is, in one line (ADR 0033, section 1).
+                let line = ResourceLine.text(for: fields)
+                if !line.isEmpty {
+                    Text(line).foregroundStyle(.secondary).textSelection(.enabled)
+                        .accessibilityIdentifier("resource.line")
+                }
+                if let address = fields.address {
+                    Text(D(address)).textSelection(.enabled).accessibilityIdentifier("resource.address")
+                }
+                if hasSession {
+                    Label(L("Session open"), systemImage: "checkmark.circle")
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("resource.sessionOpen")
+                }
                 if fields.status != .active {
                     Label(Format.status(fields.status), systemImage: fields.status == .discovered ? "questionmark.circle" : "info.circle")
                 }
@@ -154,46 +252,22 @@ struct ResourceView: View {
                 Label(unavailableText(reason), systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
-            case let .resolved(space, location, access, complete):
-                if !complete {
-                    Label(L("Some values cannot be known, because a level that could set them cannot be read. Leyline does not guess them."), systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("resource.incomplete")
-                }
+            case let .resolved(space, location, access, _):
                 if let problem = space.problem {
                     Text(Lf("The space's defaults cannot be read: %@.", Format.unresolved(problem))).foregroundStyle(.orange)
                 }
                 if let location, let problem = location.problem {
                     Text(Lf("The location %@ cannot be used: %@.", D(location.id), Format.unresolved(problem))).foregroundStyle(.orange)
                 }
-                if access.isEmpty {
-                    EmptyNote(text: L("No access entries"))
-                    if let add = actions.addAccess {
-                        // Adds the entry in the form, which opens at once;
-                        // nothing is written before Save.
-                        Menu(LO("Add Access Entry")) {
-                            ForEach(AccessProtocol.allForms, id: \.self) { p in
-                                Button(Format.accessProtocol(p)) { add(details.file, p) }
-                            }
-                        }
-                        .fixedSize()
-                        .accessibilityIdentifier("resource.addAccess")
-                    }
-                }
-                // The entry a link names, else the first that opens, has the
-                // prominent Connect: one likely action (HIG, Buttons).
-                let primary = access.first { $0.id == linkedAccess && SessionOpening.opens($0.protocol) }?.id
-                    ?? access.first { SessionOpening.opens($0.protocol) }?.id
+                if access.isEmpty { EmptyNote(text: L("No access entries")) }
                 ForEach(Array(access.enumerated()), id: \.offset) { _, entry in
-                    AccessEntryView(entry: entry, linked: entry.id == linkedAccess, prominent: entry.id == primary, labelWidth: accessLabelWidth, valueWidth: ViewLayout.valueWidth(page: pageWidth, label: accessLabelWidth), names: { level in
+                    AccessEntryView(entry: entry, linked: false, prominent: false, labelWidth: accessLabelWidth, valueWidth: ViewLayout.valueWidth(page: pageWidth, label: accessLabelWidth), names: { level in
                         switch level {
                         case .location: location.flatMap { $0.name.map(D) }
                         case .space: space.name.map(D)
                         default: nil
                         }
-                    }, connect: { newTab in actions.openAccess(details.file, entry.id, newTab) })
-                    .id("access.\(entry.id)")
+                    }, connect: nil)
                 }
                 if !access.isEmpty {
                     Text(L("Values are suggestions from the workspace."))
@@ -300,8 +374,9 @@ struct AccessEntryView: View {
     /// The width of the value column (`ViewLayout.valueWidth(page:label:)`).
     var valueWidth: CGFloat = ViewLayout.valueWidth
     let names: (Level) -> String?
-    /// Opens this entry; with `newTab`, in another tab.
-    var connect: (_ newTab: Bool) -> Void = { _ in }
+    /// Opens this entry; with `newTab`, in another tab. `nil`: the entry
+    /// shows its values only, as in the page's details.
+    var connect: ((_ newTab: Bool) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -313,7 +388,7 @@ struct AccessEntryView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if SessionOpening.opens(entry.protocol) {
+                if let connect, SessionOpening.opens(entry.protocol) {
                     // Never the default button: Return in this view must not
                     // connect by chance. Option opens a new tab, as a
                     // double-click in the sidebar does.
@@ -370,7 +445,7 @@ struct AccessEntryView: View {
         .background(linked ? Color.accentColor.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(linked ? .isSelected : [])
-        .accessibilityIdentifier("resource.access.\(entry.id)")
+        .accessibilityIdentifier(connect == nil ? "resource.access.\(entry.id).values" : "resource.access.\(entry.id)")
     }
 
     /// One name per entry, as the sidebar, the menus and the tab give it:
@@ -535,5 +610,100 @@ struct ProminentWhen: PrimitiveButtonStyle {
         } else {
             Button(configuration).buttonStyle(.bordered)
         }
+    }
+}
+
+/// One access entry in the page's list: its name and where it connects, and
+/// Connect. The prominent Connect is the one that Return opens; the others
+/// are standard buttons of the same size (HIG, Buttons).
+struct ConnectRow: View {
+    let entry: AccessDetails
+    var linked = false
+    var prominent = false
+    /// A session of this entry is open.
+    var open = false
+    let connect: (_ newTab: Bool) -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: Format.protocolSymbol(entry.protocol)).accessibilityHidden(true)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(SessionOpening.name(entry)).font(.body.weight(.semibold))
+                    if linked {
+                        Label(LN("Linked from a note"), systemImage: "link").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if open { Text(L("open")).font(.caption).foregroundStyle(.secondary) }
+                }
+                if let place = SessionOpening.place(entry) {
+                    Text(place).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                if entry.emergency {
+                    Label(L("Emergency access: never used automatically, and a person confirms each new connection."), systemImage: "exclamationmark.shield")
+                        .font(.callout).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !SessionOpening.opens(entry.protocol) {
+                    Text(LS("This kind of access entry does not open in this version."))
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            if SessionOpening.opens(entry.protocol) {
+                // Return connects the prominent entry; a click on any button
+                // does too, and Option opens a new tab.
+                Button(L("Connect")) { connect(NSApp.currentEvent?.modifierFlags.contains(.option) ?? false) }
+                    .buttonStyle(ProminentWhen(prominent))
+                    .keyboardShortcut(prominent ? .defaultAction : nil)
+                    .frame(minWidth: 96)
+                    .accessibilityLabel(Lf("Connect %@", SessionOpening.name(entry)))
+                    .accessibilityIdentifier("resource.access.\(entry.id).connect")
+            }
+        }
+        .padding(linked ? 8 : 0)
+        .background(linked ? Color.accentColor.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(linked ? .isSelected : [])
+        .accessibilityIdentifier("resource.access.\(entry.id)")
+    }
+}
+
+/// Which sessions are open in the window, for the state under a resource's
+/// name. The window keeps it up to date.
+@MainActor @Observable
+final class OpenSessions {
+    private(set) var entries: Set<String> = []
+
+    private static func key(_ workspace: UUID, _ file: String, _ access: String) -> String { "\(workspace)|\(file)|\(access)" }
+
+    func update(_ open: [(workspace: UUID, file: String, access: String)]) {
+        let now = Set(open.map { Self.key($0.workspace, $0.file, $0.access) })
+        if now != entries { entries = now }
+    }
+
+    func isOpen(workspace: UUID, file: String, access: String) -> Bool { entries.contains(Self.key(workspace, file, access)) }
+
+    func isOpen(workspace: UUID, file: String) -> Bool {
+        entries.contains { $0.hasPrefix("\(workspace)|\(file)|") }
+    }
+}
+
+/// The line under a resource's name: its type, category, platform with
+/// version, and its parent; a part that is empty is left out.
+enum ResourceLine {
+    static func text(for f: ResourceFields) -> String {
+        text(type: Format.resourceType(f.resourceType), category: f.category, platform: f.platform, version: f.version,
+             parent: f.parent.map { $0.name ?? $0.id })
+    }
+
+    static func text(type: String, category: String?, platform: String?, version: String?, parent: String?) -> String {
+        var parts = [type]
+        if let category { parts.append(D(category)) }
+        let system = [platform, version].compactMap { $0 }.map(D).joined(separator: " ")
+        if !system.isEmpty { parts.append(system) }
+        if let parent { parts.append(Lf("on %@", D(parent))) }
+        return parts.joined(separator: " · ")
     }
 }

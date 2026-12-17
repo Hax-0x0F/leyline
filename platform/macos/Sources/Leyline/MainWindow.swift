@@ -71,6 +71,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case noSpaces(workspace: UUID, name: String, problems: ProblemCounts, canAdd: Bool)
     }
 
+    /// The sessions open now, for the state that a resource's details show.
+    let openSessions = OpenSessions()
     private var placeholder: NSView?
     /// What `placeholder` shows, or `nil` for the tabs.
     private(set) var placeholderContent: PlaceholderContent?
@@ -699,8 +701,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             let spaceName = workspace.spaceName(details.spaceFolder)
             let node = workspace.resourceNode(file)
             let children = node.flatMap { n in workspace.space(details.spaceFolder).map { ResourceTree.children(of: n, in: $0) } } ?? []
+            let resourceID = node?.id
             let view = ResourceView(details: details, actions: actions, children: children,
-                                    canHaveChildren: node?.id != nil, notes: NoteMention.naming(id: node?.id, in: core))
+                                    canHaveChildren: resourceID != nil, notes: NoteMention.naming(id: resourceID, in: core),
+                                    workspaceID: workspace.id, sessions: openSessions,
+                                    chooseEntry: { [weak self] entries in
+                                        guard let self, let w = WorkspaceStore.shared.workspace(workspace.id) else { return nil }
+                                        return await SessionOpening.entryToOpen(w, resourceID: resourceID, entries: entries, log: false)
+                                    })
             let controller = ObjectTabController(object: .resource(file: file), workspaceID: workspace.id,
                                                  reading: Self.tabHost(view))
             // The window's subtitle is the one place that says where it is:
@@ -839,6 +847,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
         if structural { shareWidth() }
         updatePlaceholder()
+        openSessions.update(tabs.compactMap { tab in
+            guard case let .session(workspace, file, access) = tab.content, SessionOpening.isConnected(tab.controller) else { return nil }
+            return (workspace, file, access)
+        })
         if reveal || ended { revealShown() }
         updateTitle()
         updateCheckButton()

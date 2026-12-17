@@ -183,14 +183,14 @@ enum SessionOpening {
     /// for the resource on this computer, else its first that opens. Read
     /// from local state off the main thread; without logins (no workspace
     /// id, a locked or declined keychain) the first.
-    static func entryToOpen(_ workspace: LoadedWorkspace, resourceID: String?, entries: [AccessDetails]) async -> String? {
+    static func entryToOpen(_ workspace: LoadedWorkspace, resourceID: String?, entries: [AccessDetails], log: Bool = true) async -> String? {
         var last: String?
         if let resourceID, case let .success(logins) = await LoginsHub.shared.logins(for: workspace) {
             last = await offMain { logins.lastAccess(resource: resourceID) }
         }
         let chosen = AccessChoice.choose(entries: entries.map(\.id), opening: Set(entries.filter { opens($0.protocol) }.map(\.id)),
                                          lastUsed: last)
-        DebugBridge.log("open resource access=\(chosen ?? "-") last=\(last ?? "-")")
+        if log { DebugBridge.log("open resource access=\(chosen ?? "-") last=\(last ?? "-")") }
         return chosen
     }
 

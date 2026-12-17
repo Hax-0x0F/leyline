@@ -59,3 +59,13 @@ extension NoteEditingTests {
         #expect(main.tabs.count == 2)
     }
 }
+
+/// The line under a resource's name leaves out what is empty.
+@Suite struct ResourceLineTests {
+    @Test func leavesOutEmptyParts() {
+        #expect(ResourceLine.text(type: "Service", category: "fileserver", platform: "truenas", version: nil, parent: "Woland")
+            == "Service · fileserver · truenas · " + Lf("on %@", "Woland"))
+        #expect(ResourceLine.text(type: "Device", category: nil, platform: "routeros", version: "7.16", parent: nil) == "Device · routeros 7.16")
+        #expect(ResourceLine.text(type: "Device", category: nil, platform: nil, version: nil, parent: nil) == "Device")
+    }
+}

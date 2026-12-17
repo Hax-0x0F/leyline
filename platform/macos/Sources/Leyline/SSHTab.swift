@@ -97,6 +97,9 @@ final class SSHTabController: NSViewController {
     /// does not leave a blank terminal that looks ready for typing (issue
     /// #89; HIG, Feedback: tell people the state; the bar says why).
     let placeholder = NSTextField(labelWithString: "")
+    /// What the tab shows while no session is on screen, and while it
+    /// connects (ADR 0033, section 2).
+    let overlay = SessionOverlayHost()
 
     /// The running OpenSSH, behind a lock: the terminal's replies to
     /// queries reach it from the PTY queue.
@@ -200,6 +203,13 @@ final class SSHTabController: NSViewController {
         root.addSubview(line)
         root.addSubview(terminal)
         root.addSubview(placeholder)
+        overlay.install(in: root, over: terminal)
+        overlay.model.connect = { [weak self] in self?.connectAgain(nil) }
+        overlay.model.cancel = { [weak self] in self?.disconnect(nil) }
+        overlay.model.close = { [weak self] in
+            guard let self else { return }
+            NSApp.sendAction(#selector(MainWindowController.closeTab(_:)), to: nil, from: self)
+        }
         NSLayoutConstraint.activate([
             bar.topAnchor.constraint(equalTo: root.topAnchor),
             bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -277,6 +287,7 @@ final class SSHTabController: NSViewController {
         logInAsButton.isHidden = !canLogInAs || state == .ended(.rejected)
         terminal.showsCursor = state.isRunning
         updatePlaceholder()
+        updateOverlay(message: text)
         // After the buttons: the bar's height depends on which of them show.
         bar.set(state: text, target: barTarget)
         terminal.acceptsInput = state.isRunning
@@ -285,10 +296,38 @@ final class SSHTabController: NSViewController {
         DebugBridge.log("ssh state \(debugState)")
     }
 
+    /// The overlay: name, address, what went wrong, and Connect or Reconnect
+    /// over an empty terminal with no session; the step and Cancel while it
+    /// connects. A session that ended keeps its text and the bar's buttons.
+    private func updateOverlay(message: String) {
+        let model = overlay.model
+        let empty = engine.screenText().allSatisfy(\.isWhitespace)
+        model.name = resourceName
+        model.address = targetText
+        switch state {
+        case .checkingHostKey, .choosingLogin, .connecting:
+            model.phase = .connecting
+            model.step = message
+        case .connected:
+            model.phase = .hidden
+        case .idle:
+            model.phase = empty ? .notConnected : .hidden
+            model.message = nil
+            model.connectTitle = L("Connect")
+        case .ended, .unreachable, .stopped:
+            model.phase = empty ? .notConnected : .hidden
+            model.message = message
+            model.connectTitle = state == .ended(.rejected) ? LS("Log In Again…") : L("Reconnect")
+        }
+        model.canConnect = canConnect
+        overlay.update()
+    }
+
     /// Shows the placeholder over an empty terminal while no session runs.
     /// A session that ended keeps its text, and no placeholder covers it.
     private func updatePlaceholder() {
-        let empty = !state.isRunning && engine.screenText().allSatisfy(\.isWhitespace)
+        // The overlay says it now.
+        let empty = false
         placeholder.isHidden = !empty
         guard empty else { return }
         placeholder.stringValue = switch state {
@@ -938,7 +977,8 @@ final class SSHTabController: NSViewController {
         case let .stopped(_, hard): hard ? "stopped-hard" : "stopped"
         case .unreachable: "stopped"
         }
-        let placeholderText = placeholder.isHidden ? "-" : placeholder.stringValue
+        // What covers the empty terminal: the overlay's message or step.
+        let placeholderText = overlay.model.phase == .hidden ? "-" : (overlay.model.message ?? overlay.model.step)
         return "state=\(name) target=\(targetText.debugDescription) kind=\(kind) kex=\(keyExchange ?? "-") "
             + "refusal=\(refusal?.code ?? "-") cursor=\(terminal?.showsCursor ?? false) placeholder=\(placeholderText.debugDescription)"
     }

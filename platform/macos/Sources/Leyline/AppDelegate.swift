@@ -36,7 +36,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             // the one shown.
             let asked = pendingOpen
             pendingOpen = []
-            if asked.isEmpty, let last = WorkspaceStore.shared.workspaces.last { main.didOpen(last) }
+            // The tabs of the last quit come back, none of them connected;
+            // without any, the last workspace's first space shows.
+            let came = asked.isEmpty && main.restoreTabs()
+            main.remembersTabs = true
+            if asked.isEmpty, let last = WorkspaceStore.shared.workspaces.last {
+                main.didOpen(last, showingStart: !came)
+            }
             for url in asked { await open(url) }
             main.sidebar.focusTree()
         }

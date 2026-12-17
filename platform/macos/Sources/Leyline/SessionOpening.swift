@@ -447,8 +447,10 @@ extension MainWindowController {
     /// store and logins.
     /// `logInAs`: an SSH or SFTP entry connects with the picker opened on
     /// the person's request (Log In As…).
+    /// `connect: false` opens the tab without connecting, as a tab restored at
+    /// launch is (ADR 0033, section 2).
     func openAccess(_ workspace: LoadedWorkspace, file: String, accessID: String, newTab: Bool = false,
-                    logInAs: Bool = false) {
+                    logInAs: Bool = false, connect: Bool = true) {
         let content = TabContent.session(workspace: workspace.id, file: file, access: accessID)
         guard let details = workspace.core.resource(file: file) else { return }
         let resourceName = D(details.name)
@@ -480,16 +482,18 @@ extension MainWindowController {
             return
         }
         if entryProtocol == .rdp {
-            openRDP(workspace, file: file, accessID: accessID, details: details, logInAs: logInAs)
+            openRDP(workspace, file: file, accessID: accessID, details: details, logInAs: logInAs, connect: connect)
             return
         }
         if isWeb {
-            openWeb(workspace, file: file, accessID: accessID, details: details)
+            openWeb(workspace, file: file, accessID: accessID, details: details, connect: connect)
             return
         }
         switch workspace.core.sshTarget(file: file, accessId: accessID) {
         case let .refused(reason):
-            refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason))
+            // A tab restored at launch that cannot open is left out, with
+            // no alert before the person has done anything.
+            if connect { refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason)) }
         case let .ready(target):
             let entry = SessionOpening.entries(workspace, file)?.first { $0.id == accessID }
             let accessName = entry.map(SessionOpening.name) ?? D(accessID)
@@ -506,16 +510,25 @@ extension MainWindowController {
             }
             addTab(tab)
             DebugBridge.log("ssh tab opened access=\(accessID)")
-            controller.connect(logInAs: logInAs && controller.canLogInAs)
+            wireOverlay(controller.overlay.model, workspace: workspace, file: file, details: details)
+            if connect { controller.connect(logInAs: logInAs && controller.canLogInAs) }
         }
     }
 
-    private func openWeb(_ workspace: LoadedWorkspace, file: String, accessID: String, details: ResourceDetails) {
+    /// Gives a session tab's overlay the notes that name its resource and a
+    /// way to open them.
+    func wireOverlay(_ model: SessionOverlayModel, workspace: LoadedWorkspace, file: String, details: ResourceDetails) {
+        model.notes = NoteMention.naming(id: workspace.resourceNode(file)?.id, in: workspace.core)
+        let id = workspace.id
+        model.openNote = { [weak self] path in self?.show(.document(workspace: id, path: path)) }
+    }
+
+    private func openWeb(_ workspace: LoadedWorkspace, file: String, accessID: String, details: ResourceDetails, connect: Bool = true) {
         let resourceName = D(details.name)
         switch workspace.core.webTarget(file: file, accessId: accessID) {
         case let .refused(reason):
             DebugBridge.log("web refused reason=\(SessionOpening.debugName(reason))")
-            refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason))
+            if connect { refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason)) }
         case let .ready(target):
             let entry = SessionOpening.entries(workspace, file)?.first { $0.id == accessID }
             let accessName = entry.map(SessionOpening.name) ?? D(accessID)
@@ -539,7 +552,8 @@ extension MainWindowController {
             }
             addTab(tab)
             DebugBridge.log("web tab opened access=\(accessID)")
-            controller.open()
+            wireOverlay(controller.overlay.model, workspace: workspace, file: file, details: details)
+            if connect { controller.open() } else { controller.restored() }
         }
     }
 
@@ -547,7 +561,7 @@ extension MainWindowController {
     /// route, a plain host, a port that is not 0 (3389 when none is set), and
     /// the expected keys.
     private func openRDP(_ workspace: LoadedWorkspace, file: String, accessID: String, details: ResourceDetails,
-                         logInAs: Bool) {
+                         logInAs: Bool, connect: Bool = true) {
         let resourceName = D(details.name)
         guard let entry = SessionOpening.entries(workspace, file)?.first(where: { $0.id == accessID }) else {
             refuse(name: resourceName, text: SessionOpening.refusalText(SshRefusal.noAccess), debug: "no-access")
@@ -556,7 +570,7 @@ extension MainWindowController {
         let rdp: RdpTarget
         switch workspace.core.rdpTarget(file: file, accessId: accessID) {
         case let .refused(reason):
-            refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason))
+            if connect { refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason)) }
             return
         case let .ready(target):
             rdp = target
@@ -587,7 +601,8 @@ extension MainWindowController {
         }
         addTab(tab)
         DebugBridge.log("rdp tab opened access=\(accessID)")
-        controller.connect(logInAs: logInAs)
+        wireOverlay(controller.overlay.model, workspace: workspace, file: file, details: details)
+        if connect { controller.connect(logInAs: logInAs) }
     }
 
     /// Opens a VNC entry in macOS Screen Sharing, for a person only, after

@@ -40,6 +40,9 @@ final class RDPTabController: NSViewController, RDPPrompts {
     private var pasteboardCount = RDPLocal.pasteboard.changeCount
     /// The reconnect prompt while it is open.
     private var reconnectPrompt: NSAlert?
+    /// What the tab shows while no session is on screen, and while it
+    /// connects (ADR 0033, section 2).
+    let overlay = SessionOverlayHost()
 
     init(connection: RDPConnection, resourceName: String, accessName: String) {
         self.connection = connection
@@ -156,6 +159,13 @@ final class RDPTabController: NSViewController, RDPPrompts {
             sharingStrip.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             desktopView.heightAnchor.constraint(greaterThanOrEqualToConstant: 120),
         ])
+        overlay.install(in: root, over: desktopView)
+        overlay.model.connect = { [weak self] in self?.connect() }
+        overlay.model.cancel = { [weak self] in self?.connection.disconnect() }
+        overlay.model.close = { [weak self] in
+            guard let self else { return }
+            NSApp.sendAction(#selector(MainWindowController.closeTab(_:)), to: nil, from: self)
+        }
         view = root
         stateChanged()
     }
@@ -179,6 +189,31 @@ final class RDPTabController: NSViewController, RDPPrompts {
     var symbol: String {
         if case .stopped(_, true) = state { return "exclamationmark.octagon" }
         return Format.protocolSymbol(.rdp)
+    }
+
+    /// The overlay for a tab with no session on screen, and the step and
+    /// Cancel while it connects.
+    private func updateOverlay(_ text: String) {
+        let model = overlay.model
+        model.name = resourceName
+        model.address = barTarget.components(separatedBy: "\n").first ?? ""
+        switch state {
+        case .checkingIdentity, .choosingLogin, .connecting:
+            model.phase = .connecting
+            model.step = text
+        case .connected, .connectionLost, .reconnecting:
+            model.phase = .hidden
+        case .idle:
+            model.phase = .notConnected
+            model.message = nil
+            model.connectTitle = L("Connect")
+        case .ended, .stopped:
+            model.phase = .notConnected
+            model.message = text
+            if case .ended(.loginRefused) = state { model.connectTitle = LS("Log In Again…") } else { model.connectTitle = L("Reconnect") }
+        }
+        model.canConnect = connection.canConnect
+        overlay.update()
     }
 
     private func stateChanged() {
@@ -208,6 +243,7 @@ final class RDPTabController: NSViewController, RDPPrompts {
         sharingLabel.stringValue = sharingText
         sharingLabel.setAccessibilityValue(sharingText)
         bar.set(state: text, target: barTarget)
+        updateOverlay(text)
         styleTarget()
         desktopView.acceptsInput = state == .connected
         desktopView.dimmed = state != .connected

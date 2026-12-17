@@ -73,6 +73,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case noSpaces(workspace: UUID, name: String, problems: ProblemCounts, canAdd: Bool)
     }
 
+    /// Whether the open tabs are kept for the next launch: the app's window
+    /// does; windows made by tests do not.
+    var remembersTabs = false
+    var restoringTabs = false
     /// Forms of new objects that are open in a sheet. They have no tab.
     var newForms: [ObjectTabController] = []
     /// The sessions open now, for the state that a resource's details show.
@@ -264,8 +268,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// or, if it has no space, a view that says so, and its check report
     /// if the check found problems, which may say why. A new workspace has
     /// none, and gets no report window with nothing in it.
-    func didOpen(_ workspace: LoadedWorkspace) {
-        showStart(of: workspace)
+    func didOpen(_ workspace: LoadedWorkspace, showingStart: Bool = true) {
+        if showingStart { showStart(of: workspace) }
         if workspace.tree.spaces.isEmpty {
             let problems = workspace.report.summary.problems
             if problems.errors + problems.warnings > 0 {
@@ -857,6 +861,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
         if structural { shareWidth() }
         updatePlaceholder()
+        rememberTabs()
         openSessions.update(tabs.compactMap { tab in
             guard case let .session(workspace, file, access) = tab.content, SessionOpening.isConnected(tab.controller) else { return nil }
             return (workspace, file, access)

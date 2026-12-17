@@ -105,3 +105,46 @@ extension NoteEditingTests {
         #expect(main.selected?.title == "attic")
     }
 }
+
+// Tabs come back at launch, and none of them connects (ADR 0033, section 2).
+extension NoteEditingTests {
+    @Test func restoredTabsComeBackWithoutConnecting() async throws {
+        _ = NSApplication.shared
+        let main = MainWindowController()
+        main.window?.setFrameAutosaveName("")
+        let example = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/example-workspace")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-test-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: example, to: dir)
+        // The web entry goes through the local network route, so it opens.
+        let router = dir.appendingPathComponent("spaces/lab/resources/router01.yml")
+        let text = try String(contentsOf: router, encoding: .utf8)
+            .replacingOccurrences(of: "    url: https://router01.lab.example.com/\n",
+                                  with: "    url: https://router01.lab.example.com/\n    route: eeeeeeee-0000-4000-8000-000000000013\n")
+        try text.write(to: router, atomically: true, encoding: .utf8)
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(dir) else { throw CocoaError(.fileReadUnknown) }
+        defer {
+            WorkspaceStore.shared.close(workspace.id)
+            try? FileManager.default.removeItem(at: dir)
+            main.close()
+        }
+        let saved = [
+            SavedTab(workspace: workspace.dataID, kind: .document, a: "spaces/lab/notes/backups.md"),
+            SavedTab(workspace: workspace.dataID, kind: .session, a: "spaces/lab/resources/router01.yml", b: "panel"),
+            SavedTab(workspace: workspace.dataID, kind: .resource, a: "spaces/lab/resources/nas01.yml", selected: true, preview: true),
+            SavedTab(workspace: "someone-elses", kind: .resource, a: "spaces/lab/resources/router01.yml"),
+        ]
+        let data = try JSONEncoder().encode(saved)
+        #expect(try JSONDecoder().decode([SavedTab].self, from: data) == saved)
+
+        #expect(main.restoreTabs(saved))
+        #expect(main.tabs.map(\.content.kindName) == ["document", "session", "resource"])
+        #expect(main.selected?.content == .resource(workspace: workspace.id, file: "spaces/lab/resources/nas01.yml"))
+        let session = try #require(main.tabs.first { $0.content.kindName == "session" }?.controller as? WebTabController)
+        // Nothing was loaded, and the tab says so.
+        #expect(session.overlay.model.phase == .notConnected)
+        #expect(session.state == .preparing)
+        #expect(main.savedTabs().count == 3)
+    }
+}

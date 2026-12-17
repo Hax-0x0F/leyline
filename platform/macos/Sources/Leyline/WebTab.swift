@@ -60,6 +60,10 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
     let startURL: URL?
 
     private(set) var state: WebState = .preparing { didSet { stateChanged() } }
+    /// What the tab shows while it was restored at launch and nothing is
+    /// loaded yet (ADR 0033, section 2).
+    let overlay = SessionOverlayHost()
+    private var notStarted = false
     private(set) var security: WebSecurity = .none { didSet { updateBar() } }
     /// Called when the state changes, so the tab's symbol can follow.
     var onStateChange: (() -> Void)?
@@ -254,6 +258,12 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         root.addSubview(top)
         root.addSubview(container)
         root.addSubview(panel)
+        overlay.install(in: root, over: container)
+        overlay.model.connect = { [weak self] in self?.open() }
+        overlay.model.close = { [weak self] in
+            guard let self else { return }
+            NSApp.sendAction(#selector(MainWindowController.closeTab(_:)), to: nil, from: self)
+        }
         NSLayoutConstraint.activate([
             top.topAnchor.constraint(equalTo: root.topAnchor),
             top.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -285,7 +295,28 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
     var alertOwner: String { "\(resourceName) / \(accessName)" }
 
     /// Opens the entry: the warning first, if it needs one, then the page.
+    /// The tab was restored at launch: it shows what it is and Connect, and
+    /// loads nothing until the person asks.
+    func restored() {
+        notStarted = true
+        state = .preparing
+        updateOverlay()
+    }
+
+    private func updateOverlay() {
+        let model = overlay.model
+        model.name = resourceName
+        model.address = startURL.map { D($0.absoluteString) } ?? ""
+        model.phase = notStarted ? .notConnected : .hidden
+        model.message = nil
+        model.connectTitle = L("Connect")
+        model.canConnect = true
+        overlay.update()
+    }
+
     func open() {
+        notStarted = false
+        updateOverlay()
         guard state == .preparing || state.isStopped, !state.isHardStop else { return }
         if needsConsent && webView == nil {
             state = .waitingForConsent

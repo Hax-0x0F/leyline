@@ -97,9 +97,9 @@ A table of its resources comes first: Name, Address, Login, Reachability, Last C
 
 The core comes first, so that each shell slice uses a finished core function:
 
-1. **Core:** the reachability check and its local setting; the colour field (schema, a valid example, an invalid example for an unknown name and for a hex value, `docs/data-model.md`, and writing it in forms per [ADR 0023](0023-editing-workspace-objects.md)); a resource's `description` in the same way, and the line built from its fields; the merge of a merge conflict by object and field; local terminal settings.
-2. **Shell, main window:** the preview tab and tabs that stay, compact details with the description or the built line under the name, the edit sheet and Command-I, the toolbar, and the session tab's states. Folds in #87 and #107.
-3. **Shell, look:** symbols, colour, reachability marks, the terminal's palettes and settings, the session status line, and the overview table. Folds in #111.
+1. **Core:** the reachability check and its local setting; the colour field (schema, a valid example, an invalid example for an unknown name and for a hex value, `docs/data-model.md`, and writing it in forms per [ADR 0023](0023-editing-workspace-objects.md)); a resource's `description` in the same way; the merge of a merge conflict by object and field; local terminal settings.
+2. **Shell, main window:** the preview tab and tabs that stay, compact details with the line built from the resource's fields under the name, the edit sheet and Command-I, the toolbar, and the session tab's states. Folds in #87 and #107.
+3. **Shell, look:** the resource's description under the name and in the form, symbols, colour, reachability marks, the terminal's palettes and settings, the session status line, and the overview table. Folds in #111.
 4. **Shell, first launch and words:** the welcome window, the workspace made by itself, Join a Team with the HTTPS step, git words and shorter alerts. Folds in #91.
 
 Each shell slice ends with the `apple-ui-check` skill, as AGENTS.md requires for an interface milestone.

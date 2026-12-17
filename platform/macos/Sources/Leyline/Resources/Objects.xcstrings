@@ -1425,6 +1425,22 @@
         }
       }
     },
+    "Edit the file by hand: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit the file by hand: %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj plik ręcznie: %@."
+          }
+        }
+      }
+    },
     "Edit this location": {
       "localizations": {
         "en": {
@@ -1825,6 +1841,22 @@
         }
       }
     },
+    "It comes from %@, so change it there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It comes from %@, so change it there."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pochodzi z %@, więc zmień to tam."
+          }
+        }
+      }
+    },
     "It comes from %@, which owns it, so Leyline does not change it. Change it there.": {
       "localizations": {
         "en": {
@@ -1837,6 +1869,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pochodzi z %@, które nim zarządza, więc Leyline go nie zmienia. Zmień go tam."
+          }
+        }
+      }
+    },
+    "It comes from an inventory, so change it there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It comes from an inventory, so change it there."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pochodzi ze spisu, więc zmień to tam."
           }
         }
       }
@@ -3837,6 +3885,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plik nie przechodzi kontroli, więc Leyline nie może pokazać go w formularzu. Najpierw popraw jego problemy ręcznie; raport kontroli je wymienia. Plik: %@."
+          }
+        }
+      }
+    },
+    "The file does not pass its checks. Fix its problems first: the check report lists them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file does not pass its checks. Fix its problems first: the check report lists them."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik nie przechodzi kontroli. Najpierw napraw jego problemy: raport kontroli je wymienia."
           }
         }
       }

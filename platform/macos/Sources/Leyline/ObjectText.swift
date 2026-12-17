@@ -258,15 +258,15 @@ enum ObjectText {
     static func notEditable(name: String, path: String, reason: NotEditableReason, generatedBy: String?) -> (title: String, info: String) {
         switch reason {
         case .generated:
-            let owner = generatedBy.map { LOf("It comes from %@, which owns it, so Leyline does not change it. Change it there.", D($0)) }
-                ?? LO("It comes from an inventory, which owns it, so Leyline does not change it. Change it there.")
-            return (LOf("“%@” is generated", name),
-                    owner + " " + LOf("If you must, the file can be edited by hand: %@.", SafeText.line(path)))
+            // A title and one sentence (ADR 0033, section 6; HIG, Alerts).
+            let owner = generatedBy.map { LOf("It comes from %@, so change it there.", D($0)) }
+                ?? LO("It comes from an inventory, so change it there.")
+            return (LOf("“%@” is generated", name), owner)
         case .notChecked:
             return (LOf("“%@” cannot be edited here", name),
-                    LOf("The file does not pass its checks, so Leyline cannot show it in a form. Fix its problems by hand first; the check report lists them. The file is %@.", SafeText.line(path)))
+                    LO("The file does not pass its checks. Fix its problems first: the check report lists them."))
         default:
-            return (LOf("“%@” cannot be edited here", name), LOf("The file can be edited by hand: %@.", SafeText.line(path)))
+            return (LOf("“%@” cannot be edited here", name), LOf("Edit the file by hand: %@.", SafeText.line(path)))
         }
     }
 

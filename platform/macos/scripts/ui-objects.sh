@@ -202,7 +202,7 @@ echo "== 5. refusals: generated, and not checked"
 n=$(lines)
 "$ui" object-edit >/dev/null
 wait_log "$n" "alert shown title=\"$(T '“%@” is generated' vm02)\""
-"$ui" alert | grep -qF "$(T 'If you must, the file can be edited by hand: %@.' --prefix)" || fail "the refusal does not say that the file can be edited by hand"
+"$ui" alert | grep -qF "$(T 'It comes from %@, so change it there.' --prefix)" || "$ui" alert | grep -qF "$(T 'It comes from an inventory, so change it there.')" || fail "the refusal does not say where to change it"
 "$ui" snapshot objects-generated >/dev/null
 "$ui" alert-press 0
 state_has "editing=false"
@@ -210,7 +210,7 @@ state_has "editing=false"
 n=$(lines)
 "$ui" object-edit >/dev/null
 wait_log "$n" "object refused path=\"spaces/lab/resources/broken.yml\" reason=notChecked"
-"$ui" alert | grep -qF "$(T 'The file does not pass its checks, so Leyline cannot show it in a form. Fix its problems by hand first; the check report lists them. The file is %@.' --prefix)" || fail "the refusal does not say why"
+"$ui" alert | grep -qF "$(T 'The file does not pass its checks. Fix its problems first: the check report lists them.')" || fail "the refusal does not say why"
 "$ui" alert-press 0
 state_has "editing=false"
 

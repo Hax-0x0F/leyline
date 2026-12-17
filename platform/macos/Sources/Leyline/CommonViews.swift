@@ -41,6 +41,9 @@ enum ViewLayout {
 /// What a detail view can ask the window to open, within one workspace.
 struct ViewActions {
     var openDocument: (String) -> Void = { _ in }
+    /// A double click on a note or procedure: opens it in a tab that stays
+    /// (ADR 0033, section 2).
+    var keepDocument: (String) -> Void = { _ in }
     var openResource: (String) -> Void = { _ in }
     /// Connect next to an access entry (ADR 0020, Opening a resource): opens
     /// that entry of the resource in `file`, as the sidebar's context menu
@@ -225,6 +228,8 @@ struct OpenLink: View {
     let title: String
     var symbol: String?
     var identifier: String?
+    /// A double click, for a document: opens it in a tab that stays.
+    var keep: (() -> Void)?
     let action: () -> Void
 
     var body: some View {
@@ -237,6 +242,7 @@ struct OpenLink: View {
         }
         .buttonStyle(.link)
         .accessibilityIdentifier(identifier ?? "")
+        .simultaneousGesture(TapGesture(count: 2).onEnded { keep?() })
     }
 }
 

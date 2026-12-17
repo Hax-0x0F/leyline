@@ -293,7 +293,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                     waiting.append(draft)
                     continue
                 }
-                guard show(.document(workspace: workspace.id, path: draft.note)) else {
+                guard show(.document(workspace: workspace.id, path: draft.note), keep: true) else {
                     waiting.append(draft)
                     continue
                 }
@@ -366,7 +366,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                     // it, of this path too, are kept as usual.
                     await DraftWrites.shared.remove(drafts, note: draft.note, generation: DraftGeneration.nextRemoval())
                     WorkspaceStore.shared.replace(workspace.id, with: read)
-                    show(.document(workspace: workspace.id, path: path))
+                    show(.document(workspace: workspace.id, path: path), keep: true)
                     DebugBridge.log("draft saved as new note path=\(path.debugDescription)")
                     return
                 case let .failed(.SuspectedSecrets(found)):
@@ -462,13 +462,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         return true
     }
 
-    /// Shows content in a tab: overviews and resources in the tab that follows
-    /// the sidebar, a note or procedure in its own tab.
-    /// Returns whether it could be shown.
+    /// Shows content in a tab: a resource's details, an overview or a
+    /// document in the one preview tab, which the next one replaces; with
+    /// `keep`, a document in a tab that stays. Returns whether it could be
+    /// shown.
     @discardableResult
-    func show(_ content: TabContent) -> Bool {
+    func show(_ content: TabContent, keep: Bool = false) -> Bool {
         guard let workspace = WorkspaceStore.shared.workspace(content.workspace) else { return false }
         if let existing = tabs.first(where: { $0.content == content }) {
+            if keep { self.keep(existing) }
             select(existing)
             return true
         }
@@ -476,21 +478,35 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             DebugBridge.log("open failed content=\(content)")
             return false
         }
-        // A space or resource that is being edited keeps its tab, as a note
-        // does: the sidebar opens another tab instead of replacing the form.
-        if content.followsSidebar, let reused = tabs.first(where: { $0.content.followsSidebar && !Self.isEditing($0) }) {
+        // A tab that is being edited stays, as a note does: opening
+        // something else makes another tab instead of replacing the form.
+        let preview = content.isPreviewable && !(keep && content.isDocument)
+        if preview, let reused = tabs.first(where: { $0.isPreview && !Self.isEditing($0) && !Self.isDirty($0) }) {
             reused.content = content
             reused.title = made.title
             reused.subtitle = made.subtitle
             reused.symbol = made.symbol
             reused.controller = made.controller
+            reused.edited = false
             wire(reused)
             select(reused, force: true)
         } else {
+            made.isPreview = preview
             wire(made)
             addTab(made)
         }
         return true
+    }
+
+    /// Whether a document's tab has unsaved changes.
+    static func isDirty(_ tab: Tab) -> Bool { (tab.controller as? DocumentTabController)?.isDirty ?? false }
+
+    /// Keeps the preview tab as an ordinary tab. Only a document stays: a
+    /// resource's details and an overview never do (ADR 0033, section 2).
+    func keep(_ tab: Tab) {
+        guard tab.isPreview, tab.content.isDocument else { return }
+        tab.isPreview = false
+        render()
     }
 
     /// Lets a note's tab say when editing starts or ends, its text changes,
@@ -515,6 +531,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         guard let document = tab.controller as? DocumentTabController else { return }
         tab.title = D(document.document.reference.title)
         tab.edited = document.isDirty
+        // Editing or typing keeps the preview tab.
+        if document.editing || document.isDirty { tab.isPreview = false }
         // The kind's symbol stays while editing: the close button shows
         // unsaved changes (Tabs.swift).
         tab.symbol = Format.documentSymbol(document.document.reference.kind)
@@ -584,6 +602,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         let id = workspace.id
         return ViewActions(
             openDocument: { [weak self] path in self?.show(.document(workspace: id, path: path)) },
+            keepDocument: { [weak self] path in self?.show(.document(workspace: id, path: path), keep: true) },
             openResource: { [weak self] file in self?.show(.resource(workspace: id, file: file)) },
             openAccess: { [weak self] file, access, newTab in
                 // The workspace as it is now: a save replaces what this view
@@ -1226,7 +1245,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                 }
             case let .saved(path, _, read):
                 WorkspaceStore.shared.replace(workspace.id, with: read)
-                show(.document(workspace: workspace.id, path: path))
+                show(.document(workspace: workspace.id, path: path), keep: true)
                 selectedDocument?.beginEditing(cursorAtEnd: true)
                 DebugBridge.log("note created path=\(path.debugDescription)")
                 return

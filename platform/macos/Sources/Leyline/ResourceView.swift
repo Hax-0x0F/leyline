@@ -55,7 +55,7 @@ struct ResourceView: View {
                         EmptyNote(text: L("No note names this resource."))
                     } else {
                         ShortList(items: notes, limit: 6) { note in
-                            OpenLink(title: D(note.title), symbol: "doc.text", identifier: "resource.note.\(note.path)") { actions.openDocument(note.path) }
+                            OpenLink(title: D(note.title), symbol: "doc.text", identifier: "resource.note.\(note.path)", keep: { actions.keepDocument(note.path) }) { actions.openDocument(note.path) }
                         }
                     }
                     if let add = actions.newNote {
@@ -69,7 +69,7 @@ struct ResourceView: View {
                         EmptyNote(text: L("No procedure names this resource or its platform."))
                     } else {
                         ForEach(Array(details.procedures.enumerated()), id: \.offset) { _, p in
-                            OpenLink(title: D(p.title), symbol: "list.number", identifier: "resource.procedure.\(p.path)") { actions.openDocument(p.path) }
+                            OpenLink(title: D(p.title), symbol: "list.number", identifier: "resource.procedure.\(p.path)", keep: { actions.keepDocument(p.path) }) { actions.openDocument(p.path) }
                         }
                     }
                     if let add = actions.newProcedure {

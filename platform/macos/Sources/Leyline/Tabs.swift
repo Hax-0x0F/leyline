@@ -25,15 +25,17 @@ enum TabContent: Hashable {
         }
     }
 
-    /// Overviews and resources share one tab that follows the sidebar, so the
-    /// window shows the tree and one tab by default. Each note or procedure
-    /// opens in its own tab.
-    var followsSidebar: Bool {
+    /// Whether the content can sit in the preview tab (ADR 0033, section 2):
+    /// a resource's details, an overview or a document. Sessions and new
+    /// objects always have tabs of their own.
+    var isPreviewable: Bool {
         switch self {
-        case .document, .session, .newObject: false
-        default: true
+        case .overview, .resource, .document: true
+        case .session, .newObject: false
         }
     }
+
+    var isDocument: Bool { if case .document = self { true } else { false } }
 
     /// The sidebar row that this tab's content belongs to: its own, or the
     /// resource of a session, so the tree follows the active tab.
@@ -71,6 +73,10 @@ final class Tab {
     /// What the tab is, when another tab of the window has the same title,
     /// such as "Note" for the note router01 next to the resource router01.
     var qualifier: String?
+    /// The preview tab: the one tab that the next resource, overview or
+    /// document replaces (ADR 0033, section 2). Its title is in italics. A
+    /// document keeps it as an ordinary tab ("kept").
+    var isPreview = false
 
     init(content: TabContent, title: String, subtitle: String, symbol: String, controller: NSViewController) {
         self.content = content
@@ -151,6 +157,8 @@ enum ContentBar {
 protocol TabGroupHost: AnyObject {
     func select(_ tab: Tab, force: Bool)
     func requestClose(_ tab: Tab)
+    /// Keeps the preview tab as an ordinary tab, if it holds a document.
+    func keep(_ tab: Tab)
     /// The tab's context menu items for moving it between groups.
     func moveItems(for tab: Tab) -> [NSMenuItem]
     func tab(withID id: UUID) -> Tab?
@@ -458,8 +466,10 @@ final class TabItemView: NSButton, NSDraggingSource {
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
+        // The preview tab's title is in italics, as in editors.
+        let titleFont = tab.isPreview ? NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) : font
         let text = NSMutableAttributedString(string: tab.title, attributes: [
-            .font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: style,
+            .font: titleFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: style,
         ])
         if let qualifier = tab.qualifier {
             text.append(NSAttributedString(string: " — " + qualifier, attributes: [
@@ -475,6 +485,8 @@ final class TabItemView: NSButton, NSDraggingSource {
     override func mouseDown(with event: NSEvent) {
         downPoint = event.locationInWindow
         bar?.select(tab)
+        // A double click keeps the preview tab (ADR 0033, section 2).
+        if event.clickCount == 2, tab.isPreview { bar?.host?.keep(tab) }
     }
 
     /// Dragging a tab about three points starts a drag (HIG, Drag and drop):

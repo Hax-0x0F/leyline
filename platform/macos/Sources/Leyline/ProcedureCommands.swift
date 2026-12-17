@@ -117,7 +117,7 @@ extension MainWindowController {
         }
         await sheet.run(on: window)
         guard let created else { return }
-        show(.document(workspace: workspace.id, path: created))
+        show(.document(workspace: workspace.id, path: created), keep: true)
         selectedDocument?.beginEditing(cursorAfterFirstSection: true)
         DebugBridge.log("procedure created path=\(created.debugDescription)")
     }

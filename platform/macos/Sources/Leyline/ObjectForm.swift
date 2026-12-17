@@ -247,6 +247,18 @@ final class ObjectFormModel {
     /// reapplied after a conflict.
     var notice: String?
     var saving = false
+    /// A new object: its form says which workspace it goes to, and a new
+    /// resource or location has the space as a field.
+    var isNew = false
+    var workspaceName = ""
+    /// The spaces to choose from, and the chosen one (a new resource or
+    /// location only).
+    var spaces: [(folder: String, name: String)] = []
+    var spaceFolder: String?
+    /// Messages that the shell finds before the core is asked, by pointer,
+    /// such as an empty name; the person's next change to the field clears
+    /// its message.
+    var localProblems: [String: String] = [:]
     var choices = LoginChoices()
     /// Locations and resources of the space, for the pop-ups: id and name.
     var locations: [(id: String, name: String)] = []
@@ -488,6 +500,9 @@ enum ObjectFormValue: Equatable {
 /// problems are shown under the field they name.
 struct ObjectFormView: View {
     @Bindable var model: ObjectFormModel
+    /// Called when a new object's space is chosen again.
+    var spaceChanged: (() -> Void)?
+    @FocusState private var nameFocused: Bool
     /// Unlocks a vault, to choose one of its entries.
     var unlock: (String) -> Void = { _ in }
     /// Searches the unlocked vaults' entries.
@@ -501,6 +516,13 @@ struct ObjectFormView: View {
 
     var body: some View {
         Form {
+            if model.isNew {
+                Section {
+                    Text(LOf("It will be saved in the workspace “%@”.", model.workspaceName))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("object.workspace")
+                }
+            }
             if let notice = model.notice {
                 Section {
                     Label(notice, systemImage: "exclamationmark.triangle.fill")
@@ -524,6 +546,12 @@ struct ObjectFormView: View {
         .formStyle(.grouped)
         .disabled(model.saving)
         .accessibilityIdentifier("object.form")
+        .onAppear {
+            // A new object's form opens with the cursor in Name.
+            guard model.isNew else { return }
+            DispatchQueue.main.async { nameFocused = true }
+        }
+        .onChange(of: model.name) { model.localProblems["/name"] = nil }
     }
 
     // MARK: Resource
@@ -531,7 +559,8 @@ struct ObjectFormView: View {
     @ViewBuilder
     private var resourceSections: some View {
         Section(LO("Resource")) {
-            field("name") { TextField(LO("Name"), text: $model.name) }
+            field("name") { TextField(LO("Name"), text: $model.name).focused($nameFocused) }
+            spaceField
             field("type", help: LO("A device is a machine, physical or virtual. A service is something that runs on one, such as a website.")) {
                 Picker(LO("Type"), selection: $model.resourceType) {
                     Text(Format.resourceType(.device)).tag(ResourceType.device)
@@ -605,7 +634,8 @@ struct ObjectFormView: View {
     @ViewBuilder
     private func spaceSections(location: Bool) -> some View {
         Section(location ? LO("Location") : LO("Space")) {
-            field("name") { TextField(LO("Name"), text: $model.name) }
+            field("name") { TextField(LO("Name"), text: $model.name).focused($nameFocused) }
+            if location { spaceField }
             field("description") { TextField(LO("Description"), text: $model.spaceDescription, axis: .vertical).lineLimit(2 ... 6) }
             field("tags", help: LO("Separate tags with commas.")) { TextField(LO("Tags"), text: $model.tags) }
         }
@@ -624,6 +654,22 @@ struct ObjectFormView: View {
                 ? LO("Access entries of resources at this location use these values when they set none of their own, before the space’s.")
                 : LO("Access entries in this space use these values when they set none of their own."))
                 .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    /// The space of a new resource or location. A saved one stays in its space.
+    @ViewBuilder
+    private var spaceField: some View {
+        if model.isNew, !model.spaces.isEmpty {
+            LabeledContent(LO("Space")) {
+                Picker(LO("Space"), selection: $model.spaceFolder) {
+                    ForEach(model.spaces, id: \.folder) { s in Text(D(s.name)).tag(String?.some(s.folder)) }
+                }
+                .labelsHidden()
+                .accessibilityIdentifier("object.field.space")
+                .accessibilityLabel(LO("Space"))
+            }
+            .onChange(of: model.spaceFolder) { spaceChanged?() }
         }
     }
 
@@ -697,6 +743,11 @@ struct FieldView<Content: View>: View {
                     .foregroundStyle(.red)
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("object.problem.\(pointer)")
+            }
+            if let local = model.localProblems[pointer] {
+                Label(local, systemImage: "xmark.octagon.fill")
+                    .foregroundStyle(.red).font(.callout)
                     .accessibilityIdentifier("object.problem.\(pointer)")
             }
             if portInvalid {

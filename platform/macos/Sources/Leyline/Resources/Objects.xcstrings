@@ -1441,6 +1441,22 @@
         }
       }
     },
+    "Edit…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj…"
+          }
+        }
+      }
+    },
     "Emergency access": {
       "localizations": {
         "en": {
@@ -1453,6 +1469,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dostęp awaryjny"
+          }
+        }
+      }
+    },
+    "Enter a name.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a name."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz nazwę."
           }
         }
       }
@@ -1757,6 +1789,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zniknie razem z całą zawartością:"
+          }
+        }
+      }
+    },
+    "It will be saved in the workspace “%@”.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It will be saved in the workspace “%@”."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapis nastąpi w obszarze roboczym „%@”."
           }
         }
       }

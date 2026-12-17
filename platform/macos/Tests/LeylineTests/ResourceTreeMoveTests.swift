@@ -166,14 +166,6 @@ extension NoteEditingTests {
     @Test func aNewResourceUnderAParentAppearsNestedAndSelected() async throws {
         let (dir, workspace) = try await exampleFolder()
         let main = treeWindow(workspace)
-        var parentChoice: String?
-        Alerts.answer = { alert in
-            let grid = alert.accessoryView as? NSGridView
-            let popups = grid.map { g in (0 ..< g.numberOfRows).compactMap { g.cell(atColumnIndex: 1, rowIndex: $0).contentView as? NSPopUpButton } } ?? []
-            parentChoice = popups.first { $0.accessibilityIdentifier() == "newObject.parent" }?.titleOfSelectedItem
-            (grid?.cell(atColumnIndex: 1, rowIndex: 2).contentView as? NSTextField)?.stringValue = "guest02"
-            return 0
-        }
         defer {
             Alerts.answer = nil
             WorkspaceStore.shared.close(workspace.id)
@@ -181,8 +173,11 @@ extension NoteEditingTests {
             main.close()
         }
         await main.createResource(space: "lab", parent: Self.treeServerID, in: workspace)
-        #expect(parentChoice == "server01")
         let tab = try #require(main.selectedObject)
+        // The parent is preset, among the choices of the space.
+        #expect(tab.model?.parent == Self.treeServerID)
+        #expect(tab.model?.resources.contains { $0.name == "server01" } == true)
+        tab.model?.name = "guest02"
         #expect(await tab.save() == .saved)
         let file = "spaces/lab/resources/guest02.yml"
         let text = try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)

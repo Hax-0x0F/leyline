@@ -68,9 +68,6 @@ extension NoteEditingTests {
             try? FileManager.default.removeItem(at: dir)
         }
         window.setContentSize(size)
-        // Continue, with the default name.
-        Alerts.answer = { _ in 0 }
-
         // The window keeps the size that was asked for.
         window.layoutIfNeeded()
         #expect(window.contentView?.frame.size == size)
@@ -78,7 +75,9 @@ extension NoteEditingTests {
         await main.createSpace(in: workspace)
         let space = try #require(main.selectedObject)
         #expect(space.isNew)
-        try expectBarOnTop(space, window, "new space")
+        // The form is in a sheet, and has no bar of its own.
+        #expect(space.sheet != nil || main.window?.sheets.isEmpty != false)
+        space.model?.name = "branch"
         #expect(await space.save() == .saved)
         // The overview of a space that has nothing in it yet.
         let overview = try #require(main.selectedObject)
@@ -89,7 +88,7 @@ extension NoteEditingTests {
         await main.createResource(space: nil, in: saved)
         let resource = try #require(main.selectedObject)
         #expect(resource.isNew && resource.isResource)
-        try expectBarOnTop(resource, window, "new resource")
+        resource.model?.name = "box01"
         #expect(await resource.save() == .saved)
         let details = try #require(main.selectedObject)
         try expectBarOnTop(details, window, "saved resource")

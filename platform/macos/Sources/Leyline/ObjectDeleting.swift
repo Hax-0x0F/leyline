@@ -629,6 +629,11 @@ extension MainWindowController {
     /// conflict.
     func deletionBlocker(_ summary: DeletionSummary, target: DeletionTarget, in workspace: LoadedWorkspace) -> String? {
         let affected = Set(summary.removed.map(\.path) + summary.changedFiles + [summary.path])
+        for form in newForms where form.workspaceID == workspace.id && form.editing {
+            // A new resource or location of the space has no file yet, and
+            // would be saved into a space that is gone.
+            if summary.kind == .space && form.newSpaceFolder == summary.space { return LOf("“%@” is open in a form. Save or cancel the form first.", form.objectName) }
+        }
         for tab in tabs where tab.content.workspace == workspace.id {
             if let object = tab.controller as? ObjectTabController, object.editing {
                 // A new resource or location of the space has no file yet,

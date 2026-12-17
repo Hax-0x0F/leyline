@@ -10,7 +10,7 @@ import LeylineKit
 
 extension MainWindowController {
     /// The space's or resource's tab, if the selected tab is one.
-    var selectedObject: ObjectTabController? { selected?.controller as? ObjectTabController }
+    var selectedObject: ObjectTabController? { newForms.last ?? selected?.controller as? ObjectTabController }
 
     static func isEditing(_ tab: Tab) -> Bool { (tab.controller as? ObjectTabController)?.editing ?? false }
 
@@ -57,26 +57,39 @@ extension MainWindowController {
         }
     }
 
-    /// Opens the form of a new space or resource in a tab of its own. Nothing
-    /// is written until the person saves.
+    /// Opens the form of a new space, location or resource in a sheet over
+    /// the window. It has no tab: nothing is written until the person saves,
+    /// and then the new object shows in the preview tab.
     private func openNew(_ kind: ObjectFormModel.Kind, form: ObjectFormValue, space: String?, name: String, in workspace: LoadedWorkspace) {
-        // Not the suggested path: a file with that path may appear, or another
-        // new form may suggest the same one, and the sidebar would then select
-        // this form instead of the file.
-        let content = TabContent.newObject(workspace: workspace.id, id: UUID())
         let blank = NSViewController(nibName: nil, bundle: nil)
         blank.view = NSView()
         let controller = ObjectTabController(object: kind, workspaceID: workspace.id, reading: blank)
-        let subtitle = space.map { "\(workspace.name) › \(workspace.spaceName($0))" } ?? workspace.name
-        let symbol = switch kind {
-        case .resource: Format.resourceSymbol(category: nil, type: nil)
-        case .location: "building.2"
-        case .space: "square.3.layers.3d"
+        controller.presentingWindow = { [weak self] in self?.window }
+        newForms.append(controller)
+        controller.onStateChange = { [weak self] in self?.updateDocumentEdited() }
+        controller.onGone = { [weak self, weak controller] in
+            guard let self, let controller else { return }
+            self.newForms.removeAll { $0 === controller }
+            self.updateDocumentEdited()
         }
-        let tab = Tab(content: content, title: name, subtitle: subtitle, symbol: symbol, controller: controller)
-        tab.edited = true
-        wireObject(tab, controller)
-        addTab(tab)
+        // The file exists once saved; the workspace was read again before
+        // this, so the new object's view can be made.
+        var created: ObjectFormModel.Kind?
+        controller.onCreated = { created = $0 }
+        controller.onSaved = { [weak self, weak controller] in
+            guard let self, let controller else { return }
+            self.newForms.removeAll { $0 === controller }
+            self.updateDocumentEdited()
+            switch created {
+            case let .resource(file)?: self.show(.resource(workspace: workspace.id, file: file))
+            case let .space(folder)?: self.show(.overview(workspace: workspace.id, space: folder, locationFile: nil))
+            case let .location(file)?:
+                if let folder = ObjectFormModel.spaceFolder(ofLocation: file) {
+                    self.show(.overview(workspace: workspace.id, space: folder, locationFile: file))
+                }
+            case nil: break
+            }
+        }
         controller.beginNew(form: form, space: space)
         updateDocumentEdited()
     }
@@ -87,9 +100,10 @@ extension MainWindowController {
     @objc func newResource(_ sender: Any?) { Task { await createResource(space: nil, parent: selectedResourceForNew) } }
     @objc func newLocation(_ sender: Any?) { Task { await createLocation(space: nil) } }
     @objc func deleteObject(_ sender: Any?) { Task { await deleteSelectedObject() } }
-    @objc func editResource(_ sender: Any?) { Task { await selectedObject?.beginEditing() } }
-    @objc func editSpace(_ sender: Any?) { Task { await selectedObject?.beginEditing() } }
-    @objc func editLocation(_ sender: Any?) { Task { await selectedObject?.beginEditing() } }
+    /// Edit… and Command-I: the selected space, location or resource opens
+    /// its form in a sheet (ADR 0033, section 1; HIG, Keyboards: Command-I
+    /// is Display Info).
+    @objc func editObjectCommand(_ sender: Any?) { Task { await selectedObject?.beginEditing() } }
 
     /// Why spaces and resources cannot be added or changed in a workspace,
     /// or `nil` if they can.
@@ -126,14 +140,11 @@ extension MainWindowController {
             item.title = Self.deleteTitle(selectedObject)
             guard let object = selectedObject else { return false }
             return object.canDelete
-        case #selector(editResource(_:)):
-            guard let object = selectedObject, object.isResource else { return false }
-            return !object.editing
-        case #selector(editSpace(_:)):
-            guard let object = selectedObject, !object.isResource, !object.isLocation else { return false }
-            return !object.editing
-        case #selector(editLocation(_:)):
-            guard let object = selectedObject, object.isLocation else { return false }
+        case #selector(editObjectCommand(_:)):
+            // Not while a text editor has focus, so the key stays the
+            // editor's.
+            if window?.firstResponder is NSText { return false }
+            guard let object = selectedObject else { return false }
             return !object.editing
         default:
             return false
@@ -261,81 +272,33 @@ extension MainWindowController {
 
     // MARK: New space
 
-    /// Asks for a name and opens the new space's form. Its folder and file
-    /// are made at the first Save.
+    /// Opens the new space's form at once, with the cursor in Name. Its
+    /// folder and file are made at the first Save.
     func createSpace(in given: LoadedWorkspace? = nil) async {
         guard let workspace = given ?? currentWorkspace, objectRefusal(workspace) == nil else { return }
-        let field = NSTextField(string: "")
-        field.placeholderString = LO("Name")
-        field.setAccessibilityLabel(LO("Name"))
-        field.setAccessibilityIdentifier("newObject.name")
-        field.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
-        let grid = NSGridView(views: [[NSTextField(labelWithString: LO("Name:")), field]])
-        grid.column(at: 0).xPlacement = .trailing
-        grid.rowAlignment = .firstBaseline
-        grid.frame = NSRect(x: 0, y: 0, width: 340, height: 28)
-        let alert = NSAlert()
-        alert.messageText = LO("New Space")
-        // Says where the space goes: with several workspaces open, the
-        // command's target is not otherwise on the sheet (HIG, Alerts).
-        alert.informativeText = LOf("The space will be created in the workspace “%@”. Its form opens next, and its folder is made when you save it.", workspace.name)
-        alert.accessoryView = grid
-        alert.addButton(withTitle: LO("Continue"))
-        alert.addButton(withTitle: LO("Cancel"))
-        alert.window.initialFirstResponder = field
-        guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return }
-        let name = FormText.optional(field.stringValue) ?? LO("New Space")
-        // The path for the tab until the first save, which asks again.
-        guard let path = workspace.core.suggestSpacePath(name: name) else {
+        // The path for the form until the first save, which asks again.
+        guard let path = workspace.core.suggestSpacePath(name: LO("New Space")) else {
             await failCreate(LO("The space was not created"), LO("No name for the space’s folder was found. Choose another name."))
             return
         }
         let parts = path.split(separator: "/").map(String.init)
-        let form = SpaceForm(name: name, description: nil, tags: [], defaults: [])
-        openNew(.space(folder: parts.count > 1 ? parts[1] : name), form: .space(form), space: nil, name: D(name), in: workspace)
+        let form = SpaceForm(name: "", description: nil, tags: [], defaults: [])
+        openNew(.space(folder: parts.count > 1 ? parts[1] : "new"), form: .space(form), space: nil, name: "", in: workspace)
     }
 
     // MARK: New location
 
-    /// Asks for a space and a name and opens the new location's form. Its
-    /// file is made at the first Save, as a resource's is.
+    /// Opens the new location's form at once. The space is a field of the
+    /// form, preset from `preset` or from where the person is.
     func createLocation(space preset: String?, in given: LoadedWorkspace? = nil) async {
         guard let workspace = given ?? currentWorkspace, objectRefusal(workspace) == nil, !workspace.tree.spaces.isEmpty else { return }
-        let spaces = workspace.tree.spaces
-        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
-        for space in spaces { popup.addItem(withTitle: D(space.name)) }
-        let current = preset ?? currentObjectSpace(workspace)
-        if let current, let index = spaces.firstIndex(where: { $0.folder == current }) { popup.selectItem(at: index) }
-        popup.setAccessibilityLabel(LO("Space"))
-        popup.setAccessibilityIdentifier("newObject.space")
-        let field = NSTextField(string: "")
-        field.placeholderString = LO("Name")
-        field.setAccessibilityLabel(LO("Name"))
-        field.setAccessibilityIdentifier("newObject.name")
-        field.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
-        let grid = NSGridView(views: [
-            [NSTextField(labelWithString: LO("Space:")), popup],
-            [NSTextField(labelWithString: LO("Name:")), field],
-        ])
-        grid.column(at: 0).xPlacement = .trailing
-        grid.rowAlignment = .firstBaseline
-        grid.frame = NSRect(x: 0, y: 0, width: 340, height: 58)
-        let alert = NSAlert()
-        alert.messageText = LO("New Location")
-        alert.informativeText = LOf("The location will be created in the workspace “%@”. Its form opens next, and its file is made when you save it.", workspace.name)
-        alert.accessoryView = grid
-        alert.addButton(withTitle: LO("Continue"))
-        alert.addButton(withTitle: LO("Cancel"))
-        alert.window.initialFirstResponder = field
-        guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return }
-        let space = spaces[max(0, popup.indexOfSelectedItem)].folder
-        let name = FormText.optional(field.stringValue) ?? LO("New Location")
-        guard let path = workspace.core.suggestLocationPath(space: space, name: name) else {
+        let space = preset ?? currentObjectSpace(workspace) ?? workspace.tree.spaces[0].folder
+        guard let path = workspace.core.suggestLocationPath(space: space, name: LO("New Location")) else {
             await failCreate(LO("The location was not created"), LO("No name for the location’s file was found. Choose another name."))
             return
         }
-        let form = SpaceForm(name: name, description: nil, tags: [], defaults: [])
-        openNew(.location(file: path), form: .space(form), space: space, name: D(name), in: workspace)
+        let form = SpaceForm(name: "", description: nil, tags: [], defaults: [])
+        openNew(.location(file: path), form: .space(form), space: space, name: "", in: workspace)
     }
 
     // MARK: New resource
@@ -348,74 +311,25 @@ extension MainWindowController {
         return workspace.resourceNode(file)?.id
     }
 
-    /// Asks for a space, a parent and a name and opens the new resource's
-    /// form. Its file is made at the first Save. The space is preset from
-    /// the active tab or the row; the parent from the command, if it is a
-    /// resource of that space.
+    /// Opens the new resource's form at once. The space is a field of the
+    /// form, preset from the active tab or the row; the parent from the
+    /// command, if it is a resource of that space.
     func createResource(space preset: String?, parent presetParent: String? = nil, in given: LoadedWorkspace? = nil) async {
         guard let workspace = given ?? currentWorkspace, objectRefusal(workspace) == nil, !workspace.tree.spaces.isEmpty else { return }
-        let spaces = workspace.tree.spaces
-        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
-        for space in spaces { popup.addItem(withTitle: D(space.name)) }
-        let current = preset ?? currentObjectSpace(workspace)
-        if let current, let index = spaces.firstIndex(where: { $0.folder == current }) { popup.selectItem(at: index) }
-        popup.setAccessibilityLabel(LO("Space"))
-        popup.setAccessibilityIdentifier("newObject.space")
-        // The parent: None, or a resource with an id of the chosen space. It
-        // follows the space pop-up.
-        let parentPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-        parentPopup.setAccessibilityLabel(LO("Parent"))
-        parentPopup.setAccessibilityIdentifier("newObject.parent")
-        var parents: [ResourceNode] = []
-        let fillParents = {
-            let space = spaces[max(0, popup.indexOfSelectedItem)]
-            let chosen = parentPopup.indexOfSelectedItem > 0 ? parents[parentPopup.indexOfSelectedItem - 1].id : presetParent
-            parents = ResourceTree.all(space).filter { r in r.id.map { ResourceTree.resource(id: $0, in: space) != nil } ?? false }
-                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            parentPopup.removeAllItems()
-            parentPopup.addItem(withTitle: LO("None"))
-            for r in parents { parentPopup.addItem(withTitle: D(r.name)) }
-            if let chosen, let index = parents.firstIndex(where: { $0.id == chosen }) { parentPopup.selectItem(at: index + 1) }
-        }
-        fillParents()
-        let follow = PopUpFollower(fillParents)
-        popup.target = follow
-        popup.action = #selector(PopUpFollower.changed)
-        let field = NSTextField(string: "")
-        field.placeholderString = LO("Name")
-        field.setAccessibilityLabel(LO("Name"))
-        field.setAccessibilityIdentifier("newObject.name")
-        field.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
-        let grid = NSGridView(views: [
-            [NSTextField(labelWithString: LO("Space:")), popup],
-            [NSTextField(labelWithString: LO("Parent:")), parentPopup],
-            [NSTextField(labelWithString: LO("Name:")), field],
-        ])
-        grid.column(at: 0).xPlacement = .trailing
-        grid.rowAlignment = .firstBaseline
-        grid.frame = NSRect(x: 0, y: 0, width: 340, height: 86)
-        let alert = NSAlert()
-        alert.messageText = LO("New Resource")
-        alert.informativeText = LOf("The resource will be created in the workspace “%@”. Its form opens next, and its file is made when you save it.", workspace.name)
-        alert.accessoryView = grid
-        alert.addButton(withTitle: LO("Continue"))
-        alert.addButton(withTitle: LO("Cancel"))
-        alert.window.initialFirstResponder = field
-        let answer = Alerts.index(await Alerts.run(alert, in: window))
-        withExtendedLifetime(follow) {}
-        guard answer == 0 else { return }
-        let space = spaces[max(0, popup.indexOfSelectedItem)].folder
-        let parent = parentPopup.indexOfSelectedItem > 0 ? parents[parentPopup.indexOfSelectedItem - 1].id : nil
-        let name = FormText.optional(field.stringValue) ?? LO("New Resource")
-        guard let path = workspace.core.suggestResourcePath(space: space, name: name) else {
+        let space = preset ?? currentObjectSpace(workspace) ?? workspace.tree.spaces[0].folder
+        guard let path = workspace.core.suggestResourcePath(space: space, name: LO("New Resource")) else {
             await failCreate(LO("The resource was not created"), LO("No name for the resource’s file was found. Choose another name."))
             return
         }
+        // A parent that is not a resource of this space is left out.
+        let parent = presetParent.flatMap { id in
+            workspace.space(space).flatMap { ResourceTree.resource(id: id, in: $0) } != nil ? id : nil
+        }
         let form = ResourceForm(
-            name: name, resourceType: .device, category: nil, platform: nil, version: nil, model: nil, serial: nil,
+            name: "", resourceType: .device, category: nil, platform: nil, version: nil, model: nil, serial: nil,
             status: .active, location: nil, parent: parent, address: nil, tags: [], access: [], links: []
         )
-        openNew(.resource(file: path), form: .resource(form), space: space, name: D(name), in: workspace)
+        openNew(.resource(file: path), form: .resource(form), space: space, name: "", in: workspace)
     }
 
     /// The space of the active tab, for a new resource.
@@ -424,7 +338,6 @@ extension MainWindowController {
         case let .overview(_, space, _)?: space
         case let .resource(_, file)?, let .session(_, file, _)?: workspace.core.resource(file: file)?.spaceFolder
         case .document?: selectedDocument?.document.reference.space
-        case .newObject?: selectedObject?.newSpaceFolder
         case nil: workspace.tree.spaces.first?.folder
         }
     }
@@ -437,14 +350,4 @@ extension MainWindowController {
         alert.addButton(withTitle: LO("OK"))
         _ = await Alerts.run(alert, in: window)
     }
-}
-
-/// Runs a closure when a pop-up's choice changes, such as the parents that
-/// follow the chosen space.
-final class PopUpFollower: NSObject {
-    private let run: () -> Void
-
-    init(_ run: @escaping () -> Void) { self.run = run }
-
-    @objc func changed() { run() }
 }

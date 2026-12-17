@@ -72,14 +72,14 @@ extension NoteEditingTests {
         #expect(main.selected == nil)
         #expect(tab.controller.view.superview == nil)
 
-        // File > New Space… targets the workspace on screen and names it.
-        var said: [String] = []
-        Alerts.answer = { alert in
-            said.append(alert.informativeText)
-            return 1
-        }
+        // File > New Space… targets the workspace on screen, and its form
+        // says which one.
         await main.createSpace()
-        #expect(said == [LOf("The space will be created in the workspace “%@”. Its form opens next, and its folder is made when you save it.", "Home network")])
+        let form = try #require(main.selectedObject)
+        #expect(form.model?.workspaceName == "Home network")
+        #expect(form.model?.isNew == true)
+        Alerts.answer = { _ in 1 }
+        #expect(await form.cancel())
         #expect(offersNewSpace(main, in: new.1))
 
         // Selecting the tab shows it again.
@@ -141,11 +141,9 @@ extension NoteEditingTests {
         defer { discard([first, last], main) }
         main.didOpen(first.1)
 
-        // Continue in the name sheet, then Discard Changes in the form.
-        Alerts.answer = { _ in 0 }
+        // The form opens at once; Discard Changes closes it.
         await main.createSpace()
         let form = try #require(main.selectedObject)
-        #expect(main.placeholderContent == nil)
         Alerts.answer = { _ in 1 }
         #expect(await form.cancel())
 

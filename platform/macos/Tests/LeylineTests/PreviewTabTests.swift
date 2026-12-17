@@ -69,3 +69,39 @@ extension NoteEditingTests {
         #expect(ResourceLine.text(type: "Device", category: nil, platform: nil, version: nil, parent: nil) == "Device")
     }
 }
+
+// New Space, Location and Resource open the form at once (ADR 0033, #110).
+extension NoteEditingTests {
+    @Test func aNewObjectFormOpensAtOnceAndRefusesAnEmptyName() async throws {
+        _ = NSApplication.shared
+        let main = MainWindowController()
+        main.window?.setFrameAutosaveName("")
+        let example = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/example-workspace")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-test-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: example, to: dir)
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(dir) else { throw CocoaError(.fileReadUnknown) }
+        defer {
+            WorkspaceStore.shared.close(workspace.id)
+            try? FileManager.default.removeItem(at: dir)
+            main.close()
+        }
+        // No alert first: the answer closure would record one.
+        var alerts = 0
+        Alerts.answer = { _ in alerts += 1; return 0 }
+        defer { Alerts.answer = nil }
+        await main.createLocation(space: "lab", in: workspace)
+        let form = try #require(main.selectedObject)
+        #expect(alerts == 0 && form.isNew && form.editing)
+        #expect(form.model?.spaceFolder == "lab")
+        #expect(form.model?.workspaceName == workspace.name)
+        #expect(main.tabs.isEmpty)
+
+        #expect(await form.save() == .notSaved)
+        #expect(form.model?.localProblems["/name"] == LO("Enter a name."))
+        form.model?.name = "attic"
+        #expect(await form.save() == .saved)
+        #expect(main.selected?.title == "attic")
+    }
+}

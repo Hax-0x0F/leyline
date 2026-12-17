@@ -99,8 +99,17 @@ final class ObjectTabController: NSViewController {
     /// narrow next to its text in a narrow tab (issue #66).
     private let moreButton = NSPopUpButton(frame: .zero, pullsDown: true)
     private let content = NSView()
-    private var formHost: NSHostingView<AnyView>?
+    /// The sheet that holds the form while it is edited (ADR 0033, section 1).
+    private(set) var sheet: ObjectFormSheet?
+    /// The window the sheet opens over, for a form that has no tab, such as
+    /// a new object's.
+    var presentingWindow: (() -> NSWindow?)?
+    /// Called after a save wrote the object and the workspace was read again.
+    var onSaved: (() -> Void)?
     private var observing = false
+
+    /// The window that alerts open on: the sheet while it is up, else the tab's.
+    var alertWindow: NSWindow? { sheet?.window ?? view.window ?? presentingWindow?() }
 
     init(object: ObjectFormModel.Kind, workspaceID: UUID, reading: NSViewController) {
         self.object = object
@@ -159,12 +168,10 @@ final class ObjectTabController: NSViewController {
         placeLabel.setContentCompressionResistancePriority(.required, for: .vertical)
         placeLabel.setAccessibilityIdentifier("object.place")
         for (button, title, id, action) in [
-            (editButton, LO("Edit"), "object.edit", #selector(editObject(_:))),
-            (cancelButton, LO("Cancel"), "object.cancel", #selector(cancelEditing(_:))),
-            (saveButton, LO("Save"), "object.save", #selector(saveObject(_:))),
+            (editButton, LO("Edit…"), "object.edit", #selector(editObject(_:))),
         ] {
             button.title = title
-            ContentBar.styleButton(button, primary: button === saveButton)
+            ContentBar.styleButton(button)
             button.target = self
             button.action = action
             button.setAccessibilityIdentifier(id)
@@ -175,7 +182,8 @@ final class ObjectTabController: NSViewController {
         moreButton.toolTip = LO("More commands for this object")
         moreButton.controlSize = .regular
         moreButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        for button in [editButton, moreButton, cancelButton, saveButton] { buttons.addArrangedSubview(button) }
+        // Save and Cancel are in the form's sheet.
+        for button in [editButton, moreButton] { buttons.addArrangedSubview(button) }
         bar.addSubview(placeLabel)
         bar.addSubview(buttons)
         let line = NSBox()
@@ -265,14 +273,7 @@ final class ObjectTabController: NSViewController {
             moreButton.menu?.addItem(delete)
         }
         moreButton.isHidden = editing || isNew || moreButton.numberOfItems < 2
-        cancelButton.isHidden = !editing
-        saveButton.isHidden = !editing
-        saveButton.isEnabled = !saving
-        cancelButton.isEnabled = !saving
-        // ⌘S while editing, as in the File menu, and Return in a field
-        // never saves by itself.
-        saveButton.keyEquivalent = editing ? "s" : ""
-        saveButton.keyEquivalentModifierMask = [.command]
+        sheet?.setSaving(saving)
         if let refusal {
             ContentBar.show(notice: ObjectText.refusal(refusal), in: placeLabel)
         } else if let workspace, isNew {
@@ -370,7 +371,14 @@ final class ObjectTabController: NSViewController {
         guard !editing, let workspace else { return }
         isNew = true
         newSpaceFolder = space
-        showForm(ObjectFormModel(kind: object, form: form, version: ""), workspace)
+        let model = ObjectFormModel(kind: object, form: form, version: "")
+        model.isNew = true
+        model.workspaceName = workspace.name
+        if isResource || isLocation {
+            model.spaces = workspace.tree.spaces.map { ($0.folder, $0.name) }
+            model.spaceFolder = space
+        }
+        showForm(model, workspace)
     }
 
     private func showForm(_ model: ObjectFormModel, _ workspace: LoadedWorkspace) {
@@ -379,16 +387,25 @@ final class ObjectTabController: NSViewController {
         editing = true
         let form = ObjectFormView(
             model: model,
+            spaceChanged: { [weak self, weak model] in
+                guard let self, let model, let workspace = self.workspace else { return }
+                // The choices follow the space; what was chosen in the other
+                // one does not exist here.
+                self.newSpaceFolder = model.spaceFolder
+                model.parent = nil
+                model.location = nil
+                self.fillChoices(model, workspace)
+            },
             unlock: { [weak self] vault in Task { await self?.unlock(vault) } },
             search: { [weak self] query in Task { await self?.loadChoices(query: query) } },
             newLocation: isResource && workspace.writing.refusal == nil ? { [weak self] in Task { await self?.newLocationFromForm() } } : nil
         )
-        let host = NSHostingView(rootView: AnyView(form.onExitCommand { [weak self] in self?.cancelEditing(nil) }))
-        // The form takes the size of the tab and never sets it, as the
-        // main window's placeholders do (`MainWindowController.placeholderHost`).
-        host.sizingOptions = []
-        formHost = host
-        fill(host)
+        let sheet = ObjectFormSheet(
+            form: AnyView(form.onExitCommand { [weak self] in self?.cancelEditing(nil) }), heading: objectName,
+            onSave: { [weak self] in self?.saveObject(nil) }, onCancel: { [weak self] in self?.cancelEditing(nil) }
+        )
+        self.sheet = sheet
+        if let parent = view.window ?? presentingWindow?() { sheet.present(over: parent) }
         updateBar()
         observe()
         onStateChange?()
@@ -486,7 +503,7 @@ final class ObjectTabController: NSViewController {
         alert.addButton(withTitle: LO("Add"))
         alert.addButton(withTitle: LO("Cancel"))
         alert.window.initialFirstResponder = field
-        guard Alerts.index(await Alerts.run(alert, in: view.window)) == 0 else { return }
+        guard Alerts.index(await Alerts.run(alert, in: alertWindow)) == 0 else { return }
         let name = FormText.optional(field.stringValue) ?? LO("New Location")
         guard let target = workspace.core.suggestLocationPath(space: space, name: name) else {
             await tell(title: LO("The location was not created"), info: LO("No name for the location’s file was found. Choose another name."))
@@ -509,7 +526,7 @@ final class ObjectTabController: NSViewController {
             await tell(title: LO("The location was not created"), info: info)
         case let .fileFailed(failure):
             guard let workspace = self.workspace else { return }
-            switch await FileSaveFlow.resolve(failure, in: workspace, window: view.window) {
+            switch await FileSaveFlow.resolve(failure, in: workspace, window: alertWindow) {
             case .copied, .keepEditing: break
             case .written, .reload, .reapply: _ = await WorkspaceStore.shared.reload(workspaceID)
             }
@@ -518,7 +535,7 @@ final class ObjectTabController: NSViewController {
 
     private func unlock(_ vault: String) async {
         guard let workspace, case let .success(logins) = await LoginsHub.shared.logins(for: workspace) else { return }
-        if await SSHLoginFlow.unlock(vault: vault, logins: logins, window: view.window) {
+        if await SSHLoginFlow.unlock(vault: vault, logins: logins, window: alertWindow) {
             await loadChoices(query: "")
         }
     }
@@ -541,13 +558,14 @@ final class ObjectTabController: NSViewController {
                 keep.keyEquivalent = "\u{1b}"
                 let discard = alert.addButton(withTitle: LO("Discard Changes"))
                 discard.hasDestructiveAction = true
-                guard Alerts.index(await Alerts.run(alert, in: view.window)) == 1 else { return false }
+                guard Alerts.index(await Alerts.run(alert, in: alertWindow)) == 1 else { return false }
             }
             DebugBridge.log("object editing cancelled path=\(path.debugDescription) new=\(isNew)")
             if isNew {
                 // Nothing is on disk: the tab has nothing to show.
                 editing = false
                 model = nil
+                dismissSheet()
                 onGone?()
             } else {
                 endEditing()
@@ -556,12 +574,17 @@ final class ObjectTabController: NSViewController {
         }
     }
 
+    /// Closes the form's sheet.
+    private func dismissSheet() {
+        sheet?.dismiss()
+        sheet = nil
+    }
+
     /// Leaves edit mode and shows the object as the workspace has it.
     func endEditing() {
         editing = false
         model = nil
-        formHost = nil
-        fill(reading.view)
+        dismissSheet()
         updateBar()
         onStateChange?()
         onEnded?()
@@ -604,6 +627,11 @@ final class ObjectTabController: NSViewController {
         if !model.linkProblems.isEmpty {
             await tell(title: LOf("“%@” was not saved", objectName),
                        info: LO("A link names no resource yet. Choose the resource to link to, or remove the link."))
+            return .notSaved
+        }
+        if FormText.optional(model.name) == nil {
+            model.localProblems["/name"] = LO("Enter a name.")
+            DebugBridge.log("object not saved path=\(path.debugDescription) reason=empty-name")
             return .notSaved
         }
         let form = model.form
@@ -651,13 +679,13 @@ final class ObjectTabController: NSViewController {
                 model.problems = []
                 editing = false
                 self.model = nil
-                formHost = nil
-                fill(reading.view)
+                dismissSheet()
                 updateBar()
                 onStateChange?()
                 // Every tab of the workspace, this one too, shows the
                 // workspace read again; the sidebar follows.
                 WorkspaceStore.shared.replace(workspaceID, with: read)
+                onSaved?()
                 DebugBridge.log("object saved path=\(path.debugDescription) version=\(version)")
                 return .saved
             case let .failed(.SuspectedSecrets(found)):
@@ -702,7 +730,7 @@ final class ObjectTabController: NSViewController {
     /// check and save, as after a conflict in a folder (ADR 0015).
     private func fileFailed(_ failure: FileFailure) async -> SaveOutcome {
         guard let workspace else { return .notSaved }
-        switch await FileSaveFlow.resolve(failure, in: workspace, window: view.window) {
+        switch await FileSaveFlow.resolve(failure, in: workspace, window: alertWindow) {
         case .copied:
             closeOrEnd()
             return .saved
@@ -739,6 +767,7 @@ final class ObjectTabController: NSViewController {
         if isNew {
             editing = false
             model = nil
+            dismissSheet()
             onGone?()
         } else {
             endEditing()
@@ -757,7 +786,7 @@ final class ObjectTabController: NSViewController {
         let anyway = alert.addButton(withTitle: LO("Save Anyway"))
         anyway.hasDestructiveAction = true
         anyway.keyEquivalent = ""
-        return Alerts.index(await Alerts.run(alert, in: view.window)) == 1
+        return Alerts.index(await Alerts.run(alert, in: alertWindow)) == 1
     }
 
     /// The file on disk is not what editing started from. Nothing was saved
@@ -781,7 +810,7 @@ final class ObjectTabController: NSViewController {
         keep.keyEquivalent = "\u{1b}"
         let discard = alert.addButton(withTitle: text.destructive)
         discard.hasDestructiveAction = true
-        let index = Alerts.index(await Alerts.run(alert, in: view.window)) - (text.primary.isEmpty ? 1 : 0)
+        let index = Alerts.index(await Alerts.run(alert, in: alertWindow)) - (text.primary.isEmpty ? 1 : 0)
         switch index {
         case 0:
             return await reapply() ? .notSaved : .discarded
@@ -905,7 +934,7 @@ final class ObjectTabController: NSViewController {
         alert.informativeText = info
         alert.addButton(withTitle: LO("OK"))
         if byHand { alert.addButton(withTitle: LO("Show in Finder")) }
-        if Alerts.index(await Alerts.run(alert, in: view.window)) == 1, let workspace {
+        if Alerts.index(await Alerts.run(alert, in: alertWindow)) == 1, let workspace {
             AppActivation.revealInFinder([workspace.url.appendingPathComponent(path)])
         }
     }
@@ -916,7 +945,7 @@ final class ObjectTabController: NSViewController {
         alert.messageText = title
         alert.informativeText = info
         alert.addButton(withTitle: LO("OK"))
-        _ = await Alerts.run(alert, in: view.window)
+        _ = await Alerts.run(alert, in: alertWindow)
     }
 
     // MARK: Closing
@@ -935,7 +964,7 @@ final class ObjectTabController: NSViewController {
         discard.hasDestructiveAction = true
         discard.keyEquivalent = "d"
         discard.keyEquivalentModifierMask = [.command]
-        switch Alerts.index(await Alerts.run(alert, in: view.window)) {
+        switch Alerts.index(await Alerts.run(alert, in: alertWindow)) {
         // Discarded after a conflict leaves nothing to save either.
         case 0: return await save() != .notSaved
         case 2: return true

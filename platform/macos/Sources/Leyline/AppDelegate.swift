@@ -335,9 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         file.add(LO("New Space…"), #selector(MainWindowController.newSpace(_:)))
         file.add(LO("New Resource…"), #selector(MainWindowController.newResource(_:)))
         file.add(LO("New Location…"), #selector(MainWindowController.newLocation(_:)))
-        file.add(LO("Edit Space"), #selector(MainWindowController.editSpace(_:)))
-        file.add(LO("Edit Location"), #selector(MainWindowController.editLocation(_:)))
-        file.add(LO("Edit Resource"), #selector(MainWindowController.editResource(_:)))
+        file.add(LO("Edit…"), #selector(MainWindowController.editObjectCommand(_:)), "i")
         // Procedures (issue #98): New saves the file at once, with the
         // sections the check expects, and opens its text, as New Note does.
         file.add(LP("New Procedure…"), #selector(MainWindowController.newProcedure(_:)))

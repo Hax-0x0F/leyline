@@ -118,10 +118,8 @@ enum ObjectsDebug {
         case "new-space": #selector(MainWindowController.newSpace(_:))
         case "new-resource": #selector(MainWindowController.newResource(_:))
         case "new-location": #selector(MainWindowController.newLocation(_:))
-        case "edit-location": #selector(MainWindowController.editLocation(_:))
+        case "edit", "edit-location", "edit-space", "edit-resource": #selector(MainWindowController.editObjectCommand(_:))
         case "delete": #selector(MainWindowController.deleteObject(_:))
-        case "edit-space": #selector(MainWindowController.editSpace(_:))
-        case "edit-resource": #selector(MainWindowController.editResource(_:))
         default: nil
         }
     }

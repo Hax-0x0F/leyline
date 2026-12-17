@@ -71,6 +71,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case noSpaces(workspace: UUID, name: String, problems: ProblemCounts, canAdd: Bool)
     }
 
+    /// Forms of new objects that are open in a sheet. They have no tab.
+    var newForms: [ObjectTabController] = []
     /// The sessions open now, for the state that a resource's details show.
     let openSessions = OpenSessions()
     private var placeholder: NSView?
@@ -545,7 +547,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// The close button's dot: any note, space or resource with changes
     /// that are not saved.
     func updateDocumentEdited() {
-        window?.isDocumentEdited = !unsavedTabs().isEmpty
+        window?.isDocumentEdited = !unsavedTabs().isEmpty || !newForms.isEmpty
     }
 
     /// The workspace was read again after a write: every tab of it shows what
@@ -727,9 +729,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case .session:
             // Sessions are made by openAccess (SessionOpening.swift).
             return nil
-        case .newObject:
-            // The form of a new object is made by openNew (ObjectCommands.swift).
-            return nil
         }
     }
 
@@ -876,7 +875,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case .resource: L("Resource")
         case let .document(_, path): path.contains("/procedures/") || path.hasPrefix("procedures/") ? L("Procedure") : L("Note")
         case .session: tab.subtitle.components(separatedBy: " › ").last ?? LS("Session")
-        case .newObject: tab.symbol == "square.3.layers.3d" ? LO("New Space") : LO("New Resource")
         }
     }
 
@@ -1126,7 +1124,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// app with several documents quits. Returns whether to go on.
     func reviewUnsaved(in workspace: UUID? = nil) async -> Bool {
         let unsaved = unsavedTabs(in: workspace)
-        guard !unsaved.isEmpty else { return true }
+        let forms = newForms.filter { workspace == nil || $0.workspaceID == workspace }
+        guard !unsaved.isEmpty || !forms.isEmpty else { return true }
         if unsaved.count > 1 {
             let alert = NSAlert()
             alert.messageText = unsaved.allSatisfy({ $0.controller is DocumentTabController })
@@ -1150,6 +1149,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
         for tab in unsaved {
             guard await mayClose(tab) else { return false }
+        }
+        // A new object's form is open in its sheet.
+        for form in forms where form.isDirty || form.saving {
+            guard await form.mayClose() else { return false }
         }
         return true
     }
@@ -1184,7 +1187,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case let .resource(_, file)?: return workspace.core.resource(file: file)?.spaceFolder
         case .document?: return selectedDocument?.document.reference.space
         case let .session(_, file, _)?: return workspace.core.resource(file: file)?.spaceFolder
-        case .newObject?: return selectedObject?.newSpaceFolder
         case nil: return workspace.tree.spaces.first?.folder
         }
     }
@@ -1390,8 +1392,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return currentWorkspace != nil
         case #selector(saveNote(_:)), #selector(cancelNoteEditing(_:)):
             return selectedDocument?.editing ?? selectedObject?.editing ?? false
-        case #selector(newSpace(_:)), #selector(newResource(_:)), #selector(newLocation(_:)), #selector(editResource(_:)), #selector(editSpace(_:)),
-             #selector(editLocation(_:)), #selector(deleteObject(_:)):
+        case #selector(newSpace(_:)), #selector(newResource(_:)), #selector(newLocation(_:)), #selector(editObjectCommand(_:)), #selector(deleteObject(_:)):
             return validateObjectItem(item)
         case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return selected != nil && focusedTabs.count > 1
         case #selector(moveTabToNewGroup(_:)): return selected.map { layout.canMoveToNewGroup($0.id) } ?? false

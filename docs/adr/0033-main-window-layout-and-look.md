@@ -15,6 +15,7 @@ After v0.5.0 the user found the macOS app hard to use without help. A visual rev
 - **The sidebar has no colour and no state.** Most resources share one symbol, because few categories have their own.
 - **The terminal is plain white** with the default font, and has no setting for its look.
 - **The toolbar has neither Connect nor New.** Its space goes to a status that is there even when nothing is wrong.
+- **Nothing on the page says what a resource is for.** A space and a location have a description; a resource has none, so "backups and media, a VM on the host" lives in a note further down, if anywhere.
 
 Issues #87 (clear forms), #91 (welcome screen and empty states), #107 (layout of the object views) and #111 (a large workspace) fix details of the current layout and keep it. This ADR changes the layout, so they are folded into its slices ([Order of work](#order-of-work)).
 
@@ -25,6 +26,7 @@ The user made the decisions below on 2026-12-16 and 2026-12-17, answered the ope
 ### 1. Selecting, connecting and editing are separate acts
 
 - **A click in the sidebar selects** and shows the resource's details in the [preview tab](../glossary/main-window.md#preview-tab). Details are compact: the name, the address, the state ([reachability](../glossary/working-on-connections.md#reachability) and any open session), and a Connect button for each [access entry](../glossary/data.md#access-entry). Notes and procedures follow only when the resource has some. An empty section is not shown; one "+" menu adds a note, a procedure or an access entry. HIG, *Layout*: "Use progressive disclosure to reduce initial choices"; *Writing*: "Provide clear next steps on any blank screens".
+- **A short description sits under the name** (added by the user on 2026-12-17). A resource gets an optional `description`, the same plain text field that a space and a location have, written in the form. Without one, the line is built from fields the resource already has: type, category, platform and version, and the parent, for example "Service · fileserver · truenas · on Woland". Neither the description nor the line comes from Claude. HIG, *Writing*: "Put the most important information first".
 - **One Connect is prominent:** the one for the entry that Return opens, which is the entry last opened for this resource on this computer, otherwise the first ([ADR 0020](0020-main-window.md#opening-a-resource)). The others are standard buttons of the same size. HIG, *Buttons*: "Keep to one or two prominent buttons per view" and "Distinguish the preferred choice by style, not size".
 - **Return connects** that entry. A single click and the arrow keys still never connect, and a double click on a resource still connects, as ADR 0020 says.
 - **Edit… or Command-I opens the form in a sheet** over the window, with Cancel and Save. HIG, *Sheets*: a sheet "presents a scoped, context-related task people complete before returning to the parent view"; *Keyboards* lists Command-I as "Display Info window". Command-I opens Edit… only while no text editor has focus. A form that outgrows a sheet moves to its own window, as *Sheets* advises for "complex or prolonged flows".
@@ -95,8 +97,8 @@ A table of its resources comes first: Name, Address, Login, Reachability, Last C
 
 The core comes first, so that each shell slice uses a finished core function:
 
-1. **Core:** the reachability check and its local setting; the colour field (schema, a valid example, an invalid example for an unknown name and for a hex value, `docs/data-model.md`, and writing it in forms per [ADR 0023](0023-editing-workspace-objects.md)); the merge of a merge conflict by object and field; local terminal settings.
-2. **Shell, main window:** the preview tab and tabs that stay, compact details, the edit sheet and Command-I, the toolbar, and the session tab's states. Folds in #87 and #107.
+1. **Core:** the reachability check and its local setting; the colour field (schema, a valid example, an invalid example for an unknown name and for a hex value, `docs/data-model.md`, and writing it in forms per [ADR 0023](0023-editing-workspace-objects.md)); a resource's `description` in the same way, and the line built from its fields; the merge of a merge conflict by object and field; local terminal settings.
+2. **Shell, main window:** the preview tab and tabs that stay, compact details with the description or the built line under the name, the edit sheet and Command-I, the toolbar, and the session tab's states. Folds in #87 and #107.
 3. **Shell, look:** symbols, colour, reachability marks, the terminal's palettes and settings, the session status line, and the overview table. Folds in #111.
 4. **Shell, first launch and words:** the welcome window, the workspace made by itself, Join a Team with the HTTPS step, git words and shorter alerts. Folds in #91.
 

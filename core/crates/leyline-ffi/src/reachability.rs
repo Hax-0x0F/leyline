@@ -1,4 +1,5 @@
-//! Reachability checks for the shell (ADR 0033, section 5).
+//! Reachability checks and the terminal's local settings for the shell
+//! (ADR 0033, sections 5 and 7).
 //!
 //! **Reachability** is checked by the core, never by the shell: a TCP
 //! connection to an access entry's address and port, closed after the
@@ -7,13 +8,17 @@
 //! workspace off switch is local state, kept in [`crate::logins::Logins`]
 //! (`reachability_checks_on`); the shell passes its value to each call.
 //! `check` blocks for up to a few seconds: call it off the main thread.
+//!
+//! **Terminal settings** are local to this computer. The core encodes and
+//! checks them; the shell keeps the bytes in its preferences.
 
 use std::sync::Arc;
 
 use leyline_core::model::Id;
 use leyline_core::{
-    LocalNetwork, Reachability, ReachabilityBoard, ReachabilityKey, ReachabilityReason,
-    ReachabilitySettings, ReachabilityState, reachability_summary,
+    LocalNetwork, Palette, Reachability, ReachabilityBoard, ReachabilityKey, ReachabilityReason,
+    ReachabilitySettings, ReachabilityState, Rgb, TerminalSettings, TerminalSettingsError,
+    reachability_summary,
 };
 
 use crate::OpenWorkspace;
@@ -243,4 +248,173 @@ fn group(ids: &[Id], found: &[(ReachabilityKey, Reachability)]) -> Vec<ResourceR
         });
     }
     out
+}
+
+// ---------------------------------------------------------------------------
+// Terminal settings
+// ---------------------------------------------------------------------------
+
+/// One palette, with colours as `#rrggbb`.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct TerminalPalette {
+    /// ANSI colours 0 to 15 (0 to 7 normal, 8 to 15 bright).
+    pub ansi: Vec<String>,
+    /// The background.
+    pub background: String,
+    /// The text colour.
+    pub foreground: String,
+    /// The cursor.
+    pub cursor: String,
+    /// The background of selected text.
+    pub selection: String,
+}
+
+/// The terminal's settings on this computer. Never workspace data.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct TerminalLook {
+    /// The palette for a light appearance.
+    pub light: TerminalPalette,
+    /// The palette for a dark appearance.
+    pub dark: TerminalPalette,
+    /// The font's name; the shell offers monospaced fonts only.
+    pub font: String,
+    /// The size in points, 8 to 48.
+    pub size: f64,
+}
+
+/// Why terminal settings are refused.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
+pub enum TerminalLookError {
+    /// The font name is empty, too long or has a control character.
+    BadFont,
+    /// The size is not from 8 to 48.
+    BadSize,
+    /// A colour is not `#rrggbb`, or a palette has not 16 ANSI colours.
+    BadColour,
+    /// The stored settings are too large.
+    TooLarge,
+    /// The stored settings are in a newer format.
+    NewerFormat {
+        /// The format that was found.
+        format: String,
+    },
+    /// The stored settings are damaged or have a field this version does not
+    /// know.
+    Damaged,
+}
+
+impl std::fmt::Display for TerminalLookError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TerminalLookError::BadFont => f.write_str("the font name cannot be used"),
+            TerminalLookError::BadSize => f.write_str("the size must be from 8 to 48 points"),
+            TerminalLookError::BadColour => f.write_str("a colour must be #rrggbb"),
+            TerminalLookError::TooLarge => f.write_str("the stored settings are too large"),
+            TerminalLookError::NewerFormat { format } => {
+                write!(f, "the settings are in a newer format ({format})")
+            }
+            TerminalLookError::Damaged => f.write_str("the stored settings are damaged"),
+        }
+    }
+}
+
+impl std::error::Error for TerminalLookError {}
+
+fn error(e: TerminalSettingsError) -> TerminalLookError {
+    match e {
+        TerminalSettingsError::BadFont => TerminalLookError::BadFont,
+        TerminalSettingsError::BadSize => TerminalLookError::BadSize,
+        TerminalSettingsError::TooLarge => TerminalLookError::TooLarge,
+        TerminalSettingsError::NewerFormat(format) => TerminalLookError::NewerFormat { format },
+        _ => TerminalLookError::Damaged,
+    }
+}
+
+fn palette_out(p: &Palette) -> TerminalPalette {
+    TerminalPalette {
+        ansi: p.ansi.iter().map(ToString::to_string).collect(),
+        background: p.background.to_string(),
+        foreground: p.foreground.to_string(),
+        cursor: p.cursor.to_string(),
+        selection: p.selection.to_string(),
+    }
+}
+
+fn palette_in(p: &TerminalPalette) -> Result<Palette, TerminalLookError> {
+    let one = |text: &str| Rgb::parse(text).ok_or(TerminalLookError::BadColour);
+    let ansi: Vec<Rgb> = p.ansi.iter().map(|c| one(c)).collect::<Result<_, _>>()?;
+    Ok(Palette {
+        ansi: ansi.try_into().map_err(|_| TerminalLookError::BadColour)?,
+        background: one(&p.background)?,
+        foreground: one(&p.foreground)?,
+        cursor: one(&p.cursor)?,
+        selection: one(&p.selection)?,
+    })
+}
+
+fn look_out(s: &TerminalSettings) -> TerminalLook {
+    TerminalLook {
+        light: palette_out(&s.light),
+        dark: palette_out(&s.dark),
+        font: s.font.clone(),
+        size: s.size,
+    }
+}
+
+fn look_in(look: &TerminalLook) -> Result<TerminalSettings, TerminalLookError> {
+    let settings = TerminalSettings {
+        light: palette_in(&look.light)?,
+        dark: palette_in(&look.dark)?,
+        font: look.font.clone(),
+        size: look.size,
+    };
+    settings.check().map_err(error)?;
+    Ok(settings)
+}
+
+/// The default terminal settings: SF Mono at 13 pt and the two palettes.
+#[uniffi::export]
+#[must_use]
+pub fn default_terminal_look() -> TerminalLook {
+    look_out(&TerminalSettings::default())
+}
+
+/// The settings in their stored form, to keep in the shell's preferences.
+///
+/// # Errors
+///
+/// [`TerminalLookError`] if a value is refused. Nothing is encoded then.
+#[allow(clippy::needless_pass_by_value)]
+#[uniffi::export]
+pub fn encode_terminal_look(look: TerminalLook) -> Result<Vec<u8>, TerminalLookError> {
+    Ok(look_in(&look)?.encode())
+}
+
+/// Reads stored settings, strictly.
+///
+/// # Errors
+///
+/// [`TerminalLookError`] if they are damaged, too large, in a newer format
+/// or refused. The shell then uses [`default_terminal_look`] and keeps the
+/// stored bytes as they are.
+#[allow(clippy::needless_pass_by_value)]
+#[uniffi::export]
+pub fn decode_terminal_look(bytes: Vec<u8>) -> Result<TerminalLook, TerminalLookError> {
+    TerminalSettings::decode(&bytes)
+        .map(|s| look_out(&s))
+        .map_err(error)
+}
+
+/// The WCAG contrast ratio of two `#rrggbb` colours, 1 to 21, for a shell's
+/// own checks (Increase Contrast, for example).
+///
+/// # Errors
+///
+/// [`TerminalLookError::BadColour`] if a colour is not `#rrggbb`.
+#[allow(clippy::needless_pass_by_value)]
+#[uniffi::export]
+pub fn contrast_ratio(a: String, b: String) -> Result<f64, TerminalLookError> {
+    let a = Rgb::parse(&a).ok_or(TerminalLookError::BadColour)?;
+    let b = Rgb::parse(&b).ok_or(TerminalLookError::BadColour)?;
+    Ok(a.contrast(b))
 }

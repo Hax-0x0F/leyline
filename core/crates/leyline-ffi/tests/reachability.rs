@@ -1,4 +1,4 @@
-//! Reachability through the adapter (ADR 0033).
+//! Reachability and the terminal's settings through the adapter (ADR 0033).
 //! The core's own tests cover every rule and the connection itself; these
 //! check that the adapter passes results, the off switch and the settings
 //! on. No test connects to a real host: the addresses are private ones with
@@ -8,7 +8,8 @@ use std::fs;
 use std::path::Path;
 
 use leyline_ffi::reachability::{
-    LocalNetworkPolicy, ReachabilityChecker, ReachabilityMark, ReachabilityWhy,
+    LocalNetworkPolicy, ReachabilityChecker, ReachabilityMark, ReachabilityWhy, TerminalLookError,
+    contrast_ratio, decode_terminal_look, default_terminal_look, encode_terminal_look,
 };
 use leyline_ffi::{default_limits, open_workspace};
 use tempfile::TempDir;
@@ -108,4 +109,56 @@ fn off_means_checks_off_everywhere_and_drops_the_results() {
     let none = checker.last(vec![HOST.to_owned()], true);
     assert_eq!(none.len(), 0, "{none:?}");
     assert_eq!(checker.last(vec![HOST.to_owned()], false), off);
+}
+
+#[test]
+fn the_default_terminal_look_round_trips() {
+    let look = default_terminal_look();
+    assert_eq!(look.font, "SF Mono");
+    assert!((look.size - 13.0).abs() < f64::EPSILON);
+    assert_eq!(look.light.ansi.len(), 16);
+    assert_eq!(look.dark.ansi.len(), 16);
+    let bytes = encode_terminal_look(look.clone()).unwrap();
+    assert_eq!(decode_terminal_look(bytes).unwrap(), look);
+
+    let mut changed = look;
+    changed.font = "Menlo".to_owned();
+    changed.size = 16.0;
+    changed.dark.background = "#000000".to_owned();
+    let bytes = encode_terminal_look(changed.clone()).unwrap();
+    assert_eq!(decode_terminal_look(bytes).unwrap(), changed);
+}
+
+#[test]
+fn bad_terminal_values_are_refused() {
+    let good = default_terminal_look();
+    let mut look = good.clone();
+    look.size = 5.0;
+    assert_eq!(encode_terminal_look(look), Err(TerminalLookError::BadSize));
+    let mut look = good.clone();
+    look.font = String::new();
+    assert_eq!(encode_terminal_look(look), Err(TerminalLookError::BadFont));
+    let mut look = good.clone();
+    look.light.cursor = "red".to_owned();
+    assert_eq!(
+        encode_terminal_look(look),
+        Err(TerminalLookError::BadColour)
+    );
+    let mut look = good;
+    look.dark.ansi.pop();
+    assert_eq!(
+        encode_terminal_look(look),
+        Err(TerminalLookError::BadColour)
+    );
+    assert_eq!(
+        decode_terminal_look(b"{}".to_vec()),
+        Err(TerminalLookError::Damaged)
+    );
+    assert!(
+        (contrast_ratio("#000000".to_owned(), "#ffffff".to_owned()).unwrap() - 21.0).abs() < 1e-9
+    );
+    assert_eq!(
+        contrast_ratio("x".to_owned(), "#ffffff".to_owned()),
+        Err(TerminalLookError::BadColour)
+    );
 }

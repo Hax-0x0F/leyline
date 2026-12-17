@@ -54,6 +54,7 @@ mod slots;
 mod source;
 mod ssh;
 mod telnet;
+mod terminal;
 mod validate;
 mod vault;
 mod web;
@@ -142,6 +143,11 @@ pub use ssh::{
 pub use telnet::{
     DEFAULT_TERMINAL_TYPE, MAX_SUBNEGOTIATION, MAX_TERMINAL_TYPE, TelnetClient, TelnetReceived,
     TelnetSent,
+};
+pub use terminal::{
+    DEFAULT_FONT as TERMINAL_DEFAULT_FONT, DEFAULT_SIZE as TERMINAL_DEFAULT_SIZE,
+    MAX_TERMINAL_SETTINGS, Palette, Rgb, SIZE_RANGE as TERMINAL_SIZE_RANGE, TERMINAL_FORMAT,
+    TerminalSettings, TerminalSettingsError,
 };
 pub use validate::SchemaVersion;
 pub use vault::{AgentView, MetadataText, RefState, VaultError, VaultId, VaultView};

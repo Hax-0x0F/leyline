@@ -145,6 +145,10 @@ that something answered, not that it is the right device.**
 
 **Local Network permission on macOS** (a hypothesis, not tested: the dialog was not brought up on purpose). macOS asks for this permission when an app connects to an address on the local network, so the first check could bring the dialog up before the person's first Connect. `LocalNetwork::AfterFirstConnect` prevents it: a target whose address is private (10/8, 172.16/12, 192.168/16), link-local, multicast, in 100.64/10, or IPv6 unique local or link-local (`is_local_network`), or whose name ends in `.local`, is not connected to, and is unknown with "Not checked until the first Connect". A name is looked up first and the address it gives counts; the lookup goes through the system resolver, which is not the app's own connection (also a hypothesis). The shell switches to `LocalNetwork::Allowed` after the person's first Connect to a local address, which is when the dialog may appear and the person answers it. The core cannot ask macOS whether the permission is granted: there is no public call for it. If it is denied, a connection to a local address fails, as "No route to the host" (also a hypothesis), which cannot be told from a real missing route.
 
+### Terminal settings
+
+`TerminalSettings` holds the terminal's two palettes (16 ANSI colours, background, foreground, cursor and selection each), the font's name and its size (ADR 0033, section 7). They are **local settings of this computer, never workspace data**. The core does no I/O: `encode` and `decode` give and read JSON (`leyline.terminal/1`, read strictly: an unknown field, a colour that is not `#rrggbb` or a size outside 8 to 48 refuses it), and the shell keeps the bytes in its preferences. The defaults are SF Mono at 13 pt and palettes whose contrast the tests check: foreground on background 16.83 (light) and 14.92 (dark), each ANSI colour on the background at least 5.06 and 4.84, foreground on selection 13.30 and 9.58 (`terminal.rs` lists them). The Increase Contrast variants are not made here.
+
 ### Queries
 
 What a shell shows of a workspace comes from these rules, so every shell

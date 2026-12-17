@@ -12,39 +12,39 @@ decides what is allowed
 Entering and leaving the form works as for notes
 ([Editing notes](editing-notes.md#editing-notes)).
 
-- **Where it is saved:** a resource's tab, and a space's or location's overview, have a bar
-  that says where the file is, in one line (`File: spaces/lab/space.yml`), as a note's bar does.
-  The line is cut in the middle when the tab is too narrow for it. Who gets a
-  change is the line's help tag; while a form is open, the bar says it in a
-  second line (ADR 0018). The workspace's name is in the window's subtitle, not
-  in the bar. A new object says that it is not saved yet and in which workspace.
-  In a `.leyline` file the line names the file too, and saving works as in
+- **Where it is saved:** the bar above a resource's details, or a space's or
+  location's overview, holds **Edit…** and **More**; it says nothing else
+  unless nothing can be edited ([ADR 0033](../../../docs/adr/0033-main-window-layout-and-look.md),
+  sections 1 and 6). **More › Info** has the file's path (`File:
+  spaces/lab/space.yml`, cut in the middle when it is long), the workspace's
+  kind, who gets a change and what git is doing, in a popover. In a `.leyline`
+  file the path names the file too, and saving works as in
   [Editing `.leyline` files](editing-leyline-files.md). In a workspace that
-  cannot be written, such as one with a newer schema, the bar says why and
-  has no **Edit**. The menu items
-  are dimmed, and their tooltip gives the same reason.
-- **Edit, Save, Cancel:** **Edit** in the bar, File › Edit Resource, Edit
-  Space or Edit Location, or the same items in the sidebar's context
-  menu, show the form in the same tab. **Save** (⌘S) and **Cancel** (or Esc)
-  are in the bar and in the File menu, shared with notes. Cancel asks before
-  it discards changes. While the form has changes, the tab's close button
-  and the window's close button have a dot, and closing the tab,
-  the workspace or the window, or quitting, asks first. A tab with a form
-  stays open when the sidebar selects another row; that row opens in another
-  tab.
-- **New Space…, New Location… and New Resource…** (File menu and the
-  sidebar's context menu; New Location… is also under **More** in a space's bar and
-  the last item of the resource form's Location pop-up) ask for a name, and
-  for a resource or location its space (and a resource's parent), then open
-  the form in a new tab. Unlike New Note, nothing is written yet: the file (and a new
-  space's folder) is made at the first Save, at a path the core suggests
-  from the name in the form at that moment. Until then the form counts as
-  unsaved: its bar says so, and closing it asks as for any change. Its tab
-  belongs to no file, so the sidebar never selects it, and a file with the
-  same name opens in a tab of its own. Cancel
-  and Don't Save close the tab and leave nothing on disk. A new resource starts as a device
-  without access entries. New Space… works in a workspace without spaces
-  too.
+  cannot be written, such as one with a newer schema, the bar says why in one
+  line and has no **Edit…**. The menu items are dimmed, and their tooltip
+  gives the same reason. The window's title is the space and location; its
+  subtitle is the workspace, when more than one is open.
+- **Edit…, Save, Cancel:** **Edit…** in the bar, File › Edit… (⌘I, only while
+  no text editor has focus), or the same items in the sidebar's context
+  menu, show the form in a **sheet** over the window, with **Cancel** (Esc)
+  and **Save** (⌘S) at its bottom. The details stay under it. Cancel asks
+  before it discards changes. While the form has changes, the tab's close
+  button and the window's close button have a dot, and closing the tab, the
+  workspace or the window, or quitting, asks first.
+- **New Space…, New Location… and New Resource…** (File menu, the toolbar's
+  New menu and the sidebar's context menu; New Location… is also under
+  **More** in a space's bar and the last item of the resource form's Location
+  pop-up) open the form in a sheet at once, with the cursor in **Name** and
+  no alert first (issue #110). The form says which workspace the object goes
+  to. The space is a field of a new resource's and location's form, preset
+  from where the person is, and a resource's parent choices follow it. An
+  empty name is refused at Save, with a message at the field. Unlike New
+  Note, nothing is written yet: the file (and a new space's folder) is made
+  at the first Save, at a path the core suggests from the name in the form at
+  that moment. The form has no tab; once saved, the new object shows in the
+  preview tab. Cancel and Don't Save leave nothing on disk. A new resource
+  starts as a device without access entries. New Space… works in a
+  workspace without spaces too.
 - **A location's form** has a space's fields: name, description, tags and
   the defaults for access entries of the resources at that location. Its
   file is `spaces/<space>/locations/<name>.yml`. **New Location…** in a
@@ -184,7 +184,7 @@ id>`. `sidebar-tree` prints the sidebar's rows, indented by level, with `>`
 or `v` on a row that can open. `sidebar-drop <file> <object id>` drops a
 resource's row on a row, with the checks and the save of a drag that ends
 there; the pointer and the drop highlight are not driven. `undo` and `redo`
-run Edit › Undo and Redo in the main window. Identifiers: `newObject.parent`,
+run Edit › Undo and Redo in the main window. Identifiers: `object.field./parent`,
 `moveUnder.parent`, `object.links`, `object.links.add`,
 `object.links.<n>.relation`, `object.links.<n>.resource`,
 `object.links.<n>.remove`, `resource.children`, `resource.child.<file>`,
@@ -252,8 +252,8 @@ identifier of its own. It has no shortcut, because ⌘⌫ is Move to Trash for a
 
 ### Driving locations and deletion
 
-The Debug bridge has `object-new-location` (File › New Location…, then
-`alert-field` and `alert-press`), `object-new-location-in-form` (New
+The Debug bridge has `object-new-location` (File › New Location…; the form
+opens at once, and `object-set /name` types its name), `object-new-location-in-form` (New
 Location… in the open resource form's Location pop-up), `object-delete`
 (Edit › Delete… for the selected tab; the alert's Delete is button 1), and
 `object-menu` and `object-menu-run <object id> <n or title>`, which now
@@ -346,8 +346,7 @@ row of a workspace with spaces cannot be selected.
 
 Other workspaces' tabs stay open, with none selected. Choosing a tab, or a
 space or resource in the sidebar, shows them again. Commands act on the
-workspace on screen, and the New Space sheet names it (HIG, *Alerts*:
-informative text that adds value). The check report opens with the workspace
+workspace on screen, and the new space's form names it (`object.workspace`). The check report opens with the workspace
 only if the check found problems. When closing a workspace leaves nothing on
 screen and the next one has spaces, its first space opens.
 

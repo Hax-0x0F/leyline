@@ -130,10 +130,8 @@ echo "== 1. a new location from the File menu"
 "$ui" object-validate new-location | grep -q "enabled=true" || fail "New Location… is not enabled"
 n=$(lines)
 "$ui" object-new-location >/dev/null
-wait_log "$n" "alert shown title=\"$(T 'New Location')\""
-"$ui" alert-field "Attic" >/dev/null
-"$ui" alert-press 0 >/dev/null
-wait_log "$n" 'object editing path="spaces/lab/locations/Attic.yml" new=true'
+wait_log "$n" 'object editing path=".*" new=true'
+"$ui" object-set /name "Attic" >/dev/null
 missing "spaces/lab/locations/Attic.yml"
 "$ui" object-set /description "Under the roof." >/dev/null
 "$ui" object-add-defaults ssh >/dev/null

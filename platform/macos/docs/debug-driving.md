@@ -141,15 +141,18 @@ $S quit
   <value>` (a login is `none`, `personal:<slot>` or `shared:<user>`),
   `object-add-access <protocol>`, `object-remove-access <n>`,
   `object-add-defaults <protocol>`, `object-save`, `object-cancel`,
-  `object-new-space`, `object-new-resource`, `object-menu <object id>` and
+  `object-new-space`, `object-new-resource` (each opens the form at once;
+  `object-set /name <text>` and, for a resource, `/space <folder>` fill it),
+  `object-menu <object id>` and
   `object-menu-run <object id> <n>` (a sidebar row's New and Edit items), and
   `object-validate <command>` (whether File › New Space…, New Resource…,
-  Edit Space or Edit Resource is enabled, and its tooltip); [parents and
+  Edit… is enabled, and its tooltip); [parents and
   links](editing-objects.md#driving-parents-and-links) and [locations and deletion](editing-objects.md#driving-locations-and-deletion). The log names pointers, never field values. Identifiers: `object.place`, `object.edit`, `object.save`, `object.cancel`, `object.form`, `object.notice`,
   `object.problems`, `object.field.<pointer>`, `object.problem.<pointer>`,
   `object.secret.<pointer>`, `object.access.<n>`, `object.access.<n>.remove`,
   `object.access.add`, `object.defaults.add`, `object.login.<pointer>.*`,
-  `newObject.space`, `newObject.name` and `sidebar.newSpace`,
+  `object.workspace`, `object.field.space`, `object.sheet`, `object.info`,
+  `session.overlay`, `session.connect`, `session.close`, `session.cancel` and `sidebar.newSpace`,
   `sidebar.newResource`, `sidebar.editSpace`, `sidebar.editResource`.
 - **Procedures** are driven with the `procedure-*` commands, and
   `scripts/ui-procedures.sh [en|pl]` is their loop test

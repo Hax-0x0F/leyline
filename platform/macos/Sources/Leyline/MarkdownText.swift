@@ -204,8 +204,13 @@ enum MarkdownText {
         let out = NSMutableAttributedString()
         let small = NSFont.preferredFont(forTextStyle: .caption1)
         let mono = NSFont.monospacedSystemFont(ofSize: small.pointSize, weight: .regular)
-        // No kind and no path here: the tab says what it is, and the bar
-        // above says where the file is, once.
+        let parsed = Markdown.parse(linked?.text ?? document.markdown, maxBlocks: maxBlocks)
+        // The title first, then the metadata, in a note and in a procedure
+        // alike (issue #107).
+        var rest = parsed.blocks
+        if case .heading(1, _)? = rest.first { append([rest.removeFirst()], to: out, linked: linked) }
+        // No kind and no path here: the tab says what it is, and More › Info
+        // says where the file is, once.
         if let info = document.procedure {
             let row = paragraph(indent: 0, after: 3)
             func field(_ label: String, _ value: String) {
@@ -250,7 +255,6 @@ enum MarkdownText {
                 out.append(plain(where_ + "\n", font: mono, color: .labelColor, paragraph: paragraph(indent: 16, after: 8)))
             }
         }
-        let parsed = Markdown.parse(linked?.text ?? document.markdown, maxBlocks: maxBlocks)
         if parsed.columnsCut {
             out.append(plain(Lf("A table has more than %lld columns, so only its first %lld are shown.", Markdown.maxColumns, Markdown.maxColumns) + "\n",
                              font: body, color: .systemOrange, paragraph: paragraph(indent: 0, before: 6, after: 10)))
@@ -263,7 +267,7 @@ enum MarkdownText {
             let text = document.problems.isEmpty ? L("This file is empty.") : L("The text cannot be shown, because the file has errors.")
             out.append(plain(text + "\n", font: body, color: .secondaryLabelColor, paragraph: paragraph(indent: 0, before: 8)))
         } else {
-            append(parsed.blocks, to: out, linked: linked)
+            append(rest, to: out, linked: linked)
         }
         return BuiltText(text: out, truncated: parsed.truncated, links: links)
     }

@@ -298,18 +298,14 @@ wait_log "$n" "remote skipped"
 "$ui" snapshot "workspace-$lang-new-empty" | grep -q "report.window" && fail "a check report window opened for a new workspace"
 n=$(lines)
 "$ui" ax press workspace.newSpace >/dev/null
-wait_log "$n" "alert shown title="
-"$ui" alert-field "lab"
-"$ui" alert-press 0
-wait_log "$n" 'object editing path="spaces/lab/space.yml" new=true'
+wait_log "$n" 'object editing path=".*" new=true'
+"$ui" object-set /name "lab"
 "$ui" object-save >/dev/null
 wait_log "$n" 'object created path="spaces/lab/space.yml"'
 n=$(lines)
 "$ui" object-new-resource
-wait_log "$n" "alert shown title="
-"$ui" alert-field "router01"
-"$ui" alert-press 0
-wait_log "$n" 'object editing path="spaces/lab/resources/router01.yml" new=true'
+wait_log "$n" 'object editing path=".*" new=true'
+"$ui" object-set /name "router01"
 "$ui" object-set /address 192.0.2.1
 "$ui" object-save >/dev/null
 wait_log "$n" 'object created path="spaces/lab/resources/router01.yml"'

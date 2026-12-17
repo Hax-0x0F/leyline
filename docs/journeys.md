@@ -21,21 +21,22 @@ The paths a new person takes through the macOS app, from a fresh profile to the 
 
 ### 2. Describe a site
 
-1. A space and its SSH defaults; two locations.
+1. A space and its SSH defaults; two locations. Each opens its form at once, with the cursor in Name; an empty name is refused at Save.
 2. A device and a service; the service under the device as its parent, once by the form and once by a drag; Undo moves it back.
-3. Access entries on the device: SSH, a web panel, RDP. The resource's page and the space's page show them.
+3. Access entries on the device: SSH, a web panel, RDP, added in the form's sheet (Edit… or ⌘I). The resource's details show a Connect for each; the space's page shows them.
 4. Each save is one commit with a one-line message in the interface language, naming only the saved paths.
 
 ### 3. Notes and procedures
 
-1. A note from the space's page with headings, a checklist, a link to the resource and a code block; a box ticked; saved.
-2. A procedure from the resource's page; its text and its details edited.
+1. A note from the space's page with headings, a checklist, a link to the resource and a code block; a box ticked; saved. A note opened by a click replaces the preview tab; typing or a double click keeps it.
+2. A procedure from the resource's page (the "+" menu); its text and its details edited.
 3. Rename a resource and move a note: each one commit; links follow.
 
 ### 4. Connect
 
-1. A click on a row's access button, a double click (the last-used entry), Connect With from the context menu.
-2. SSH to a test server: the host key question, the login picker, a password, connected.
+1. A click on a row selects it and connects nothing; Return, the details' prominent Connect, the toolbar's Connect, a double click (the last-used entry) and Connect With from the context menu connect.
+2. SSH to a test server: the step in words with Cancel, the host key question, the login picker, a password, connected.
+3. A tab restored at launch is not connected: it shows the name, the address, Connect and Close. After a failure it shows the error as text and Reconnect.
 
 ### 5. Delete and undo
 

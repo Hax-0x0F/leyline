@@ -113,11 +113,11 @@ Keychain and Local Network. CI keeps the ad hoc signature.
   ([Localizable.xcstrings](Sources/Leyline/Resources/Localizable.xcstrings)).
   Check problems: [Problems.xcstrings](Sources/Leyline/Resources/Problems.xcstrings), keyed by the core's text ids.
 
-Overviews and resources share one tab that follows the sidebar, so the window
-shows the tree and one tab by default. Each note or procedure gets its own
-tab, with a close button (a dot for unsaved changes) and its kind added when
-another tab has the same title. The selected tab has the neutral bezel, the
-accent colour only while the window has focus; the sidebar has no accent fill.
+A resource's details, an overview and a document that a click opens share
+one **preview tab** (title in italics), which the next one replaces; typing or
+a double click keeps a document ([ADR 0033](../../docs/adr/0033-main-window-layout-and-look.md#2-tabs-one-preview-tab-and-tabs-that-stay-for-sessions-and-documents)).
+Sessions have tabs of their own, restored at launch without connecting. Only
+the focused window's selected tab has the accent colour.
 
 The session area holds one or more tab groups side by side (ADR 0020,
 Layout), each with its own tab bar, in a split view with thin draggable

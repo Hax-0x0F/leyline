@@ -193,12 +193,11 @@ contains "$vm" "parent: $server_id"
 echo "== 5. New Resource Under"
 n=$(lines)
 "$ui" object-menu-run "$server_id" 2 >/dev/null
-wait_log "$n" "alert shown"
-"$ui" ax tree 40 | grep 'id=newObject.parent' | grep -q 'value="server01"' || fail "the sheet does not preset server01 as the parent"
-"$ui" snapshot "tree-$lang-new-under" --window | tail -n 1
-"$ui" alert-field "guest02" >/dev/null
-"$ui" alert-press 0 >/dev/null
 wait_log "$n" "object editing path="
+# The parent is a field of the form, preset to server01.
+"$ui" ax tree 40 | grep 'id=object.field./parent' | grep -q 'value="server01"' || fail "the form does not preset server01 as the parent"
+"$ui" snapshot "tree-$lang-new-under" --window | tail -n 1
+"$ui" object-set /name "guest02" >/dev/null
 n=$(lines)
 "$ui" object-save >/dev/null
 wait_log "$n" "object created path=\"spaces/lab/resources/guest02.yml\""

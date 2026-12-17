@@ -158,11 +158,11 @@ echo "== 3. a new resource from the sidebar"
 "$ui" object-menu "$lab_id" | grep -qF "\"$(T 'New Resource…')\"" || fail "the space's context menu has no New Resource…"
 n=$(lines)
 "$ui" object-menu-run "$lab_id" 1
-wait_log "$n" "alert shown title=\"$(T 'New Resource')\""
+# The form opens at once, in a sheet, with no alert first (issue #110).
+wait_log "$n" 'object editing path=".*" new=true'
 "$ui" snapshot objects-new-resource >/dev/null
-"$ui" alert-field "edge02"
-"$ui" alert-press 0
-wait_log "$n" 'object editing path="spaces/lab/resources/edge02.yml" new=true'
+"$ui" ax tree 40 | grep -q "object.workspace" || fail "the new resource's form does not say which workspace it goes to"
+"$ui" object-set /name "edge02"
 [ ! -e "$ws/spaces/lab/resources/edge02.yml" ] || fail "a new resource was written before Save"
 state_has "new=true"
 "$ui" object-set /address 192.0.2.60
@@ -174,10 +174,8 @@ contains spaces/lab/resources/edge02.yml "address: 192.0.2.60"
 echo "== 4. a new space"
 n=$(lines)
 "$ui" object-new-space
-wait_log "$n" "alert shown title=\"$(T 'New Space')\""
-"$ui" alert-field "branch"
-"$ui" alert-press 0
-wait_log "$n" 'object editing path="spaces/branch/space.yml" new=true'
+wait_log "$n" 'object editing path=".*" new=true'
+"$ui" object-set /name "branch"
 [ ! -e "$ws/spaces/branch" ] || fail "a new space was written before Save"
 "$ui" object-set /description "A branch office."
 "$ui" object-add-defaults ssh
@@ -189,11 +187,9 @@ contains spaces/branch/space.yml "port: 2200"
 # Cancel on a new resource writes nothing, and closes its tab.
 n=$(lines)
 "$ui" object-new-resource
-wait_log "$n" "alert shown title=\"$(T 'New Resource')\""
-"$ui" alert-field "edge03"
-"$ui" alert-press 0
 # The space is preset from the active tab, the new space's overview.
-wait_log "$n" 'object editing path="spaces/[a-z]*/resources/edge03.yml" new=true'
+wait_log "$n" 'object editing path="spaces/[a-z]*/resources/.*" new=true'
+"$ui" object-set /name "edge03"
 "$ui" object-cancel >/dev/null
 wait_log "$n" "alert shown title=\"$(T 'Discard the new “%@”?' edge03)\""
 "$ui" alert-press 1

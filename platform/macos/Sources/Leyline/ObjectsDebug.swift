@@ -34,7 +34,7 @@ enum ObjectsDebug {
             log("object edit asked path=\(object.path.debugDescription)")
         case "object-state":
             guard let object = main.selectedObject else { log("error the selected tab is not a space or resource"); return true }
-            log("object state \(object.debugState) title=\(main.selected?.title.debugDescription ?? "-") edited=\(main.selected?.edited ?? false)")
+            log("object state \(object.debugState) title=\(object.objectName.debugDescription) edited=\(object.isDirty)")
         case "object-set":
             guard let model = main.selectedObject?.model else { log("error no form is open"); return true }
             let pointer = info["pointer"] ?? ""
@@ -144,6 +144,10 @@ enum ObjectsDebug {
         case let .object(key):
             switch key {
             case "name": model.name = value
+            case "space":
+                // A new resource's or location's space, by its folder.
+                guard model.spaces.contains(where: { $0.folder == value }) else { return false }
+                model.spaceFolder = value
             case "type": model.resourceType = value == "service" ? .service : .device
             case "status":
                 let statuses: [String: ResourceStatus] = ["active": .active, "planned": .planned, "discovered": .discovered, "retired": .retired]

@@ -69,9 +69,15 @@ shot() { "$ui" snapshot "next-step-$lang-$1" --window | tail -n 2; }
 expect_sheet_names_workspace() {
   n=$(lines)
   "$ui" object-new-space >/dev/null
-  wait_log "$n" "alert shown title="
+  wait_log "$n" 'object editing path=".*" new=true'
   sleep 0.5
-  "$ui" alert | grep -q "Home network" || fail "$1: the sheet does not name the workspace"
+  "$ui" ax tree 40 | grep -q "Home network" || fail "$1: the form does not name the workspace"
+  # Cancel: a new form that nothing was typed in still asks to discard.
+  n=$(lines)
+  "$ui" object-cancel >/dev/null
+  wait_log "$n" "alert shown title="
+  "$ui" alert-press 1 >/dev/null
+  wait_log "$n" "object editing cancelled"
 }
 
 stop_app() {
@@ -147,9 +153,9 @@ expect_sheet_names_workspace "after closing"
 
 echo "== 6. discarding the first space's form brings the next step back"
 n=$(lines)
-"$ui" alert-field "lab" >/dev/null
-"$ui" alert-press 0
-wait_log "$n" 'object editing path="spaces/lab/space.yml" new=true'
+"$ui" object-new-space >/dev/null
+wait_log "$n" 'object editing path=".*" new=true'
+"$ui" object-set /name "lab" >/dev/null
 n=$(lines)
 "$ui" object-cancel >/dev/null
 wait_log "$n" "alert shown title="

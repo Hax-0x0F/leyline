@@ -151,10 +151,8 @@ if has_log 0 "logins not opened"; then fail "the logins of the example's copy di
 echo "== 2. a space and a resource made in the app"
 n=$(lines)
 "$ui" object-new-space >/dev/null
-wait_log "$n" "alert shown title="
-"$ui" alert-field "bench" >/dev/null
-"$ui" alert-press 0 >/dev/null
-wait_log "$n" 'object editing path="spaces/bench/space.yml" new=true'
+wait_log "$n" 'object editing path=".*" new=true'
+"$ui" object-set /name "bench" >/dev/null
 "$ui" object-add-defaults ssh >/dev/null
 "$ui" object-set /defaults/ssh/login personal:admin >/dev/null
 "$ui" object-save >/dev/null
@@ -162,10 +160,8 @@ wait_log "$n" 'object created path="spaces/bench/space.yml"'
 grep -q "slot: admin" "$copy/spaces/bench/space.yml" || fail "the space's SSH defaults do not name the slot"
 n=$(lines)
 "$ui" object-new-resource >/dev/null
-wait_log "$n" "alert shown title="
-"$ui" alert-field "testbox" >/dev/null
-"$ui" alert-press 0 >/dev/null
-wait_log "$n" 'object editing path="spaces/bench/resources/testbox.yml" new=true'
+wait_log "$n" 'object editing path=".*" new=true'
+"$ui" object-set /name "testbox" >/dev/null
 "$ui" object-set /address 127.0.0.1 >/dev/null
 "$ui" object-add-access ssh >/dev/null
 "$ui" object-set /access/0/port "$port" >/dev/null

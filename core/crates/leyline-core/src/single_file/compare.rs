@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::archive::ArchiveSource;
 use crate::limits::Limits;
-use crate::source::Source;
+use crate::source::{EntryKind, Source};
 use crate::workspace::{Content, Workspace};
 
 /// The differences between three versions of a `.leyline` file.
@@ -137,8 +137,33 @@ struct Side {
     raw: BTreeMap<String, Vec<u8>>,
 }
 
+/// Every regular file of a source, by path, in a stable order.
+fn all_files(source: &dyn Source) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut folders = vec![String::new()];
+    while let Some(folder) = folders.pop() {
+        let Ok(entries) = source.list(&folder) else {
+            continue;
+        };
+        for entry in entries {
+            let path = if folder.is_empty() {
+                entry.name
+            } else {
+                format!("{folder}/{}", entry.name)
+            };
+            match entry.kind {
+                EntryKind::File => out.push(path),
+                EntryKind::Folder => folders.push(path),
+                _ => {}
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 impl Side {
-    fn read(source: &ArchiveSource, limits: &Limits) -> Side {
+    fn read(source: &dyn Source, limits: &Limits) -> Side {
         let workspace = Workspace::read(source, limits);
         let mut side = Side::default();
         let mut covered = BTreeSet::new();
@@ -181,7 +206,7 @@ impl Side {
                 Content::Unreadable => {}
             }
         }
-        for path in source.file_paths() {
+        for path in all_files(source) {
             if !covered.contains(&path)
                 && let Ok(bytes) = source.read(&path, u64::MAX)
             {
@@ -192,8 +217,45 @@ impl Side {
     }
 }
 
-/// Splits Markdown into sections by ATX headings outside fenced code.
-fn sections(text: &str) -> Vec<(String, String)> {
+/// The units of one version: each object's fields by id, and each note's
+/// sections by path, as the comparison reads them. A merge reads a text it
+/// composed with this, to check that it holds exactly the values that were
+/// chosen.
+#[cfg(feature = "git")]
+pub(crate) struct Units {
+    /// Objects by id: each field (or `(body) <heading>`) as JSON text.
+    pub objects: BTreeMap<String, BTreeMap<String, String>>,
+    /// Notes by path: each section's text by its key.
+    pub notes: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+/// Reads the units of one version.
+#[cfg(feature = "git")]
+pub(crate) fn read_units(source: &dyn Source, limits: &Limits) -> Units {
+    let side = Side::read(source, limits);
+    Units {
+        objects: side.objects,
+        notes: side.notes,
+    }
+}
+
+/// Splits Markdown into sections by ATX headings outside fenced code, for
+/// comparing: blank lines at the end of a section are not part of it.
+pub(crate) fn sections(text: &str) -> Vec<(String, String)> {
+    let mut out = sections_raw(text);
+    // Blank lines at the end of a section move to the one before when a
+    // section is added after it; they are not a change of that section.
+    // docs/findings/single-file.md#comparing-by-field-and-section-misses-changes-that-only-the-bytes-show
+    for (_, text) in &mut out {
+        text.truncate(text.trim_end().len());
+    }
+    out
+}
+
+/// The same sections with their text exactly as written, so that joining
+/// them gives the text back. A merge uses it to build a file from the
+/// sections of two versions.
+pub(crate) fn sections_raw(text: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = vec![(String::new(), String::new())];
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     let mut fence: Option<(char, usize)> = None;
@@ -240,12 +302,6 @@ fn sections(text: &str) -> Vec<(String, String)> {
         }
     }
     out.retain(|(key, text)| !(key.is_empty() && text.is_empty()));
-    // Blank lines at the end of a section move to the one before when a
-    // section is added after it; they are not a change of that section.
-    // docs/findings/single-file.md#comparing-by-field-and-section-misses-changes-that-only-the-bytes-show
-    for (_, text) in &mut out {
-        text.truncate(text.trim_end().len());
-    }
     out
 }
 
@@ -360,6 +416,19 @@ pub fn compare_versions(
     base: Option<&ArchiveSource>,
     mine: &ArchiveSource,
     theirs: &ArchiveSource,
+    limits: &Limits,
+) -> Comparison {
+    compare_sources(base.map(|b| b as &dyn Source), mine, theirs, limits)
+}
+
+/// The same comparison for any three sources. A merge of a git workspace
+/// uses it for the base, this computer's and the remote's version of a
+/// file (ADR 0033, section 10).
+#[must_use]
+pub(crate) fn compare_sources(
+    base: Option<&dyn Source>,
+    mine: &dyn Source,
+    theirs: &dyn Source,
     limits: &Limits,
 ) -> Comparison {
     let (mine, theirs) = (Side::read(mine, limits), Side::read(theirs, limits));

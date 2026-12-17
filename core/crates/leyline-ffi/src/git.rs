@@ -633,12 +633,17 @@ impl From<GitError> for GitFailure {
                 GitFailure::MergeAttribute { path, attribute }
             }
             GitError::MarkersRemain { path, line } => GitFailure::MarkersRemain { path, line },
-            GitError::Unresolved { paths } => GitFailure::Unresolved { paths },
+            // A missing choice leaves its files unresolved.
+            GitError::Unresolved { paths } | GitError::ChoicesMissing { paths, .. } => {
+                GitFailure::Unresolved { paths }
+            }
             GitError::CheckFailed(problems) => GitFailure::CheckFailed {
                 problems: problems.into_iter().map(MergeProblemInfo::from).collect(),
             },
             GitError::Changed { path } => GitFailure::Changed { path },
-            GitError::SheetOutOfDate => GitFailure::SheetOutOfDate,
+            // A merge plan is a sheet: one made from other conflicts is
+            // shown again.
+            GitError::SheetOutOfDate | GitError::PlanChanged => GitFailure::SheetOutOfDate,
             GitError::NewRemoteNotConfirmed => GitFailure::NewRemoteNotConfirmed,
             GitError::PushRejected { reason } => GitFailure::PushRejected { reason },
             GitError::Write { message } => GitFailure::Write { message },
@@ -732,19 +737,54 @@ impl OpenWorkspace {
     pub fn open_git(self: Arc<Self>, paths: GitPaths) -> Result<Arc<GitRepo>, GitFailure> {
         let folder = self.folder.as_ref().ok_or(GitFailure::NotFromFolder)?;
         let inner = GitWorkspace::open(&(&paths).into(), self.view.workspace(), folder)?;
-        Ok(Arc::new(GitRepo {
-            inner,
-            workspace: Arc::clone(&self),
-            questions: Mutex::new(BTreeMap::new()),
-            next_token: Mutex::new(1),
-            running: Mutex::new(None),
-        }))
+        Ok(GitRepo::new(inner, self))
+    }
+
+    /// Opens the git repository as [`OpenWorkspace::open_git`] does, and
+    /// lets it reach an HTTPS remote with the token that the keychain
+    /// keeps for the remote's host (ADR 0033, section 10). `askpass` is the
+    /// absolute path of `leyline-askpass` inside the app, `socket_folder`
+    /// an absolute folder of this user's own for its private socket (the
+    /// temporary folder), and `keychain` the one that holds the tokens
+    /// ([`crate::git_token::git_token_set`]). The token goes to git only
+    /// for that host and is never returned. Worker-only.
+    ///
+    /// # Errors
+    ///
+    /// As [`OpenWorkspace::open_git`], and `BadSetting` for a path that is
+    /// not absolute.
+    pub fn open_git_https(
+        self: Arc<Self>,
+        paths: GitPaths,
+        askpass: String,
+        socket_folder: String,
+        keychain: Arc<dyn crate::logins::KeychainStore>,
+    ) -> Result<Arc<GitRepo>, GitFailure> {
+        let folder = self.folder.as_ref().ok_or(GitFailure::NotFromFolder)?;
+        let access = core::HttpsAccess::new(
+            PathBuf::from(askpass),
+            PathBuf::from(socket_folder),
+            crate::git_token::keeper(keychain),
+        )?;
+        let inner =
+            GitWorkspace::open(&(&paths).into(), self.view.workspace(), folder)?.with_https(access);
+        Ok(GitRepo::new(inner, self))
     }
 }
 
 impl GitRepo {
+    fn new(inner: GitWorkspace, workspace: Arc<OpenWorkspace>) -> Arc<GitRepo> {
+        Arc::new(GitRepo {
+            inner,
+            workspace,
+            questions: Mutex::new(BTreeMap::new()),
+            next_token: Mutex::new(1),
+            running: Mutex::new(None),
+        })
+    }
+
     /// The core's error, with a host key kept under a new token.
-    fn failure(&self, error: GitError) -> GitFailure {
+    pub(crate) fn failure(&self, error: GitError) -> GitFailure {
         let GitError::HostKey(question) = error else {
             return error.into();
         };
@@ -772,7 +812,7 @@ impl GitRepo {
         GitFailure::HostKey { prompt }
     }
 
-    fn reread(&self) -> Result<Arc<OpenWorkspace>, GitFailure> {
+    pub(crate) fn reread(&self) -> Result<Arc<OpenWorkspace>, GitFailure> {
         let folder = self
             .workspace
             .folder
@@ -793,7 +833,7 @@ impl GitRepo {
         cancel
     }
 
-    fn limits(&self) -> &Limits {
+    pub(crate) fn limits(&self) -> &Limits {
         &self.workspace.limits
     }
 }

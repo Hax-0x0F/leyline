@@ -109,7 +109,7 @@ fn a_folder_becomes_a_repository_and_a_rename_is_a_save() {
 }
 
 #[test]
-fn a_remote_is_shown_without_its_user_name_and_only_ssh_passes() {
+fn a_remote_is_shown_without_its_user_name_and_only_ssh_and_https_pass() {
     let shown =
         git_remote_view("ssh://git@example.com:2222/team/lab.git".to_owned()).expect("view");
     assert_eq!(shown.host, "example.com");
@@ -118,8 +118,13 @@ fn a_remote_is_shown_without_its_user_name_and_only_ssh_passes() {
     let scp = git_remote_view("git@example.com:team/lab.git".to_owned()).expect("view");
     assert_eq!(scp.shown, "example.com:team/lab.git");
     assert_eq!(scp.port, None);
+    let https =
+        git_remote_view("https://ann@Example.com:8443/team/lab.git".to_owned()).expect("view");
+    assert_eq!(https.host, "example.com");
+    assert_eq!(https.port, Some(8443));
+    assert_eq!(https.shown, "https://example.com:8443/team/lab.git");
     for refused in [
-        "https://user:token@example.com/lab.git",
+        "http://example.com/lab.git",
         "/srv/git/lab.git",
         "-oProxyCommand=x:lab.git",
         "ext::sh -c x",
@@ -133,9 +138,14 @@ fn a_remote_is_shown_without_its_user_name_and_only_ssh_passes() {
             "{refused}"
         );
     }
-    let password = git_remote_view("ssh://ann:Secret1@example.com/lab.git".to_owned());
-    assert_eq!(password, Err(NewRepoFailure::PasswordInUrl));
-    assert!(!format!("{password:?}").contains("Secret1"));
+    for url in [
+        "ssh://ann:Secret1@example.com/lab.git",
+        "https://ann:Secret1@example.com/lab.git",
+    ] {
+        let password = git_remote_view(url.to_owned());
+        assert_eq!(password, Err(NewRepoFailure::PasswordInUrl), "{url}");
+        assert!(!format!("{password:?}").contains("Secret1"));
+    }
 }
 
 #[test]

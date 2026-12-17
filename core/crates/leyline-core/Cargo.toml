@@ -74,6 +74,14 @@ name = "git_workspace_creation"
 required-features = ["git"]
 
 [[test]]
+name = "git_merge_plan"
+required-features = ["git"]
+
+[[test]]
+name = "git_https"
+required-features = ["git", "vault"]
+
+[[test]]
 name = "logins"
 required-features = ["vault"]
 

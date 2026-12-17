@@ -408,7 +408,14 @@ pub(crate) enum RemoteUrl {
         /// `host:path` rather than `ssh://host/path`.
         scp: bool,
     },
-    Https,
+    /// `https://[user@]host[:port]/path`. A plain `http://` URL is
+    /// [`RemoteUrl::Other`]: a token never goes over it.
+    Https {
+        user: Option<String>,
+        host: String,
+        port: Option<u16>,
+        path: String,
+    },
     Local,
     Other,
 }
@@ -446,8 +453,11 @@ impl RemoteUrl {
                 return ssh_url(&url[scheme.len()..]).unwrap_or(RemoteUrl::Other);
             }
         }
-        if lower.starts_with("https://") || lower.starts_with("http://") {
-            return RemoteUrl::Https;
+        if lower.starts_with("https://") {
+            return https_url(&url["https://".len()..]).unwrap_or(RemoteUrl::Other);
+        }
+        if lower.starts_with("http://") {
+            return RemoteUrl::Other;
         }
         if lower.starts_with("file://") || url.starts_with('/') || url.starts_with('.') {
             return RemoteUrl::Local;
@@ -504,6 +514,12 @@ impl RemoteUrl {
                 Some(port) => format!("ssh://{}:{port}{path}", bracket(host)),
                 None => format!("ssh://{}{path}", bracket(host)),
             },
+            RemoteUrl::Https {
+                host, port, path, ..
+            } => match port {
+                Some(port) => format!("https://{}:{port}{path}", bracket(host)),
+                None => format!("https://{}{path}", bracket(host)),
+            },
             _ => original.to_owned(),
         }
     }
@@ -537,6 +553,68 @@ fn good_user(user: &str) -> bool {
         && user
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
+
+/// An HTTPS URL with a password after the user name, such as
+/// `https://ann:secret@host/path`. A token is never read from a URL: it
+/// would be kept in `.git/config`, shown in errors and sent to whatever
+/// host the URL names.
+pub(crate) fn https_password(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.strip_prefix("https://").is_some_and(|_| {
+        let rest = &url["https://".len()..];
+        let authority = &rest[..rest.find('/').unwrap_or(rest.len())];
+        authority
+            .rsplit_once('@')
+            .is_some_and(|(user, _)| user.contains(':'))
+    })
+}
+
+/// What follows `https://`: `[user@]host[:port]/path`, in the plain forms
+/// only. No query or fragment, no space or control character, no
+/// backslash, and no password.
+fn https_url(rest: &str) -> Option<RemoteUrl> {
+    let slash = rest.find('/')?;
+    let (authority, path) = (&rest[..slash], &rest[slash..]);
+    if path.len() <= 1
+        || path
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '?' | '#' | '\\'))
+    {
+        return None;
+    }
+    let (user, hostport) = match authority.rsplit_once('@') {
+        Some((u, h)) => (Some(u), h),
+        None => (None, authority),
+    };
+    if !user.is_none_or(good_user) {
+        return None;
+    }
+    let (host, port, bracketed) = if let Some(inner) = hostport.strip_prefix('[') {
+        let (host, after) = inner.split_once(']')?;
+        let port = match after.strip_prefix(':') {
+            Some(p) if !p.is_empty() => Some(p.parse::<u16>().ok()?),
+            Some(_) => None,
+            None if after.is_empty() => None,
+            None => return None,
+        };
+        (host, port, true)
+    } else {
+        match hostport.rsplit_once(':') {
+            Some((h, p)) if !p.is_empty() => (h, Some(p.parse::<u16>().ok()?), false),
+            Some((h, _)) => (h, None, false),
+            None => (hostport, None, false),
+        }
+    };
+    if !good_host(host, bracketed) || port == Some(0) {
+        return None;
+    }
+    Some(RemoteUrl::Https {
+        user: user.map(str::to_owned),
+        host: host.to_ascii_lowercase(),
+        port,
+        path: path.to_owned(),
+    })
 }
 
 fn ssh_url(rest: &str) -> Option<RemoteUrl> {

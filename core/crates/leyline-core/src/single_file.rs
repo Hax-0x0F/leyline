@@ -53,7 +53,7 @@ use crate::source::Source;
 use crate::workspace::{ReadOnly, Workspace};
 use crate::write::{Base, ConflictKind, Unsafe, Version};
 
-mod compare;
+pub(crate) mod compare;
 mod edit;
 mod store;
 mod volume;

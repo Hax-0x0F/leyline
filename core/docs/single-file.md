@@ -90,6 +90,8 @@ bytes, and nothing was overwritten. It also says:
 - `comparison`: `compare_versions` of the version that was opened, the new one and the one on disk.
 - `written` and `kept`: a rare race, as for notes. Another program changed the file between the check and the exchange, and the exchange back failed. The new version is then in place, and the other one is kept under the temporary name.
 
+The same comparison (`compare_sources`, for any three sources) merges the
+conflicts of a git workspace by object and field ([Git](git.md#merging-by-object-and-field)).
 `compare_versions(base, mine, theirs, &limits)` compares **objects by id and
 top-level field**, so a moved object file is still the same object, and its
 path is the field `(file)`. **Markdown is compared by section:** the text

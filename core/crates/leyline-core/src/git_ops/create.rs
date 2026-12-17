@@ -29,8 +29,8 @@ use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, openat};
 use super::parse;
 use super::runner::{Call, CallStop, GitCancel, Runner};
 use super::{
-    GIT_MINIMUM, GitError, GitSettings, GitVersion, GitWorkspace, HostKeyQuestion, network,
-    remote_url, ssh, ssh_for, tracking_ref,
+    GIT_MINIMUM, GitError, GitSettings, GitVersion, GitWorkspace, HostKeyQuestion, HttpsOpt,
+    access_for, network, remote_url_any, ssh, tracking_ref,
 };
 use crate::diagnostic::Code;
 use crate::limits::Limits;
@@ -159,14 +159,16 @@ pub struct RemoteView {
 ///
 /// # Errors
 ///
-/// [`GitError::HttpsNotYet`] and [`GitError::UnsupportedRemote`]: only SSH
-/// remotes are reached in this version, and only those that git reads as
-/// Leyline does. [`GitError::PasswordInUrl`] for a password after the user
-/// name.
+/// [`GitError::UnsupportedRemote`]: only SSH and HTTPS remotes are
+/// reached, and only those that git reads as Leyline does; a plain
+/// `http://` address is not one. [`GitError::PasswordInUrl`] for a password
+/// after the user name.
 pub fn remote_view(url: &str) -> Result<RemoteView, GitError> {
     check_url(url)?;
-    let parsed = remote_url(url)?;
-    let parse::RemoteUrl::Ssh { host, port, .. } = &parsed else {
+    let parsed = remote_url_any(url)?;
+    let (parse::RemoteUrl::Ssh { host, port, .. } | parse::RemoteUrl::Https { host, port, .. }) =
+        &parsed
+    else {
         return Err(GitError::NotSsh);
     };
     Ok(RemoteView {
@@ -184,7 +186,7 @@ fn check_url(url: &str) -> Result<(), GitError> {
             url: url.chars().filter(|c| !c.is_control()).collect(),
         });
     }
-    if parse::ssh_password(url) {
+    if parse::ssh_password(url) || parse::https_password(url) {
         return Err(GitError::PasswordInUrl);
     }
     Ok(())
@@ -198,9 +200,20 @@ pub struct NewRepository {
     runner: Runner,
     folder: FolderSource,
     work_tree: PathBuf,
+    /// How an HTTPS remote is reached, if the shell supplied it.
+    https: HttpsOpt,
 }
 
 impl NewRepository {
+    /// Lets the clone reach an HTTPS remote with the token that `access`
+    /// keeps for its host ([`GitWorkspace::with_https`]).
+    #[cfg(feature = "vault")]
+    #[must_use]
+    pub fn with_https(mut self, access: super::HttpsAccess) -> NewRepository {
+        self.https = Some(access);
+        self
+    }
+
     /// Runs `git init` in `folder`, which has no `.git`, with the branch
     /// `main` and no template. Nothing else in the folder changes.
     ///
@@ -218,6 +231,7 @@ impl NewRepository {
             runner: Runner::new(&settings.git, &work_tree),
             folder: folder.try_clone().map_err(|e| io_error(&e))?,
             work_tree,
+            https: None,
         };
         let output = repository.runner.run(Call::new(
             "init",
@@ -337,13 +351,13 @@ impl NewRepository {
     ) -> Result<Cloned, GitError> {
         check_url(url)?;
         let entries = self.check_fresh()?;
-        let (parsed, command) = ssh_for(&self.settings, url, local)?;
+        let (parsed, access) = access_for(&self.settings, &self.https, url, local)?;
         let listed = network(
             &self.runner,
             &self.settings,
             Call::new("ls-remote", ["--symref", "--", url, "HEAD"]),
             &parsed,
-            command.clone(),
+            access.clone(),
             cancel,
         )?;
         if !listed.ok() {
@@ -372,7 +386,7 @@ impl NewRepository {
         // Git checks every object it receives: malformed modes, duplicate
         // tree entries and the like fail the fetch.
         call.config = vec!["transfer.fsckObjects=true".to_owned()];
-        let fetched = network(&self.runner, &self.settings, call, &parsed, command, cancel)?;
+        let fetched = network(&self.runner, &self.settings, call, &parsed, access, cancel)?;
         if !fetched.ok() {
             if fetched.stderr.contains("couldn't find remote ref") {
                 return Err(GitError::EmptyRemote);

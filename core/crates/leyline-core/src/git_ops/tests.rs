@@ -5,7 +5,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use super::parse::{self, RemoteUrl, ssh_password};
+use super::parse::{self, RemoteUrl, https_password, ssh_password};
 use super::runner::{NEVER_SUBCOMMANDS, refused_argument};
 use super::{ChangeKind, GitError, GitSettings, check_path, remote_url, ssh, strip_credentials};
 
@@ -481,14 +481,6 @@ fn remote_urls() {
     assert!(!ssh_password("ssh://ann@example.com:22/x.git"));
     assert!(!ssh_password("ssh://[2001:db8::1]:22/x"));
     assert!(!ssh_password("ann:x@example.com:y"));
-    assert_eq!(
-        RemoteUrl::parse("https://example.com/x.git"),
-        RemoteUrl::Https
-    );
-    assert_eq!(
-        RemoteUrl::parse("http://example.com/x.git"),
-        RemoteUrl::Https
-    );
     assert_eq!(RemoteUrl::parse("/srv/x.git"), RemoteUrl::Local);
     assert_eq!(RemoteUrl::parse("file:///srv/x.git"), RemoteUrl::Local);
     assert_eq!(RemoteUrl::parse("./x"), RemoteUrl::Local);
@@ -503,6 +495,57 @@ fn remote_urls() {
         strip_credentials("https://user:token@example.com/x.git"),
         "https://example.com/x.git"
     );
+}
+
+#[test]
+fn https_urls_are_read_in_the_plain_forms_only() {
+    assert_eq!(
+        RemoteUrl::parse("https://Example.com/x.git"),
+        RemoteUrl::Https {
+            user: None,
+            host: "example.com".to_owned(),
+            port: None,
+            path: "/x.git".to_owned(),
+        }
+    );
+    assert_eq!(
+        RemoteUrl::parse("https://ann@example.com:8443/team/x.git"),
+        RemoteUrl::Https {
+            user: Some("ann".to_owned()),
+            host: "example.com".to_owned(),
+            port: Some(8443),
+            path: "/team/x.git".to_owned(),
+        }
+    );
+    assert_eq!(
+        RemoteUrl::parse("https://[2001:db8::1]:8443/x.git").shown("ignored"),
+        "https://[2001:db8::1]:8443/x.git"
+    );
+    // A token never goes over plain HTTP, and the URL is read the one way
+    // that git reads it.
+    for url in [
+        "http://example.com/x.git",
+        "https://example.com",
+        "https://example.com/",
+        "https://example.com/x.git?a=1",
+        "https://example.com/x.git#top",
+        "https://example.com/x y.git",
+        "https://example.com\\@evil.example/x.git",
+        "https://exa%6dple.com/x.git",
+        "https://example.com:0/x.git",
+        "https://example.com:99999/x.git",
+        "https://-x@example.com/y.git",
+        "https://ann:secret@example.com/x.git",
+        "https://@example.com/x.git",
+        "https:///x.git",
+    ] {
+        assert_eq!(RemoteUrl::parse(url), RemoteUrl::Other, "{url}");
+    }
+    assert!(https_password("https://ann:secret@example.com/x.git"));
+    assert!(https_password("HTTPS://ann:@example.com/x.git"));
+    assert!(!https_password("https://ann@example.com/x.git"));
+    assert!(!https_password("https://example.com:8443/x.git"));
+    assert!(!https_password("ssh://ann:secret@example.com/x.git"));
 }
 
 #[test]

@@ -315,6 +315,9 @@ pub(crate) struct Call<'a> {
     pub(crate) ssh: Option<String>,
     /// `-c` switches for this call only, such as the author.
     pub(crate) config: Vec<String>,
+    /// Environment variables for this call only, on top of the fixed
+    /// ones: the askpass helper and the one protocol of an HTTPS remote.
+    pub(crate) env: Vec<(String, String)>,
     pub(crate) stdin: Option<Vec<u8>>,
     pub(crate) limit: usize,
     /// Whether the call may be stopped: by default after the runner's time
@@ -344,6 +347,7 @@ impl<'a> Call<'a> {
             args: args.into_iter().map(|a| a.as_ref().to_owned()).collect(),
             ssh: None,
             config: Vec::new(),
+            env: Vec::new(),
             stdin: None,
             limit: MAX_OUTPUT,
             stop: CallStop::Timeout,
@@ -513,7 +517,15 @@ impl Runner {
             CallStop::Cancel(cancel) => Stop::Cancel(cancel.limit(self.timeout()), cancel),
             CallStop::Never => Stop::Never,
         };
-        spawn(&self.git, &full, Some(&ssh), call.stdin, call.limit, &stop)
+        spawn(
+            &self.git,
+            &full,
+            Some(&ssh),
+            &call.env,
+            call.stdin,
+            call.limit,
+            &stop,
+        )
     }
 }
 
@@ -523,6 +535,7 @@ pub(crate) fn version(git: &Path) -> Result<Output, GitError> {
         git,
         &[OsString::from("--version")],
         Some("false"),
+        &[],
         None,
         64 * 1024,
         &Stop::After(Duration::from_secs(30)),
@@ -553,6 +566,7 @@ pub(crate) fn spawn(
     program: &Path,
     args: &[OsString],
     ssh: Option<&str>,
+    env: &[(String, String)],
     stdin: Option<Vec<u8>>,
     limit: usize,
     stop: &Stop,
@@ -562,6 +576,7 @@ pub(crate) fn spawn(
         .args(args)
         .env_clear()
         .envs(fixed_environment())
+        .envs(env.iter().map(|(k, v)| (k, v)))
         .current_dir("/")
         .process_group(0)
         .stdin(if stdin.is_some() {

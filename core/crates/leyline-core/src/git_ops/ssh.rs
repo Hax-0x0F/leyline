@@ -317,7 +317,7 @@ fn run_probe(
     args.push(host.into());
     args.push("true".into());
     // The exit code is not looked at: logging in must fail.
-    runner::spawn(&settings.ssh, &args, None, None, 64 * 1024, stop).map(|_| ())
+    runner::spawn(&settings.ssh, &args, None, &[], None, 64 * 1024, stop).map(|_| ())
 }
 
 /// A known hosts line: its host names, key type and key blob. Hashed names

@@ -217,3 +217,93 @@ fn another_question_leaves_the_value_with_the_app() {
         assert_eq!(handoff.finish().outcome(), Outcome::NotSent, "{prompt:?}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// Git mode (ADR 0033, section 10): a token for one host over HTTPS
+// ---------------------------------------------------------------------------
+
+/// Runs the helper as git does with `GIT_ASKPASS`: the prompt as the only
+/// argument, the host the token is for and the user name in the
+/// environment, and the socket if there is one.
+fn ask_git(socket: Option<&Path>, host: &str, prompt: &str) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_leyline-askpass"));
+    command
+        .env_clear()
+        .env("LEYLINE_ASKPASS_GIT_HOST", host)
+        .env("LEYLINE_ASKPASS_GIT_USER", "ann")
+        .arg(prompt)
+        .stdin(Stdio::null());
+    if let Some(socket) = socket {
+        command.env(SOCKET_ENV, socket);
+    }
+    command.output().expect("run")
+}
+
+#[test]
+fn git_mode_gives_the_token_only_to_the_host_it_is_for() {
+    let mut issuer = PermitIssuer::new();
+    let handoff = AskpassHandoff::start(
+        &parent(),
+        TARGET,
+        delivery(&mut issuer, TARGET, b"fake-token-value"),
+        DEFAULT_WAIT,
+    )
+    .expect("start");
+    let socket = handoff.socket_path().to_owned();
+
+    // A redirect, a look-alike host, a plain HTTP URL and another port get
+    // nothing, and the socket stays unused.
+    for prompt in [
+        "Password for 'https://example.org': ",
+        "Password for 'https://example.com.evil.example': ",
+        concat!("Password for 'https://example.com", "@", "evil.example': "),
+        "Password for 'https://example.com:8443': ",
+        "Password for 'http://example.com': ",
+    ] {
+        let out = ask_git(Some(&socket), "example.com", prompt);
+        assert!(!out.status.success(), "{prompt}");
+        assert!(out.stdout.is_empty(), "{prompt}");
+    }
+    // The user name never needs the socket, and another host's prompt for
+    // it gets nothing.
+    let user = ask_git(None, "example.com", "Username for 'https://example.com': ");
+    assert!(user.status.success());
+    assert_eq!(user.stdout, b"ann\n");
+    let other = ask_git(None, "example.com", "Username for 'https://example.org': ");
+    assert!(!other.status.success() && other.stdout.is_empty());
+
+    // The host it is for gets the token, once.
+    let out = ask_git(
+        Some(&socket),
+        "example.com",
+        "Password for 'https://example.com': ",
+    );
+    assert!(out.status.success());
+    assert_eq!(out.stdout, b"fake-token-value\n");
+    let again = ask_git(
+        Some(&socket),
+        "example.com",
+        "Password for 'https://example.com': ",
+    );
+    assert!(!again.status.success() && again.stdout.is_empty());
+    assert_eq!(handoff.finish().outcome(), Outcome::Delivered);
+}
+
+#[test]
+fn ssh_mode_gives_nothing_to_a_git_prompt() {
+    let mut issuer = PermitIssuer::new();
+    let handoff = AskpassHandoff::start(
+        &parent(),
+        TARGET,
+        delivery(&mut issuer, TARGET, b"fake-token-value"),
+        DEFAULT_WAIT,
+    )
+    .expect("start");
+    let out = ask_with(
+        Some(handoff.socket_path()),
+        "Password for 'https://example.com': ",
+        None,
+    );
+    assert!(!out.status.success() && out.stdout.is_empty());
+    assert_eq!(handoff.finish().outcome(), Outcome::NotSent);
+}

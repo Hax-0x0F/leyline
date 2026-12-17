@@ -81,6 +81,13 @@ pub use git_ops::{
     PullResult, PushApproval, PushInfo, REMOTE, RemoteView, Resolution, SaveCommit, SaveCommitted,
     SyncResult, git_public_key_fingerprint, remote_view,
 };
+#[cfg(all(feature = "git", feature = "vault"))]
+pub use git_ops::{DEFAULT_TOKEN_USER, HttpsAccess, TokenHost, TokenKeeper};
+#[cfg(feature = "git")]
+pub use git_ops::{
+    MergePlan, MergePreview, PlanChange, PlanChoice, PlanFile, PlanOutcome, PlanResult, PlanSide,
+    SyncCounts,
+};
 pub use layout::Expected;
 pub use limits::Limits;
 pub use links::{

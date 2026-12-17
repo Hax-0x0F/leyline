@@ -154,7 +154,7 @@ in English.
 | Page | Covers |
 |---|---|
 | [Library](docs/library.md) | reading a workspace, inherited values, queries, search, untrusted input, `.leyline` files and checks |
-| [Git](docs/git.md) | commit, pull and push with the person's git: the runner, the checks before each operation, push sheets, conflicts, SSH and what remains |
+| [Git](docs/git.md) | commit, pull and push with the person's git: the runner, the checks before each operation, push sheets, conflicts merged by object and field, counts in words, SSH, a token for an HTTPS remote and what remains |
 | [Writing notes](docs/writing-notes.md) | where a write may go, secrets, saving, the Trash, git, drafts and conflict copies |
 | [Writing and deleting spaces, locations, resources and procedures](docs/writing-objects.md) | forms, ids, the checks before a write, the minimal edit of a file, what it refuses, procedures, and deletion with cleared references |
 | [Saving `.leyline` files](docs/single-file.md) | notes, spaces and resources in a file, the save with a lock, hash check, backup and exchange, comparing three versions, the local store, volumes, crashes and what remains |

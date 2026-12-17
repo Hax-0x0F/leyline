@@ -304,11 +304,20 @@ fn a_new_repository_commits_its_workspace_file_and_gets_one_remote() {
         })
     );
 
-    // A remote: only SSH for now, shown without the user name.
+    // A remote: SSH or HTTPS, shown without the user name. A password in
+    // the address is refused, and so is plain HTTP.
     assert!(matches!(
         remote_view("https://user:token@example.com/team.git"),
-        Err(GitError::HttpsNotYet { .. })
+        Err(GitError::PasswordInUrl)
     ));
+    assert!(matches!(
+        remote_view("http://example.com/team.git"),
+        Err(GitError::UnsupportedRemote { .. })
+    ));
+    let https = remote_view("https://ann@Example.com:8443/team.git").expect("https view");
+    assert_eq!(https.host, "example.com");
+    assert_eq!(https.port, Some(8443));
+    assert_eq!(https.shown, "https://example.com:8443/team.git");
     let view = remote_view(&format!("ssh://git@example.com:2222{}", "/team.git")).expect("view");
     assert_eq!(view.host, "example.com");
     assert_eq!(view.port, Some(2222));

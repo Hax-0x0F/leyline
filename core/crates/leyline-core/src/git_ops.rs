@@ -8,8 +8,9 @@
 //! against an allow list, and the workspace must be the repository's top
 //! folder, have no `.gitmodules`, and be on a branch with an upstream.
 //!
-//! Only SSH remotes are reached in this version. HTTPS waits for Leyline's
-//! own credential helper, and is refused with [`GitError::HttpsNotYet`].
+//! SSH remotes are reached with the key bound to them. An HTTPS remote
+//! needs a token kept for its host ([`GitWorkspace::with_https`]); without
+//! one configured it is refused with [`GitError::HttpsNotYet`].
 //! Nothing here commits, pulls or pushes by itself: each operation is one
 //! call from a shell, after a person's click. The `leyline` command does
 //! not build this module (feature `git`).
@@ -17,9 +18,13 @@
 //! The behaviour and its limits are in `core/docs/git.md`.
 
 mod auto;
+mod counts;
 mod create;
+#[cfg(feature = "vault")]
+mod https;
 mod merge;
 mod parse;
+mod plan;
 mod rename;
 mod runner;
 mod ssh;
@@ -31,10 +36,16 @@ use std::path::{Path, PathBuf};
 use rustix::fs::{AtFlags, FileType};
 
 pub use auto::{MAX_SAVE_MESSAGE, SaveCommit, SaveCommitted, SyncResult};
+pub use counts::SyncCounts;
 pub use create::{
     CloneProblem, CloneRefusal, Cloned, NEW_BRANCH, NewRepository, REMOTE, RemoteView, remote_view,
 };
+#[cfg(feature = "vault")]
+pub use https::{DEFAULT_TOKEN_USER, HttpsAccess, TokenHost, TokenKeeper};
 pub use parse::GIT_MINIMUM;
+pub use plan::{
+    MergePlan, MergePreview, PlanChange, PlanChoice, PlanFile, PlanOutcome, PlanResult, PlanSide,
+};
 pub use runner::{DEFAULT_GIT_TIMEOUT, GitCancel};
 
 use crate::diagnostic::Diagnostic;
@@ -499,6 +510,16 @@ pub enum GitError {
     },
     /// Merged objects fail the check, so the merge is not committed.
     CheckFailed(Vec<MergeProblem>),
+    /// The conflicts are not the ones the merge plan was made from; make
+    /// the plan again.
+    PlanChanged,
+    /// Choices of the merge plan are not made yet.
+    ChoicesMissing {
+        /// Their ids.
+        ids: Vec<u32>,
+        /// The files that have them.
+        paths: Vec<String>,
+    },
     /// The file changed after it was read; nothing was written.
     Changed {
         /// The file.
@@ -668,6 +689,10 @@ impl fmt::Display for GitError {
             GitError::CheckFailed(problems) => {
                 write!(f, "{} problem(s) in merged objects", problems.len())
             }
+            GitError::PlanChanged => f.write_str("the conflicts changed since the plan was made"),
+            GitError::ChoicesMissing { ids, .. } => {
+                write!(f, "{} choice(s) are not made yet", ids.len())
+            }
             GitError::Changed { path } => write!(f, "{path} changed after it was read"),
             GitError::SheetOutOfDate => f.write_str("the branch changed since the sheet was shown"),
             GitError::NewRemoteNotConfirmed => {
@@ -749,7 +774,16 @@ pub struct GitWorkspace {
     runner: Runner,
     version: GitVersion,
     folder: FolderSource,
+    /// How an HTTPS remote is reached, if the shell supplied it.
+    https: HttpsOpt,
 }
+
+/// How HTTPS remotes are reached: only with the `vault` feature, which
+/// holds the sealed token. Without it nothing can be `Some`.
+#[cfg(feature = "vault")]
+type HttpsOpt = Option<HttpsAccess>;
+#[cfg(not(feature = "vault"))]
+type HttpsOpt = Option<std::convert::Infallible>;
 
 /// The branch and remote, read for one operation.
 #[derive(Debug, Clone)]
@@ -820,11 +854,22 @@ impl GitWorkspace {
             folder: folder.try_clone().map_err(|e| GitError::Program {
                 message: e.to_string(),
             })?,
+            https: None,
         };
         // A repository without an upstream opens: its saves are committed
         // (ADR 0029); fetch, pull and push refuse it each time.
         git.local_repo()?;
         Ok(git)
+    }
+
+    /// Lets this workspace reach an HTTPS remote with the token that
+    /// `access` keeps for the remote's host (ADR 0033, section 10). Without
+    /// it an HTTPS remote is refused with [`GitError::HttpsNotYet`].
+    #[cfg(feature = "vault")]
+    #[must_use]
+    pub fn with_https(mut self, access: HttpsAccess) -> GitWorkspace {
+        self.https = Some(access);
+        self
     }
 
     /// The version of git, read when the workspace was opened. The shell
@@ -1125,9 +1170,10 @@ impl GitWorkspace {
         self.head()?.ok_or_else(parse::bad_output)
     }
 
-    /// The SSH command for the remote at `url`, from the key bound to it.
-    fn ssh_for(&self, url: &str, local: &GitLocal) -> Result<(RemoteUrl, String), GitError> {
-        ssh_for(&self.settings, url, local)
+    /// How to reach the remote at `url`: the SSH command from the key bound
+    /// to it, or the token kept for its HTTPS host.
+    fn access_for(&self, url: &str, local: &GitLocal) -> Result<(RemoteUrl, Access), GitError> {
+        access_for(&self.settings, &self.https, url, local)
     }
 
     /// Runs a call that reaches the remote; a refused host key becomes the
@@ -1136,10 +1182,10 @@ impl GitWorkspace {
         &self,
         call: Call<'_>,
         parsed: &RemoteUrl,
-        command: String,
+        access: Access,
         cancel: &GitCancel,
     ) -> Result<runner::Output, GitError> {
-        network(&self.runner, &self.settings, call, parsed, command, cancel)
+        network(&self.runner, &self.settings, call, parsed, access, cancel)
     }
 
     /// Fetches the upstream remote's branches, with the key bound to it.
@@ -1163,7 +1209,7 @@ impl GitWorkspace {
         local: &GitLocal,
         cancel: &GitCancel,
     ) -> Result<(), GitError> {
-        let (parsed, command) = self.ssh_for(&repo.url, local)?;
+        let (parsed, access) = self.access_for(&repo.url, local)?;
         // The URL that was shown and bound, never the remote's name: git
         // would fetch from the remote's first URL and read its other keys.
         // Only the upstream branch, into its remote-tracking ref.
@@ -1185,7 +1231,7 @@ impl GitWorkspace {
                 refspec.as_str(),
             ],
         );
-        let output = self.network(call, &parsed, command, cancel)?;
+        let output = self.network(call, &parsed, access, cancel)?;
         if output.ok() {
             return Ok(());
         }
@@ -1218,8 +1264,13 @@ impl GitWorkspace {
         if repo.merging {
             return Err(GitError::Merging);
         }
-        let parsed = remote_url(&repo.url)?;
-        let RemoteUrl::Ssh { host, port, .. } = &parsed else {
+        let parsed = if self.https.is_some() {
+            remote_url_any(&repo.url)?
+        } else {
+            remote_url(&repo.url)?
+        };
+        let (RemoteUrl::Ssh { host, port, .. } | RemoteUrl::Https { host, port, .. }) = &parsed
+        else {
             return Err(GitError::NotSsh);
         };
         let head = self.head()?.ok_or_else(|| GitError::NotChanged {
@@ -1309,7 +1360,7 @@ impl GitWorkspace {
         if !approval.head.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(GitError::SheetOutOfDate);
         }
-        let (parsed, command) = self.ssh_for(&repo.url, local)?;
+        let (parsed, access) = self.access_for(&repo.url, local)?;
         let refspec = format!("{}:refs/heads/{}", approval.head, repo.remote_branch);
         // The one URL on the sheet, never the remote's name: git pushes to
         // every URL of a remote.
@@ -1325,7 +1376,7 @@ impl GitWorkspace {
                 refspec.as_str(),
             ],
         );
-        let output = self.network(call, &parsed, command, cancel)?;
+        let output = self.network(call, &parsed, access, cancel)?;
         if output.ok() {
             // A push to a URL updates no remote-tracking ref; a fetch of the
             // branch does, so the commits no longer show as not pushed. The
@@ -1356,34 +1407,76 @@ pub fn git_public_key_fingerprint(path: &Path) -> Result<String, GitError> {
     ssh::public_key_fingerprint(path)
 }
 
-/// The SSH command for the remote at `url`, from the key bound to it in
-/// `local`.
-fn ssh_for(
+/// How a call reaches its remote.
+#[derive(Clone, Debug)]
+pub(crate) enum Access {
+    /// The SSH command, from the key bound to the remote.
+    Ssh(String),
+    /// The token kept for the remote's HTTPS host.
+    #[cfg(feature = "vault")]
+    Https(https::HttpsPlan),
+}
+
+/// How to reach the remote at `url`: the SSH command from the key bound to
+/// it in `local`, or, for an HTTPS remote when `https` is set, the token
+/// kept for its host.
+#[cfg_attr(
+    not(feature = "vault"),
+    allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "`HttpsOpt` holds a value only with the vault feature"
+    )
+)]
+fn access_for(
     settings: &GitSettings,
+    https: &HttpsOpt,
     url: &str,
     local: &GitLocal,
-) -> Result<(RemoteUrl, String), GitError> {
-    let parsed = remote_url(url)?;
+) -> Result<(RemoteUrl, Access), GitError> {
+    let parsed = if https.is_some() {
+        remote_url_any(url)?
+    } else {
+        remote_url(url)?
+    };
+    #[cfg(feature = "vault")]
+    if let Some(access) = https
+        && let Some(plan) = https::HttpsPlan::new(access, &parsed)
+    {
+        return Ok((parsed, Access::Https(plan)));
+    }
     let key = local.key_file(url).ok_or_else(|| GitError::NotBound {
         url: parsed.shown(url),
     })?;
     ssh::public_key_fingerprint(Path::new(key))?;
     let command = ssh::command(settings, Path::new(key))?;
-    Ok((parsed, command))
+    Ok((parsed, Access::Ssh(command)))
 }
 
 /// Runs a call that reaches the remote; a refused host key becomes the
-/// question for the person.
+/// question for the person. An HTTPS call gets its token through the
+/// askpass program, once, and keeps nothing.
+#[cfg_attr(
+    not(feature = "vault"),
+    allow(
+        clippy::infallible_destructuring_match,
+        reason = "SSH is the only way to reach a remote without the vault feature"
+    )
+)]
 fn network(
     runner: &Runner,
     settings: &GitSettings,
     mut call: Call<'_>,
     parsed: &RemoteUrl,
-    command: String,
+    access: Access,
     cancel: &GitCancel,
 ) -> Result<runner::Output, GitError> {
-    call.ssh = Some(command);
     call.stop = CallStop::Cancel(cancel.clone());
+    let command = match access {
+        Access::Ssh(command) => command,
+        #[cfg(feature = "vault")]
+        Access::Https(plan) => return run_https(runner, call, &plan, parsed),
+    };
+    call.ssh = Some(command);
     let output = runner.run(call)?;
     if !output.ok() && ssh::host_key_refused(&output.stderr) {
         let stop = runner::Stop::Cancel(cancel.limit(runner.timeout()), cancel.clone());
@@ -1399,6 +1492,21 @@ fn network(
     Ok(output)
 }
 
+/// Runs a call with the token of its HTTPS host, handed to git once.
+#[cfg(feature = "vault")]
+fn run_https(
+    runner: &Runner,
+    mut call: Call<'_>,
+    plan: &https::HttpsPlan,
+    parsed: &RemoteUrl,
+) -> Result<runner::Output, GitError> {
+    let grant = plan.start(&parsed.shown(""))?;
+    call.env.clone_from(&grant.env);
+    let output = runner.run(call);
+    grant.finish();
+    output
+}
+
 fn author(local: &GitLocal) -> Result<GitAuthor, GitError> {
     let author = local.author.clone().ok_or(GitError::NoAuthor)?;
     author.check().map_err(|_| GitError::NoAuthor)?;
@@ -1412,18 +1520,33 @@ fn author_switches(author: &GitAuthor) -> Vec<String> {
     ]
 }
 
+/// The remote at `url` when no token is configured: SSH only. An HTTPS
+/// address is named, so the person is not told only that it is not SSH.
 fn remote_url(url: &str) -> Result<RemoteUrl, GitError> {
+    let parsed = RemoteUrl::parse(url);
+    if matches!(parsed, RemoteUrl::Https { .. }) || is_http(url) {
+        return Err(GitError::HttpsNotYet {
+            url: strip_credentials(url),
+        });
+    }
+    remote_url_any(url)
+}
+
+fn is_http(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.starts_with("https://") || lower.starts_with("http://")
+}
+
+/// The remote at `url`, SSH or HTTPS.
+fn remote_url_any(url: &str) -> Result<RemoteUrl, GitError> {
     // A remote that holds a password, written by another tool: name it, so
-    // the person is not told only that the address is not SSH.
-    if parse::ssh_password(url) {
+    // the person is not told only that the address is not usable.
+    if parse::ssh_password(url) || parse::https_password(url) {
         return Err(GitError::PasswordInUrl);
     }
     let parsed = RemoteUrl::parse(url);
     match parsed {
-        RemoteUrl::Ssh { .. } => Ok(parsed),
-        RemoteUrl::Https => Err(GitError::HttpsNotYet {
-            url: strip_credentials(url),
-        }),
+        RemoteUrl::Ssh { .. } | RemoteUrl::Https { .. } => Ok(parsed),
         RemoteUrl::Local | RemoteUrl::Other => Err(GitError::UnsupportedRemote {
             url: strip_credentials(url),
         }),

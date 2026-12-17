@@ -15,6 +15,16 @@
 //! code from a keyboard-interactive server, it does not connect, and the
 //! value stays with the app. Core dumps are off, and the buffer is cleared
 //! before it exits (best effort).
+//!
+//! **Git mode** (ADR 0033, section 10): the app starts git over HTTPS with
+//! `GIT_ASKPASS` naming this program and [`GIT_HOST_ENV`] naming the one
+//! host that the token is for. Git asks `Username for 'https://host': ` and
+//! `Password for 'https://host': `. The program answers only when the
+//! prompt names exactly that host over HTTPS: the user name comes from
+//! [`GIT_USER_ENV`] (not secret), the password from the socket as above. A
+//! prompt for any other host, such as the one a redirect leads to, gets
+//! nothing and does not touch the socket, so the token never goes to
+//! another host.
 
 use std::ffi::OsString;
 use std::io::{Read, Write};
@@ -33,6 +43,14 @@ const SOCKET_ENV: &str = "LEYLINE_ASKPASS_SOCKET";
 /// 2026-12-14).
 const PROMPT_KIND_ENV: &str = "SSH_ASKPASS_PROMPT";
 
+/// The variable that makes this program answer git instead of `ssh`: the one
+/// host, written as in the remote's URL (`host` or `host:port`), that the
+/// token is for. Not secret.
+const GIT_HOST_ENV: &str = "LEYLINE_ASKPASS_GIT_HOST";
+
+/// The user name that git sends with the token. Not secret.
+const GIT_USER_ENV: &str = "LEYLINE_ASKPASS_GIT_USER";
+
 /// The longest value Leyline seals (`leyline_sealed::MAX_LEN`, 64 KiB), and
 /// its line break.
 const LIMIT: usize = 64 * 1024 + 1;
@@ -43,9 +61,43 @@ const READ_TIMEOUT: Duration = Duration::from_secs(30);
 fn main() -> ExitCode {
     harden();
     let prompt = std::env::args_os().nth(1).unwrap_or_default();
+    if let Some(host) = std::env::var_os(GIT_HOST_ENV) {
+        return match git_prompt(&prompt, &host) {
+            Some(GitPrompt::Username) => answer_user(),
+            Some(GitPrompt::Password) => answer_from_socket(),
+            None => ExitCode::FAILURE,
+        };
+    }
     if std::env::var_os(PROMPT_KIND_ENV).is_some() || !asks_for_password(&prompt) {
         return ExitCode::FAILURE;
     }
+    answer_from_socket()
+}
+
+/// Writes the user name that git sends with the token, if there is one that
+/// is plain text on one line.
+fn answer_user() -> ExitCode {
+    let Some(user) = std::env::var_os(GIT_USER_ENV).and_then(|u| u.into_string().ok()) else {
+        return ExitCode::FAILURE;
+    };
+    if user.is_empty() || user.chars().any(char::is_control) {
+        return ExitCode::FAILURE;
+    }
+    let mut out = std::io::stdout().lock();
+    if out
+        .write_all(user.as_bytes())
+        .and_then(|()| out.write_all(b"\n"))
+        .and_then(|()| out.flush())
+        .is_err()
+    {
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+/// Reads the one value from the app's socket and writes it, with its line
+/// break, to standard output.
+fn answer_from_socket() -> ExitCode {
     let Some(path) = std::env::var_os(SOCKET_ENV) else {
         return ExitCode::FAILURE;
     };
@@ -97,12 +149,48 @@ fn asks_for_password(prompt: &OsString) -> bool {
             None => return false,
         }
     }
+    // A prompt that holds a URL is git's, which only git mode answers.
+    if text.contains("://") {
+        return false;
+    }
     let text = text.to_lowercase();
     let text = text.strip_suffix(':').unwrap_or(&text).trim_end();
     let one_word = |name: &str| !name.is_empty() && !name.contains(char::is_whitespace);
     text == "password"
         || text.strip_prefix("password for ").is_some_and(one_word)
         || text.strip_suffix("'s password").is_some_and(one_word)
+}
+
+/// What git asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GitPrompt {
+    Username,
+    Password,
+}
+
+/// Reads git's prompt (`Username for 'https://host': `,
+/// `Password for 'https://user@host': `, from `credential.c`: the kind, then
+/// the URL in single quotes) and says what it asks for, only if it names
+/// exactly `host` over HTTPS. The host is compared without case, with its
+/// port if the URL has one. A user name in the prompt's URL, and a path,
+/// do not matter. Anything else, such as another host after a redirect, a
+/// plain `http://` URL or a different question, is `None`.
+fn git_prompt(prompt: &OsString, host: &std::ffi::OsStr) -> Option<GitPrompt> {
+    let (prompt, host) = (prompt.to_str()?, host.to_str()?);
+    if host.is_empty() || host.contains(['@', '/', '\'']) || host.contains(char::is_whitespace) {
+        return None;
+    }
+    let text = prompt.trim_end().strip_suffix(':')?;
+    let (kind, rest) = match text.split_once(" for ") {
+        Some(("Username", rest)) => (GitPrompt::Username, rest),
+        Some(("Password", rest)) => (GitPrompt::Password, rest),
+        _ => return None,
+    };
+    let url = rest.strip_prefix('\'')?.strip_suffix('\'')?;
+    let after = url.strip_prefix("https://")?;
+    let authority = after.split('/').next()?;
+    let named = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    named.eq_ignore_ascii_case(host).then_some(kind)
 }
 
 /// No core dump can hold the value.
@@ -119,7 +207,7 @@ fn harden() {
 
 #[cfg(test)]
 mod tests {
-    use super::asks_for_password;
+    use super::{GitPrompt, asks_for_password, git_prompt};
 
     fn asks(prompt: &str) -> bool {
         asks_for_password(&prompt.into())
@@ -157,6 +245,78 @@ mod tests {
         ] {
             assert!(!asks(prompt), "{prompt:?}");
         }
+    }
+
+    fn git(prompt: &str, host: &str) -> Option<GitPrompt> {
+        git_prompt(&prompt.into(), std::ffi::OsStr::new(host))
+    }
+
+    #[test]
+    fn git_prompts_for_the_bound_host_are_answered() {
+        assert_eq!(
+            git("Username for 'https://example.com': ", "example.com"),
+            Some(GitPrompt::Username)
+        );
+        assert_eq!(
+            git("Password for 'https://example.com': ", "example.com"),
+            Some(GitPrompt::Password)
+        );
+        // A user name in the URL, a path, and the case of the host.
+        assert_eq!(
+            git(
+                "Password for 'https://ann@Example.COM/team/repo.git': ",
+                "example.com"
+            ),
+            Some(GitPrompt::Password)
+        );
+        assert_eq!(
+            git(
+                "Password for 'https://example.com:8443': ",
+                "example.com:8443"
+            ),
+            Some(GitPrompt::Password)
+        );
+    }
+
+    #[test]
+    fn git_prompts_for_any_other_host_or_question_are_not() {
+        for (prompt, host) in [
+            ("Password for 'https://example.org': ", "example.com"),
+            (
+                "Password for 'https://example.com.evil.example': ",
+                "example.com",
+            ),
+            (
+                "Password for 'https://evil.example/example.com': ",
+                "example.com",
+            ),
+            (
+                concat!("Password for 'https://example.com", "@", "evil.example': "),
+                "example.com",
+            ),
+            ("Password for 'https://example.com:8443': ", "example.com"),
+            ("Password for 'https://example.com': ", "example.com:8443"),
+            ("Password for 'http://example.com': ", "example.com"),
+            ("Password for 'ssh://example.com': ", "example.com"),
+            ("Passphrase for 'https://example.com': ", "example.com"),
+            ("Password for https://example.com: ", "example.com"),
+            (
+                "Verification code for 'https://example.com': ",
+                "example.com",
+            ),
+            ("Password for 'https://example.com': ", ""),
+            ("Password for 'https://example.com': ", "example.com/x"),
+            ("alice@example.com's password: ", "example.com"),
+            ("", "example.com"),
+        ] {
+            assert_eq!(git(prompt, host), None, "{prompt:?} for {host:?}");
+        }
+    }
+
+    #[test]
+    fn ssh_mode_never_answers_a_git_prompt() {
+        assert!(!asks("Password for 'https://example.com': "));
+        assert!(!asks("Password for 'https://ann@example.com': "));
     }
 
     #[test]

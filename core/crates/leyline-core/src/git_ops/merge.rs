@@ -266,7 +266,7 @@ impl GitWorkspace {
     /// The working tree's file at `path`, opened from the workspace's
     /// folder without following a link. `None` if it is missing or not a
     /// plain file.
-    fn read_working(&self, path: &str, limits: &Limits) -> Option<Vec<u8>> {
+    pub(super) fn read_working(&self, path: &str, limits: &Limits) -> Option<Vec<u8>> {
         use std::io::Read;
         let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
         let folder = self.folder.folder(dir).ok()?;
@@ -294,7 +294,7 @@ impl GitWorkspace {
 
     /// Paths that a resolution may write during the merge: those unmerged
     /// and those the merge staged.
-    fn merge_paths(&self) -> Result<Vec<String>, GitError> {
+    pub(super) fn merge_paths(&self) -> Result<Vec<String>, GitError> {
         let mut paths = self.unmerged_paths()?;
         let staged = self.ok(Call::new(
             "diff",

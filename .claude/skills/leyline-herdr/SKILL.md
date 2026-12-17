@@ -13,7 +13,7 @@ Labels and agents are `ley-<task>`, because herdr names are shared with other pr
 
 ```sh
 uv run scripts/fetch_apple_hig.py --yes --root <worktree path from the response>
-herdr agent start ley-example --kind claude --pane <root pane id from the response> -- --model sonnet --advisor opus
+herdr agent start ley-example --kind claude --pane <root pane id from the response> -- --model opus --effort medium
 ```
 
 - A worktree needs a commit to start from.
@@ -21,9 +21,9 @@ herdr agent start ley-example --kind claude --pane <root pane id from the respon
 
 ## Models
 
-- Ordinary tasks (documentation, prototype test kits, rebases, fixes from a review): `-- --model sonnet --advisor opus`.
-- Changes to `core/`, security-related code and independent reviews: `-- --model opus`, with no advisor. The brief gives the reason in its `Model:` line.
-- `--advisor` is experimental and `claude --help` does not show it (values `fable`, `opus`, `sonnet`; [advisor docs](https://code.claude.com/docs/en/advisor.md), checked 2026-12-02). If it is refused, start the agent on Opus and report it.
+- Ordinary tasks (shell and GUI work, documentation, prototype test kits, rebases, fixes from a review): `-- --model opus --effort medium` (user, 2026-12-17).
+- Changes to `core/`, security-related code and independent reviews: `-- --model opus` at its usual effort. The brief gives the reason in its `Model:` line.
+- `--effort` takes low, medium, high, xhigh or max (`claude --help`, checked 2026-12-17). Agents run without `--advisor`.
 
 ## Briefs
 

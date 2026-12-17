@@ -177,7 +177,8 @@ extension NoteEditingTests {
         let words = ObjectText.notEditable(name: "vm02", path: file, reason: .generated, generatedBy: "inventory")
         #expect(alerts.first?.messageText == words.title)
         #expect(alerts.first?.informativeText == words.info)
-        #expect(words.info.contains(file))
+        // A title and one sentence; the file's path is in More › Info.
+        #expect(words.info.contains("inventory"))
         #expect(alerts.first?.buttons.map(\.title) == [LO("OK"), LO("Show in Finder")])
     }
 

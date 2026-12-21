@@ -1249,6 +1249,22 @@
         }
       }
     },
+    "Direct": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bezpośrednio"
+          }
+        }
+      }
+    },
     "Discard Changes": {
       "localizations": {
         "en": {
@@ -2641,22 +2657,6 @@
         }
       }
     },
-    "No route in this space has this id.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No route in this space has this id."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Żadna trasa w tej przestrzeni nie ma tego identyfikatora."
-          }
-        }
-      }
-    },
     "No route: connects directly": {
       "localizations": {
         "en": {
@@ -3425,22 +3425,6 @@
         }
       }
     },
-    "Route: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Route: %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trasa: %@"
-          }
-        }
-      }
-    },
     "Routes and defaults that lose a route: %lld": {
       "localizations": {
         "en": {
@@ -4109,22 +4093,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Formularz nie spełnia reguł pliku: %@"
-          }
-        }
-      }
-    },
-    "The id of a route, from its file in the space’s routes folder.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The id of a route, from its file in the space’s routes folder."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Identyfikator trasy z jej pliku w folderze routes przestrzeni."
           }
         }
       }

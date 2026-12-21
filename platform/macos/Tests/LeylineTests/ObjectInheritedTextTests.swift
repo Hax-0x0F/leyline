@@ -54,14 +54,12 @@ extension NoteEditingTests {
         #expect(ObjectText.portPlaceholder(.unset, .web) == nil)
     }
 
-    /// A route is typed as an id; the form says which route it is.
-    @Test func aTypedRouteIdIsNamed() async throws {
+    /// The Route pop-up lists this space's routes by name, and no other's.
+    @Test func theSpacesRoutesAreListedByName() async throws {
         try await editing(.space(folder: "lab")) { model in
-            #expect(model.routeNote(Self.labRoute) == LOf("Route: %@", Self.labRouteName))
-            #expect(model.routeNote("eeeeeeee-0000-4000-8000-000000000099") == LO("No route in this space has this id."))
-            // A route of another space is none of this one's.
-            #expect(model.routeNote("eeeeeeee-0000-4000-8000-000000000043") == LO("No route in this space has this id."))
-            #expect(model.routeNote("") == nil)
+            #expect(model.routes.contains { $0.id == Self.labRoute && $0.name == Self.labRouteName })
+            #expect(!model.routes.contains { $0.id == "eeeeeeee-0000-4000-8000-000000000043" })
+            #expect(model.routes.map(\.name) == model.routes.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         }
     }
 

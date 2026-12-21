@@ -184,7 +184,7 @@ save 'object saved path="spaces/branch/space.yml"'
 wait_log "$n" 'object created path="spaces/branch/space.yml"'
 contains spaces/branch/space.yml "description: A branch office."
 contains spaces/branch/space.yml "port: 2200"
-# Cancel on a new resource writes nothing, and closes its tab.
+# Cancel on a new resource writes nothing, and closes its sheet.
 n=$(lines)
 "$ui" object-new-resource
 # The space is preset from the active tab, the new space's overview.
@@ -193,7 +193,7 @@ wait_log "$n" 'object editing path="spaces/[a-z]*/resources/.*" new=true'
 "$ui" object-cancel >/dev/null
 wait_log "$n" "alert shown title=\"$(T 'Discard the new “%@”?' edge03)\""
 "$ui" alert-press 1
-wait_log "$n" 'object editing cancelled path=".*edge03.yml" new=true'
+wait_log "$n" 'object editing cancelled path=".*/resources/.*" new=true'
 if find "$ws" -name 'edge03.yml' | grep -q .; then fail "a cancelled new resource left a file"; fi
 if "$ui" groups | grep -q "edge03"; then fail "the cancelled new resource's tab is still open"; fi
 

@@ -66,6 +66,11 @@ public enum FieldPointer {
         AccessProtocol.allForms.first { Self.name(of: $0) == name }
     }
 
+    /// The last key of a pointer, such as `url` of `/access/0/url`.
+    public static func lastKey(_ pointer: String) -> String {
+        String(pointer.split(separator: "/").last ?? "")
+    }
+
     /// The field among `fields` that `pointer` falls in: the same pointer, or
     /// the longest one that it continues, so `/access/0/login/user` belongs to
     /// `/access/0/login`. `nil` if none, so the problem is shown at the top.

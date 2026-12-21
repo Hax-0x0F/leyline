@@ -458,7 +458,9 @@ final class ObjectTabController: NSViewController {
         case let .location(file): ObjectFormModel.spaceFolder(ofLocation: file)
         }
         guard let spaceFolder else { return }
-        model.routeName = Self.routeNames(workspace.core, space: spaceFolder)
+        let routes = Self.routes(workspace.core, space: spaceFolder)
+        model.routes = routes
+        model.routeName = { id in routes.first { $0.id == id }?.name }
         guard case let .resource(file) = object, let space = workspace.space(spaceFolder) else { return }
         if case let .resolved(_, _, access, _)? = details?.inheritance { model.savedAccess = access }
         model.spaceDefaults = (try? workspace.core.editSpace(space: spaceFolder))?.form.defaults
@@ -478,19 +480,22 @@ final class ObjectTabController: NSViewController {
         }
     }
 
-    /// Finds a route's name by its id, in memory, once for each id. The
-    /// core lists no routes, but its search finds one by its id.
-    static func routeNames(_ core: OpenWorkspace, space: String) -> (String) -> String? {
-        var found: [String: String?] = [:]
-        return { id in
-            if let known = found[id] { return known }
-            // Only a whole id is searched for: part of one matches notes
-            // and every other file that mentions it.
-            let name: String? = UUID(uuidString: id) == nil ? nil : core.search(query: id, limit: 1000).hits
-                .first { $0.kind == .route && $0.id == id && $0.space == space }?.name
-            found[id] = .some(name)
-            return name
+    /// The routes of a space, by name. The core has no list of them, but
+    /// every object's id holds a hyphen, so a search for one finds each
+    /// route file.
+    static func routes(_ core: OpenWorkspace, space: String) -> [(id: String, name: String)] {
+        var found: [String: String] = [:]
+        for hit in core.search(query: "-", limit: .max).hits where hit.kind == .route && hit.space == space {
+            if let id = hit.id, let name = hit.name { found[id] = name }
         }
+        return found.map { (id: $0.key, name: $0.value) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Finds a route's name by its id, for the overview's defaults.
+    static func routeNames(_ core: OpenWorkspace, space: String) -> (String) -> String? {
+        let all = routes(core, space: space)
+        return { id in all.first { $0.id == id }?.name }
     }
 
     /// The slots, vault entries, locked vaults and agent keys that a login

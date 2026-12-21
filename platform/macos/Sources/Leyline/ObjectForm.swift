@@ -275,6 +275,8 @@ final class ObjectFormModel {
     var platforms: [String] = []
     /// The name of the route of this space with an id.
     var routeName: (String) -> String? = { _ in nil }
+    /// The routes of this space, by name, for the Route pop-ups.
+    var routes: [(id: String, name: String)] = []
 
     init(kind: Kind, form: ObjectFormValue, version: String) {
         self.kind = kind
@@ -742,7 +744,7 @@ struct FieldView<Content: View>: View {
                 .accessibilityIdentifier("object.field.\(pointer)")
                 .accessibilityHint(problems.isEmpty && !secret && !portInvalid && !linkMissing ? "" : LO("Has a problem"))
             ForEach(Array(problems.enumerated()), id: \.offset) { _, p in
-                Label(p.displayText, systemImage: "xmark.octagon.fill")
+                Label(p.displayText(field: ObjectText.field(FieldPointer.lastKey(pointer))), systemImage: "xmark.octagon.fill")
                     .foregroundStyle(.red)
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
@@ -782,11 +784,16 @@ struct FieldView<Content: View>: View {
     }
 }
 
-extension ObjectFormModel {
-    /// What a typed route id names, or that it names none.
-    func routeNote(_ typed: String) -> String? {
-        guard let id = FormText.optional(typed) else { return nil }
-        return routeName(id).map { LOf("Route: %@", D($0)) } ?? LO("No route in this space has this id.")
+/// The routes of the space by name; `empty` says what no route means here.
+/// An id that no route of the space has stays, so that it can be changed.
+@MainActor
+private func routePicker(selection: Binding<String>, empty: String, model: ObjectFormModel) -> some View {
+    Picker(LO("Route"), selection: selection) {
+        Text(verbatim: empty).tag("")
+        if !selection.wrappedValue.isEmpty, !model.routes.contains(where: { $0.id == selection.wrappedValue }) {
+            Text(LOf("Unknown (%@)", D(selection.wrappedValue))).tag(selection.wrappedValue)
+        }
+        ForEach(model.routes, id: \.id) { r in Text(D(r.name)).tag(r.id) }
     }
 }
 
@@ -841,10 +848,10 @@ struct AccessRowSection: View {
                                   .map { Text(verbatim: $0) })
                 }
             }
-            field("route", help: LO("The id of a route, from its file in the space’s routes folder."),
-                  note: model.routeNote(row.route)) {
-                TextField(LO("Route"), text: $row.route, prompt: row.proto == .mcp ? nil : Text(verbatim:
-                    ObjectText.routePlaceholder(InheritedValues.route(row.proto, context), name: model.routeName)))
+            field("route") {
+                routePicker(selection: $row.route, empty: row.proto == .mcp ? LO("Direct")
+                    : ObjectText.routePlaceholder(InheritedValues.route(row.proto, context), name: model.routeName),
+                    model: model)
             }
             if row.proto != .mcp || row.login != nil {
                 let inherits = InheritedValues.inheritsPortAndLogin(row.proto)
@@ -948,10 +955,9 @@ struct DefaultRowSection: View {
                               prompt: ObjectText.portPlaceholder(.unset, row.proto).map { Text(verbatim: $0) })
                 }
             }
-            field("route", help: LO("The id of a route, from its file in the space’s routes folder."),
-                  note: model.routeNote(row.route)) {
-                TextField(LO("Route"), text: $row.route,
-                          prompt: Text(verbatim: ObjectText.routePlaceholder(.unset, name: model.routeName)))
+            field("route") {
+                routePicker(selection: $row.route, empty: ObjectText.routePlaceholder(.unset, name: model.routeName),
+                            model: model)
             }
             if row.showsLogin {
                 field("login") {
@@ -1061,6 +1067,9 @@ struct LoginEditor: View {
                 set: { login = .personal(slot: $0.trimmingCharacters(in: .whitespaces), method: method) }
             ), choices: ComboBox.offered(choices.slots), identifier: "object.login.\(pointer).slot")
         }
+        Text(LO("A name such as admin. Each person sets up their own login for it in Settings."))
+            .font(.callout).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         Picker(LO("Method"), selection: Binding(
             get: { method },
             set: { login = .personal(slot: slot, method: $0) }
@@ -1071,9 +1080,6 @@ struct LoginEditor: View {
             }
         }
         .accessibilityIdentifier("object.login.\(pointer).method")
-        Text(LO("A name such as admin. Each person sets up their own login for it in Settings."))
-            .font(.callout).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: Shared

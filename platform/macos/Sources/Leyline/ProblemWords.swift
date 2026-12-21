@@ -135,6 +135,16 @@ extension Problem {
     /// What is wrong, in the interface language, as plain text.
     var displayText: String { ProblemWords.text(text) }
 
+    /// What is wrong, with the file's key of the field replaced by the
+    /// words the form shows for it.
+    func displayText(field: String) -> String {
+        var named = text
+        named.args = named.args.map { arg in
+            arg.name == "field" ? ProblemArg(name: arg.name, value: .value(value: field)) : arg
+        }
+        return ProblemWords.text(named)
+    }
+
     /// How to fix it, in the interface language, as plain text.
     var displayFix: String { ProblemWords.text(fix) }
 

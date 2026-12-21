@@ -1,6 +1,7 @@
 import AppKit
 import LeylineFFI
 import LeylineKit
+import LeylineTerminal
 import SwiftUI
 
 /// A string from the settings catalogue, Resources/Settings.xcstrings (EN, PL).
@@ -974,6 +975,7 @@ func chooseFile(message: String) async -> String? {
 enum SettingsPane: String {
     case vaults
     case logins
+    case terminal
     case files
     case git
 }
@@ -1020,9 +1022,10 @@ final class SettingsTabs: NSTabViewController {
     }
 }
 
-/// The standard settings window (App menu, ⌘,), with four panes: Vaults
+/// The standard settings window (App menu, ⌘,), with five panes: Vaults
 /// (where vaults are, the bw program and the automatic lock), Logins (the
-/// person's own logins for personal login slots), Files (backups of
+/// person's own logins for personal login slots), Terminal
+/// (TerminalPane.swift), Files (backups of
 /// `.leyline` files) and Git (GitSettings.swift). Minimise and zoom
 /// are off.
 @MainActor
@@ -1036,6 +1039,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let panes: [(SettingsPane, String, String, AnyView)] = [
             (.vaults, LT("Vaults"), "lock.rectangle.stack", AnyView(SettingsView(model: model))),
             (.logins, LT("Logins"), "person.badge.key", AnyView(LoginsPaneView(model: model))),
+            (.terminal, LT("Terminal"), "terminal", AnyView(TerminalPaneView(store: .shared))),
             (.files, LT("Files"), "doc.on.doc", AnyView(FilesPaneView())),
             (.git, LG("Git"), "arrow.triangle.branch", AnyView(GitSettingsPane())),
         ]
@@ -1166,6 +1170,29 @@ enum SettingsDebug {
             model.minutesText = info["value"] ?? ""
             let ok = model.commitMinutes()
             log("settings minutes ok=\(ok) now=\(LoginsHub.autoLockMinutes)")
+        case "settings-terminal":
+            // As the pane's pickers and stepper.
+            let store = TerminalSettingsStore.shared
+            let value = info["value"] ?? ""
+            switch info["field"] {
+            case "theme": store.setTheme(TerminalTheme(rawValue: value) ?? .system)
+            case "font": store.setFont(value)
+            case "size": store.setSize(Int(value) ?? 0)
+            default: log("error theme, font or size"); return true
+            }
+            log("settings terminal set")
+        case "settings-terminal-state":
+            let store = TerminalSettingsStore.shared
+            let settingsText = "theme=\(store.theme.rawValue) font=\(store.look.font.debugDescription) size=\(Int(store.look.size))"
+            guard let s = main.selectedSession, let terminal = s.terminal else { log("terminal \(settingsText)"); return true }
+            log("terminal \(settingsText) dark=\(terminal.showsDarkPalette) bg=\(terminal.shownColors?.background.hex ?? "-") "
+                + "cell=\(Int(terminal.cellSize.width))x\(Int(terminal.cellSize.height)) grid=\(s.engine.cols)x\(s.engine.rows)")
+        case "settings-terminal-sample":
+            // Synthetic output with the 16 ANSI colours, for snapshots.
+            guard let terminal = main.selectedSession?.terminal else { log("error no session"); return true }
+            let row = { (base: Int) in (0..<8).map { "\u{1b}[\(base + $0)m color\(base + $0) " }.joined() + "\u{1b}[0m\r\n" }
+            terminal.receive(Array("\r\n\(row(30))\(row(90))\u{1b}[1mbold\u{1b}[0m zażółć gęślą jaźń 0123456789\r\n".utf8))
+            log("terminal sample shown")
         case "settings-pane":
             settings.select(SettingsPane(rawValue: info["value"] ?? "") ?? .vaults)
             log("settings pane=\(settings.pane.rawValue) title=\"\(settings.window?.title ?? "")\"")

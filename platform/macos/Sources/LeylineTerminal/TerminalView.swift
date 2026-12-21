@@ -35,9 +35,22 @@ public final class TerminalView: NSView, NSTextInputClient {
     private var rowIterator: GhosttyRenderStateRowIterator?
     private var rowCells: GhosttyRenderStateRowCells?
     private var keyEncoder: GhosttyKeyEncoder?
-    private let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
-    private let boldFont = NSFont.monospacedSystemFont(ofSize: 13, weight: .bold)
-    public let cellSize: CGSize
+    private var font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+    private var boldFont = NSFont.monospacedSystemFont(ofSize: 13, weight: .bold)
+    public private(set) var cellSize = CGSize.zero
+    /// What is added after each character of a run, so that it advances by
+    /// whole cells, whatever the font's own advance is.
+    private var kern: CGFloat = 0
+    /// The person's palettes, font and size. Without it the view keeps SF
+    /// Mono at 13 pt and the system's text colours.
+    public var style: TerminalStyle? {
+        didSet { if style != oldValue { applyStyle() } }
+    }
+    /// A view over the terminal, such as a note in an empty one. It takes a
+    /// forced light or dark theme, so it stays readable on the background.
+    public weak var overlay: NSView? {
+        didSet { applyColors() }
+    }
     /// Room between the view's edges and the grid, filled with the
     /// terminal's background, so text never touches the edge (as in
     /// Terminal; issue #75). The grid is what fits inside it.
@@ -54,8 +67,6 @@ public final class TerminalView: NSView, NSTextInputClient {
 
     public init(engine: TerminalEngine) {
         self.engine = engine
-        let advance = ("W" as NSString).size(withAttributes: [.font: font]).width
-        cellSize = CGSize(width: ceil(advance), height: ceil(font.ascender - font.descender + font.leading))
         super.init(frame: NSRect(x: 0, y: 0, width: 640, height: 400))
         var rs: GhosttyRenderState?
         ghostty_render_state_new(nil, &rs)
@@ -69,10 +80,11 @@ public final class TerminalView: NSView, NSTextInputClient {
         var enc: GhosttyKeyEncoder?
         ghostty_key_encoder_new(nil, &enc)
         keyEncoder = enc
+        measureCells()
         engine.onReply = { [weak self] bytes in self?.output?(bytes) }
         setAccessibilityElement(true)
         setAccessibilityRole(.textArea)
-        applyAppearanceColors()
+        applyColors()
     }
 
     @available(*, unavailable)
@@ -124,12 +136,56 @@ public final class TerminalView: NSView, NSTextInputClient {
 
     override public func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        applyAppearanceColors()
+        applyColors()
+    }
+
+    private func measureCells() {
+        let advance = ("W" as NSString).size(withAttributes: [.font: font]).width
+        // Whole pixels of a Retina screen, so cell backgrounds meet, and as
+        // near the font's own advance as that allows.
+        cellSize = CGSize(width: max(1, (advance * 2).rounded() / 2), height: ceil(font.ascender - font.descender + font.leading))
+        kern = cellSize.width - advance
+    }
+
+    private func applyStyle() {
+        let fonts = TerminalFont.resolve(style?.fontName ?? TerminalFont.systemName, size: style?.fontSize ?? 13)
+        font = fonts.regular
+        boldFont = fonts.bold
+        let old = cellSize
+        measureCells()
+        if cellSize != old { fitGrid() }
+        applyColors()
+    }
+
+    /// Whether the dark palette is shown.
+    public var showsDarkPalette: Bool {
+        switch style?.theme ?? .system {
+        case .light: false
+        case .dark: true
+        case .system: effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        }
+    }
+
+    /// The palette shown now, when there is a style.
+    public var shownColors: TerminalColors? { style.map { showsDarkPalette ? $0.dark : $0.light } }
+
+    private func applyColors() {
+        switch style?.theme ?? .system {
+        case .system: overlay?.appearance = nil
+        case .light: overlay?.appearance = NSAppearance(named: .aqua)
+        case .dark: overlay?.appearance = NSAppearance(named: .darkAqua)
+        }
+        if let colors = shownColors {
+            engine.setColors(colors)
+        } else {
+            applySystemColors()
+        }
+        needsDisplay = true
     }
 
     /// Uses the system's text colours as the terminal's defaults, so it
     /// follows light, dark and Increase Contrast.
-    private func applyAppearanceColors() {
+    private func applySystemColors() {
         var fg = (UInt8(0), UInt8(0), UInt8(0))
         var bg = (UInt8(255), UInt8(255), UInt8(255))
         effectiveAppearance.performAsCurrentDrawingAppearance {
@@ -142,15 +198,19 @@ public final class TerminalView: NSView, NSTextInputClient {
             bg = rgb(.textBackgroundColor)
         }
         engine.setDefaultColors(foreground: fg, background: bg)
+    }
+
+    /// Gives the grid that fits the view to the engine and the program.
+    private func fitGrid() {
+        let size = gridSize
+        engine.resize(cols: size.cols, rows: size.rows, cellWidth: Int(cellSize.width), cellHeight: Int(cellSize.height))
+        onResize?(size.cols, size.rows)
         needsDisplay = true
     }
 
     override public func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        let size = gridSize
-        engine.resize(cols: size.cols, rows: size.rows, cellWidth: Int(cellSize.width), cellHeight: Int(cellSize.height))
-        onResize?(size.cols, size.rows)
-        needsDisplay = true
+        fitGrid()
     }
 
     // MARK: Drawing
@@ -200,7 +260,7 @@ public final class TerminalView: NSView, NSTextInputClient {
                 var selected = false
                 ghostty_render_state_row_cells_get(rowCells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_SELECTED, &selected)
                 if selected {
-                    NSColor.selectedTextBackgroundColor.setFill()
+                    (shownColors?.selection.color ?? .selectedTextBackgroundColor).setFill()
                     NSRect(x: x, y: y, width: cellSize.width, height: cellSize.height).fill()
                 }
                 var len = 0
@@ -219,7 +279,9 @@ public final class TerminalView: NSView, NSTextInputClient {
                     ghostty_render_state_row_cells_get(rowCells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE, &style)
                     // Bit 0 is bold; bits 8 to 10 hold the underline style (style.h).
                     let bold = style.flags & 1 != 0
-                    var attrs: [NSAttributedString.Key: Any] = [.font: bold ? boldFont : font, .foregroundColor: color(fg)]
+                    // Without kerning and ligatures, a run stays on the grid.
+                    var attrs: [NSAttributedString.Key: Any] = [.font: bold ? boldFont : font, .foregroundColor: color(fg),
+                                                                .kern: kern, .ligature: 0]
                     if (style.flags >> 8) & 0x7 != 0 { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
                     let text = String(decoding: utf8[0..<len], as: UTF8.self)
                     // Narrow Latin text is drawn in runs; anything else alone,

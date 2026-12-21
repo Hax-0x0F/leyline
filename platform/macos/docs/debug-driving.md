@@ -293,7 +293,7 @@ $S quit
   emergency screen and `emergency=false`. It removes the
   container, the agent and its files at the end, also after a failure, and
   prints `PASS: SSH tab`. [`ui-ssh-login.sh`](ssh-tab.md#the-login-loop-test) covers logins that cannot work.
-- **The terminal protocols loop test,** `scripts/ui-terminal.sh`, starts
+- **The terminal protocols loop test,** `scripts/ui-terminal.sh [en|pl]`, starts
   prototype 5's SSH server on 127.0.0.1 with sshd's built-in SFTP turned on
   for the run, and [telnet_lab.py](../scripts/telnet_lab.py), a synthetic Telnet
   server, in a `python:3-alpine` container that publishes no port and is
@@ -302,7 +302,12 @@ $S quit
   in memory, and checks:
   SFTP's first use with the host key, then the picker, one password attempt, the `sftp>`
   prompt and the server's SFTP subsystem, and its end recorded as a working
-  session (`ended`, the bar says Disconnected); an expected fingerprint that does
+  session (`ended`, the bar says Disconnected); in that session, the
+  terminal's palettes following light and dark, the theme, size and font of
+  Settings › Terminal changing the open terminal and its PTY's size, and
+  screenshots of both (`settings-terminal theme|font|size <value>`,
+  `settings-terminal-state`, `settings-terminal-sample`, which shows synthetic
+  colour output, and `settings-pane terminal`); an expected fingerprint that does
   not match, a hard stop with no attempt; Telnet's warning, where Cancel makes
   no connection; after Connect Anyway, a login typed by the person, the
   terminal type, an unknown option refused, the window size and a resize that

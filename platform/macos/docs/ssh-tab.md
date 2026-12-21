@@ -63,7 +63,7 @@ connector entries are listed but do not open yet.
   keys go through `NSTextInputClient`; the size follows the window. Programs
   cannot read or set the clipboard (OSC 52), and no key is logged. The build
   leaves out Kitty graphics, so the library has no file or shared memory
-  calls.
+  calls. Palettes, font and size: [the terminal's look](terminal.md).
 - **The tab** shows the state (connecting, checking the host key, connected,
   ended, failed or stopped) with a symbol and words, the account and address,
   **Disconnect** (⇧⌘D) and **Reconnect…** (⌘R). Reconnecting asks for the

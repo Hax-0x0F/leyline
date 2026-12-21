@@ -869,6 +869,22 @@
         }
       }
     },
+    "Dark": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ciemny"
+          }
+        }
+      }
+    },
     "Database file": {
       "localizations": {
         "en": {
@@ -965,6 +981,38 @@
         }
       }
     },
+    "Follow System": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow System"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zgodny z systemem"
+          }
+        }
+      }
+    },
+    "Font": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Font"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Czcionka"
+          }
+        }
+      }
+    },
     "It is no longer there.": {
       "localizations": {
         "en": {
@@ -1009,6 +1057,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jego sejf jest teraz odblokowany."
+          }
+        }
+      }
+    },
+    "Kept on this computer only, never in a workspace. A change applies to open terminals at once.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept on this computer only, never in a workspace. A change applies to open terminals at once."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisywane tylko na tym komputerze, nigdy w obszarze roboczym. Zmiana działa od razu w otwartych terminalach."
           }
         }
       }
@@ -1329,6 +1393,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline czyta Vaultwarden przez program bw, z własnym folderem ustawień. Odrzuca program, który mogą zmienić inni użytkownicy tego Maca."
+          }
+        }
+      }
+    },
+    "Light": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jasny"
           }
         }
       }
@@ -2377,6 +2457,22 @@
         }
       }
     },
+    "Size: %lld pt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size: %lld pt"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozmiar: %lld pkt"
+          }
+        }
+      }
+    },
     "Slot %@": {
       "localizations": {
         "en": {
@@ -2405,6 +2501,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Miejsca logowania"
+          }
+        }
+      }
+    },
+    "Terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal"
           }
         }
       }
@@ -2741,6 +2853,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Obszar roboczy podaje miejsce logowania, na przykład admin, w którym każda osoba używa własnego konta. Twoja nazwa użytkownika oraz wpis sejfu lub klucz SSH dla każdego miejsca logowania są przechowywane w pęku kluczy tego Maca, nigdy w obszarze roboczym, i nie zawierają hasła."
+          }
+        }
+      }
+    },
+    "Theme": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motyw"
           }
         }
       }

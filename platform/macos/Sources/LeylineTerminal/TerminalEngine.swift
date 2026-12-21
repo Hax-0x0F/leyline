@@ -159,6 +159,38 @@ public final class TerminalEngine: @unchecked Sendable {
         }
     }
 
+    /// Sets a palette as the terminal's default colours. Colours 16 to 255
+    /// stay the library's. A program's own changes (OSC 4, 10, 11, 12) win.
+    public func setColors(_ colors: TerminalColors) {
+        setDefaultColors(foreground: (colors.foreground.r, colors.foreground.g, colors.foreground.b),
+                         background: (colors.background.r, colors.background.g, colors.background.b))
+        locked {
+            var cursor = GhosttyColorRgb(r: colors.cursor.r, g: colors.cursor.g, b: colors.cursor.b)
+            _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, &cursor)
+            // Back to the built-in palette, to read it.
+            _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, nil)
+            var palette = [GhosttyColorRgb](repeating: GhosttyColorRgb(), count: 256)
+            palette.withUnsafeMutableBufferPointer { p in
+                guard ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_COLOR_PALETTE_DEFAULT, p.baseAddress) == GHOSTTY_SUCCESS
+                else { return }
+                for (i, c) in colors.ansi.prefix(16).enumerated() { p[i] = GhosttyColorRgb(r: c.r, g: c.g, b: c.b) }
+                _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, p.baseAddress)
+            }
+        }
+    }
+
+    /// The palette entry that a program's colour `index` shows as.
+    func paletteColor(_ index: Int) -> TerminalRGB {
+        locked {
+            var palette = [GhosttyColorRgb](repeating: GhosttyColorRgb(), count: 256)
+            palette.withUnsafeMutableBufferPointer { p in
+                _ = ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_COLOR_PALETTE, p.baseAddress)
+            }
+            let c = palette[index]
+            return TerminalRGB(c.r, c.g, c.b)
+        }
+    }
+
     private func screenRef(row: Int, col: Int) -> GhosttyGridRef? {
         var point = GhosttyPoint()
         point.tag = GHOSTTY_POINT_TAG_SCREEN

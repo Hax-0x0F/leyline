@@ -220,6 +220,7 @@ final class SSHTabController: NSViewController {
             placeholder.widthAnchor.constraint(lessThanOrEqualTo: terminal.widthAnchor, constant: -40),
         ])
         view = root
+        TerminalSettingsStore.shared.attach(terminal, overlay: placeholder)
         stateChanged()
     }
 

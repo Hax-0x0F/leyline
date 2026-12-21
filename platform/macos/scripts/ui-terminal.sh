@@ -17,6 +17,12 @@
 #      with --no-external-apps, so Screen Sharing is never started);
 #   6. the session records, and no password in the bridge's log.
 #
+# Step 1 also checks the terminal's look (ADR 0033, section 7): the light and
+# the dark palette following the appearance, and the theme, size and font set
+# in Settings > Terminal changing the open terminal, with snapshots of both.
+#
+#   ui-terminal.sh [en|pl]   the interface language, en by default
+#
 # The SSH server is the image of prototype 5 (leyline-p5-sshd:local), on
 # 127.0.0.1, with its built-in SFTP turned on for the run. The Telnet server
 # (telnet_lab.py) runs in a python:3-alpine container that publishes no port
@@ -31,6 +37,8 @@
 # Leyline's real known_hosts are never used, and logins use a store in memory
 # (--logins-state with no file), never the person's keychain.
 set -eu
+lang="${1:-en}"
+case "$lang" in en | pl) ;; *) echo "usage: ui-terminal.sh [en|pl]" >&2; exit 2 ;; esac
 here="$(cd "$(dirname "$0")/.." && pwd -P)"
 repo="$(cd "$here/../.." && pwd -P)"
 ui="$here/scripts/ui.sh"
@@ -45,8 +53,24 @@ ws="$here/.build/ui/terminal-test/workspace"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/leyline-ui-terminal.XXXXXX")"
 tmp="$(cd "$tmp" && pwd -P)"
 dk() { docker --context "$context" "$@"; }
+# An interface string in the language of the run, by its English key.
+T() { python3 -I "$here/scripts/xc_text.py" "$lang" "$@" || exit 1; }
+if [ "$lang" = pl ]; then plain="zwykłym tekstem"; outside="poza Leyline"; else plain="plain text"; outside="outside Leyline"; fi
+# Git has a title with the same English key, which xc_text.py would take.
+if [ "$lang" = pl ]; then hostkey_title="Zaufać kluczowi hosta zasobu filebox?"; else hostkey_title="Trust the host key of filebox?"; fi
+# The terminal's settings and what the selected session shows, one line.
+look() { "$ui" settings-terminal-state; }
+look_has() { look | grep -qF -- "$1" || fail "the terminal does not have $1: $(look)"; }
+grid() { look | sed -n 's/.* grid=\([0-9]*\)x\([0-9]*\).*/\2 \1/p'; }
+reset_look() {
+  "$ui" settings-terminal theme system >/dev/null
+  "$ui" settings-terminal font "SF Mono" >/dev/null
+  "$ui" settings-terminal size 13 >/dev/null
+}
 
 cleanup() {
+  # The Debug app keeps the terminal's settings; leave the defaults.
+  reset_look >/dev/null 2>&1 || true
   "$ui" quit >/dev/null 2>&1 || true
   sleep 1
   tool="$here/.build/ui/uitool"
@@ -213,21 +237,23 @@ EOF
 
 "$ui" quit >/dev/null 2>&1 || true
 sleep 1
-"$ui" launch -AppleLanguages "(en)" --open "$ws" --ssh-state-dir "$tmp/state" --no-external-apps \
+"$ui" launch -AppleLanguages "($lang)" --open "$ws" --ssh-state-dir "$tmp/state" --no-external-apps \
   --logins-state "$tmp/no-logins-state.json" >/dev/null
+reset_look
+"$ui" appearance light >/dev/null
 
 echo "== 1. SFTP, first use"
 n=$(lines)
 s=$(count "$sshd")
 "$ui" ssh-open spaces/bench/resources/files.yml sftp >/dev/null
-wait_log "$n" "alert shown title=\"Trust the host key of filebox?\""
+wait_log "$n" "alert shown title=\"$hostkey_title\""
 "$ui" alert | grep -qF "$host_fp" || fail "the alert does not show the host key's fingerprint $host_fp"
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "ssh host key confirmed $host_fp"
 # SFTP follows SSH's login rules: the host key first, then the core's picker.
 wait_log "$n" "logins step picker reason=nothing-to-use"
-wait_log "$n" "alert shown title=\"Choose a login for filebox\""
-"$ui" logins-picker typed-here alice "$pw" | grep -q 'selected="Type a password"' ||
+wait_log "$n" "alert shown title=\"$(T "Choose a login for %@" filebox)\""
+"$ui" logins-picker typed-here alice "$pw" | grep -qF "selected=\"$(T "Type a password")\"" ||
   fail "the picker did not offer typing a password"
 "$ui" alert-press 0 >/dev/null
 wait_screen "sftp>"
@@ -240,23 +266,69 @@ wait_screen "Remote working directory: /"
 [ "$(ssh_auth "$s" | grep -c 'Accepted password for alice')" = 1 ] || fail "expected one accepted password"
 [ "$(ssh_auth "$s" | wc -l | tr -d ' ')" = 1 ] || fail "expected exactly one attempt: $(ssh_auth "$s")"
 since "$sshd" "$s" | grep -q "subsystem 'sftp'" || fail "the server saw no sftp subsystem"
+echo "== 1a. the terminal's palettes and settings"
+"$ui" ssh-resize 900 560 >/dev/null
+"$ui" settings-terminal-sample >/dev/null
+look_has "theme=system font=\"SF Mono\" size=13 dark=false"
+light="$(look | sed -n 's/.* bg=\(#[0-9a-f]*\).*/\1/p')"
+"$ui" snapshot "terminal-light-$lang" --window
+"$ui" appearance dark >/dev/null
+look_has "dark=true"
+dark="$(look | sed -n 's/.* bg=\(#[0-9a-f]*\).*/\1/p')"
+[ -n "$light" ] && [ "$light" != "$dark" ] || fail "the background did not change: $light, $dark"
+"$ui" snapshot "terminal-dark-$lang" --window
+"$ui" settings-terminal theme light >/dev/null
+look_has "dark=false bg=$light"
+"$ui" appearance light >/dev/null
+"$ui" settings-terminal theme dark >/dev/null
+look_has "dark=true bg=$dark"
+"$ui" settings-terminal theme system >/dev/null
+look_has "dark=false bg=$light"
+
+before="$(grid)"
+"$ui" settings-terminal size 18 >/dev/null
+look_has "size=18"
+after="$(grid)"
+[ "${after#* }" -lt "${before#* }" ] && [ "${after% *}" -lt "${before% *}" ] ||
+  fail "a larger size did not give fewer cells: $before, $after"
+# The session's PTY has the new grid too: sftp's local shell asks it.
+"$ui" ssh-type "!stty size" >/dev/null
+"$ui" ssh-key enter >/dev/null
+wait_screen "$after"
+"$ui" settings-terminal font "Menlo" >/dev/null
+look_has "font=\"Menlo\" size=18"
+"$ui" snapshot "terminal-menlo-18-$lang" --window
+
+"$ui" settings-open >/dev/null
+"$ui" settings-pane terminal | grep -qF "pane=terminal title=\"$(T "Terminal")\"" || fail "the Terminal pane is not shown"
+sleep 1
+for id in theme font size; do
+  "$ui" ax tree 12 | grep -q "settings.terminal.$id" || fail "the Terminal pane has no control settings.terminal.$id"
+done
+"$ui" snapshot "settings-terminal-light-$lang" --window
+"$ui" appearance dark >/dev/null
+"$ui" snapshot "settings-terminal-dark-$lang" --window
+"$ui" appearance light >/dev/null
+reset_look
+"$ui" settings-close >/dev/null
+look_has "font=\"SF Mono\" size=13"
 "$ui" ssh-type "bye" >/dev/null
 "$ui" ssh-key enter >/dev/null
 # A working SFTP session ends as a working session, not as ended before the
 # login: the outcome is kept once the login is accepted, although sftp's
 # output is dropped then.
 wait_state "ended:ended"
-"$ui" ssh-state | grep -q 'bar="Disconnected"' || fail "the bar does not say Disconnected: $("$ui" ssh-state)"
+"$ui" ssh-state | grep -qF "bar=\"$(T "Disconnected")\"" || fail "the bar does not say Disconnected: $("$ui" ssh-state)"
 "$ui" close-tab >/dev/null
 
 echo "== 2. SFTP, an expected fingerprint that does not match"
 n=$(lines)
 s=$(count "$sshd")
 "$ui" ssh-open spaces/bench/resources/files.yml expect >/dev/null
-wait_log "$n" "alert shown title=\"The host key is not the expected one\""
+wait_log "$n" "alert shown title=\"$(T "The host key is not the expected one")\""
 "$ui" alert-press 0 >/dev/null
 wait_state "stopped-hard"
-tail -n +"$((n + 1))" "$log" | grep -q "Log In As" && fail "a login was asked for before the host key was checked"
+tail -n +"$((n + 1))" "$log" | grep -qF "$(T "Log In As…")" && fail "a login was asked for before the host key was checked"
 [ -z "$(ssh_auth "$s")" ] || fail "a login reached the server: $(ssh_auth "$s")"
 "$ui" close-tab >/dev/null
 
@@ -264,8 +336,8 @@ echo "== 3. Telnet, Cancel makes no connection"
 n=$(lines)
 t=$(count "$telnetd")
 "$ui" ssh-open spaces/bench/resources/console.yml telnet >/dev/null
-wait_log "$n" "alert shown title=\"Connect to consolebox without encryption?\""
-"$ui" alert | grep -q "plain text" || fail "the warning does not say plain text"
+wait_log "$n" "alert shown title=\"$(T "Connect to %@ without encryption?" consolebox)\""
+"$ui" alert | grep -qF "$plain" || fail "the warning does not say plain text"
 "$ui" snapshot terminal-telnet-warning >/dev/null
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "telnet consent cancelled"
@@ -277,7 +349,7 @@ echo "== 4. Telnet after Connect Anyway"
 n=$(lines)
 t=$(count "$telnetd")
 "$ui" ssh-reconnect >/dev/null
-wait_log "$n" "alert shown title=\"Connect to consolebox without encryption?\""
+wait_log "$n" "alert shown title=\"$(T "Connect to %@ without encryption?" consolebox)\""
 "$ui" alert-press 0 >/dev/null
 wait_screen "login:"
 wait_state connected
@@ -307,6 +379,7 @@ size2="$("$ui" ssh-state | sed -n 's/.* size=\([0-9]*\)x\([0-9]*\).*/\2 \1/p')"
 "$ui" ssh-type "size" >/dev/null
 "$ui" ssh-key enter >/dev/null
 wait_screen "size $size2"
+
 "$ui" ssh-type "exit" >/dev/null
 "$ui" ssh-key enter >/dev/null
 wait_state "ended:ended"
@@ -316,15 +389,15 @@ wait_lab "$t" '"closed"'
 echo "== 5. VNC in Screen Sharing"
 n=$(lines)
 "$ui" ssh-open spaces/bench/resources/screen.yml vnc >/dev/null
-wait_log "$n" "alert shown title=\"Open screenbox in Screen Sharing?\""
-"$ui" alert | grep -q "outside Leyline" || fail "the question does not say that it opens outside Leyline"
+wait_log "$n" "alert shown title=\"$(T "Open %@ in Screen Sharing?" screenbox)\""
+"$ui" alert | grep -qF "$outside" || fail "the question does not say that it opens outside Leyline"
 "$ui" snapshot terminal-vnc >/dev/null
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "vnc cancelled"
 tail -n +"$((n + 1))" "$log" | grep -q "vnc open" && fail "Cancel opened the link"
 n=$(lines)
 "$ui" ssh-open spaces/bench/resources/screen.yml vnc >/dev/null
-wait_log "$n" "alert shown title=\"Open screenbox in Screen Sharing?\""
+wait_log "$n" "alert shown title=\"$(T "Open %@ in Screen Sharing?" screenbox)\""
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "vnc open url=vnc://192.0.2.50:5901\$"
 tail -n +"$((n + 1))" "$log" | grep "vnc open" | grep -q "viewer" && fail "the link holds a user name"
@@ -336,4 +409,4 @@ echo "$records" | grep -q "access=telnet account= method=typed .* result=ended" 
 echo "$records" | grep -q "access=vnc account= method=external .* result=opened-outside-leyline" || fail "no VNC record: $records"
 grep -qF "$pw" "$log" && fail "the SSH password is in the bridge's log"
 grep -qF "$tpw" "$log" && fail "the Telnet password is in the bridge's log"
-echo "PASS: SFTP, Telnet and VNC"
+echo "PASS: SFTP, Telnet and VNC ($lang)"

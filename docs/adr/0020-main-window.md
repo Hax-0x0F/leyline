@@ -88,7 +88,7 @@ click. Hover is never the only way to see them.
 ### Threads with Claude
 
 - Threads are picked in the Claude view of the right panel, like a list of conversations.
-- [Ask Claude for help](../glossary/claude.md#ask-claude-for-help) adds to a thread or starts a new one ([ADR 0006](0006-gateway-and-plans.md#asking-for-help-and-taking-over)). It never shares a terminal by itself.
+- [Ask AI for help](../glossary/claude.md#ask-ai-for-help) adds to a thread or starts a new one ([ADR 0006](0006-gateway-and-plans.md#asking-for-help-and-taking-over)). It never shares a terminal by itself.
 
 ## Platforms
 

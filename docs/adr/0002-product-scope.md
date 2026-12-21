@@ -16,9 +16,10 @@ Leyline holds **connections and the knowledge of how to do things**.
 ### Non-goals
 
 A server of our own, distribution through app stores, Windows, mobile apps, monitoring,
-configuration management, our own LLM chat or agent loop in the MVP, and
-providers other than Anthropic in the MVP. The gateway speaks standard MCP, so
-other clients can be assessed later.
+and configuration management. Our own agent loop and providers other than
+Anthropic were non-goals of the MVP until 2026-12-21, when
+[ADR 0034](0034-own-agent-loop-over-an-api.md) added both. The gateway speaks
+standard MCP, so other clients can be assessed later.
 
 ## Changed on 2026-12-02
 

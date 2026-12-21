@@ -27,7 +27,7 @@ Each term has one entry, on the page for its area:
 
 **Leyline knows what happened in connections. A task tracker knows why the
 work was done and who is responsible** ([scope test](../AGENTS.md#scope-test)).
-A conversation with Claude is a [thread](glossary/claude.md#thread), never a task, ticket, job or
+A conversation with Claude or another model is a [thread](glossary/claude.md#thread), never a task, ticket, job or
 "work". The only tasks are those in a [task tracker](glossary/outside-leyline.md#task-tracker).
 
 ## Words the interface does not use

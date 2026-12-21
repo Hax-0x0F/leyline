@@ -68,7 +68,7 @@ are defined in [phases.md](phases.md).
 | | Command or key sequence tasks | Not from shared data; reconsider after phase 5 |
 | | Import from another connection manager's export, CSV and `.rdp` files | Phase 6 |
 | Claude | Session scoped to a resource or space | Phase 4 |
-| | Ask Claude for help from any open session, without a task: includes SSH diagnosis, and offers the session's terminal only after the user confirms that nothing confidential is visible | Phase 4 |
+| | Ask AI for help from any open session, without a task: includes SSH diagnosis, and offers the session's terminal only after the user confirms that nothing confidential is visible | Phase 4 |
 | | Choose how much Claude helps with SSH, in four stages, and go back or stop at any time | Stages 1 and 2 in phase 4; stages 3 and 4 in phase 5, each delegated method after its own tests |
 | | See one chosen terminal, only on request and after the user confirms that nothing confidential is visible | Phase 4, if its tests in prototype 10 pass |
 | | Insert a command that Claude suggests in a chosen terminal, without Enter | Phase 4, with its own tests |

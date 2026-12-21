@@ -2,6 +2,7 @@
 
 - Status: proposed
 - Date: 2026-12-01
+- Note: [0034](0034-own-agent-loop-over-an-api.md) lets Leyline's own agent loop use the same tools, with a manual and an automatic mode for SSH commands, and renames "Ask Claude for help" to "Ask AI for help".
 
 ## Context
 
@@ -151,7 +152,7 @@ convenience here, not a boundary. These controls reduce the risk:
 - A command that is meant to change something belongs in a plan or in delegated work. **So does every command that uses `sudo`**, even one that only reads or needs no password. In delegated work, the user must also have allowed passwordless `sudo`. Claude can put several such reads in one short plan, so the user sees every exact command and approves them together.
 - Leyline never uses a password for `sudo` in diagnosis, and refuses commands in which it recognises `sudo`, `su` or `doas`. **This is best effort:** a script can still run them, for example with `NOPASSWD`. Only the server can prevent that, for example with a separate account without `sudo` rights.
 - A read grant never selects emergency access. If a person chooses it for this thread, they confirm each new connection ([ADR 0004](0004-secrets.md)).
-- A model without a tested equivalent of the classifier does not get this tool.
+- A model without a tested equivalent of the classifier does not get this tool. The own loop is the exception, under the modes of [ADR 0034](0034-own-agent-loop-over-an-api.md#5-later-ssh-commands-run-in-a-manual-or-an-automatic-mode).
 
 ### Plans
 

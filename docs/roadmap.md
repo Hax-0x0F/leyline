@@ -4,7 +4,7 @@
 
 ## Direction
 
-Leyline is a native connection manager for macOS and Linux. Manual work comes first, and each shell is useful without Claude. Claude's help is added in stages, each behind the tests of the two promises in [AGENTS.md](../AGENTS.md#two-promises). Prototypes that affect the core run before the code that depends on them.
+Leyline is a native connection manager for macOS and Linux. Manual work comes first, and each shell is useful without Claude. AI help is added in stages, through Leyline's own agent loop over an API and through Claude Code ([ADR 0034](adr/0034-own-agent-loop-over-an-api.md)), each behind the tests of the two promises in [AGENTS.md](../AGENTS.md#two-promises). Prototypes that affect the core run before the code that depends on them.
 
 ## Current focus
 
@@ -22,8 +22,8 @@ Decided on 2026-12-05; v0.2.0 and v0.3.0 swapped on 2026-12-08, because without 
 - **v0.4.0:** first run and editing: creating a workspace, connecting from a resource, forms that explain their fields.
 - **v0.5.0:** daily use: create, edit and delete every object; the resource tree; connecting from the sidebar; git init and clone.
 - **v0.6.0:** layout and look: the main window of ADR 0033, first launch from a device, git words hidden.
-- **v0.7.0:** Claude reads Leyline's own data, from a connection. Prototypes 1 and 11 go to their gates first.
-- **Later, as direction:** routes and jump hosts; device knowledge (scan, RouterOS state); the phase 3 pilot; Claude reads devices, then Claude changes.
+- **v0.7.0:** AI reads Leyline's own data, from a connection, through the own loop with the person's API key or a local model. A trial of the provider library and the needed parts of prototype 11 come first. Claude Code follows, after prototype 1.
+- **Later, as direction:** routes and jump hosts; device knowledge (scan, RouterOS state); the phase 3 pilot; AI reads devices, then changes them.
 - **Last, before 1.0:** the GNOME shell and the Linux engines, then the KDE shell ([ADR 0010](adr/0010-qt-shell-for-kde.md)).
 
 ## Non-goals

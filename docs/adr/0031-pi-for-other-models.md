@@ -1,6 +1,7 @@
 # 0031: pi runs sessions with other models, read-only behind the gateway at first
 
-- Status: proposed
+- Status: superseded by 0034
+- Note: [0034](0034-own-agent-loop-over-an-api.md) gives other models Leyline's own agent loop instead of pi.
 - Date: 2026-12-14
 - Amends: [0002](0002-product-scope.md) (non-goals), [0005](0005-claude-code-sessions.md) (rejected alternatives)
 

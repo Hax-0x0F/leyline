@@ -108,7 +108,7 @@ terms:
   - {id: thread, en: Thread, pl: Wątek, status: decided}
   - {id: scope, en: Scope, pl: Zakres, status: in-use}
   - {id: grant, en: Grant, pl: Zgoda na dostęp, status: decided}
-  - {id: ask-claude-for-help, en: Ask Claude for help, pl: Poproś Claude'a o pomoc, status: in-use}
+  - {id: ask-ai-for-help, en: Ask AI for help, pl: Poproś AI o pomoc, status: decided}
   - {id: stages-of-ssh-help, en: Stages of SSH help, pl: Etapy pomocy przy SSH, status: decided}
   - {id: view-on-request, en: View on request, pl: Podgląd na żądanie, status: decided}
   - {id: ssh-diagnosis, en: SSH diagnosis, pl: Diagnoza SSH, status: in-use}
@@ -135,20 +135,20 @@ forbidden:
   - id: task-en
     lang: en
     patterns: ['\btasks?\b']
-    reason: A conversation with Claude is a thread. Leyline is not a task manager; tasks live only in a task tracker.
+    reason: A conversation with a model is a thread. Leyline is not a task manager; tasks live only in a task tracker.
     instead: thread
     # A task in a task tracker is allowed when the string names the tracker.
     allowed_if: ['\btrackers?\b']
   - id: task-pl
     lang: pl
     patterns: ['\bzada(?:nie|nia|niu|niem|ń|niom|niami|niach)\b']
-    reason: Rozmowa z Claude'em to wątek. Leyline nie zarządza zadaniami; zadania są tylko w trackerze.
+    reason: Rozmowa z modelem to wątek. Leyline nie zarządza zadaniami; zadania są tylko w trackerze.
     instead: wątek
     allowed_if: ['\btracker\w*']
   - id: ticket-en
     lang: en
     patterns: ['\btickets?\b']
-    reason: A conversation with Claude is a thread, not a ticket.
+    reason: A conversation with a model is a thread, not a ticket.
     instead: thread
     # Kerberos tickets are a login method; a ticket in a tracker names the tracker.
     allowed_if: ['\bkerberos\b', '\btrackers?\b', '\bticket cache', '\bservice tickets?\b']
@@ -156,13 +156,13 @@ forbidden:
     lang: pl
     # "zgłoszenie" is an Avoid (pl) line on the Thread entry (docs/glossary/claude.md).
     patterns: ['\b(?:ticket|tiket)\w*']
-    reason: Rozmowa z Claude'em to wątek, nie ticket. Bilet Kerberos to „bilet”.
+    reason: Rozmowa z modelem to wątek, nie ticket. Bilet Kerberos to „bilet”.
     instead: wątek
     allowed_if: ['\bkerberos\b', '\btracker\w*']
   - id: job-en
     lang: en
     patterns: ['\bjobs?\b']
-    reason: A conversation with Claude is a thread, not a job.
+    reason: A conversation with a model is a thread, not a job.
     instead: thread
   # job-pl ("zlecenie") is an Avoid (pl) line on the Thread entry (docs/glossary/claude.md).
   - id: work-en
@@ -178,14 +178,14 @@ forbidden:
       - '\b(?:this|that) work\b'
       - '\b(?:add|move) to (?:this |the )?work\b'
       - '\bworks? with claude\b'
-    reason: A conversation with Claude is a thread. Calling it "work" makes Leyline look like a task manager.
+    reason: A conversation with a model is a thread. Calling it "work" makes Leyline look like a task manager.
     instead: thread
   - id: work-pl
     lang: pl
     # Every form of the noun "praca". Verb forms such as "Pracuj beze mnie" and
     # "Pracuje" do not match.
     patterns: ['\bprac(?:ami|ach|om|a|y|ę|ą|e)?\b']
-    reason: Rozmowa z Claude'em to wątek. Nazwa „praca” upodabnia Leyline do menedżera zadań.
+    reason: Rozmowa z modelem to wątek. Nazwa „praca” upodabnia Leyline do menedżera zadań.
     instead: wątek
     allowed:
       - '\bpodsumowa\w* pracy\b'

@@ -2,14 +2,14 @@
 
 ## Project
 
-**Leyline** is a native connection manager with shared knowledge and scoped Claude Code sessions, for macOS and Linux.
+**Leyline** is a native connection manager with shared knowledge and optional AI help, over an API or in Claude Code ([ADR 0034](docs/adr/0034-own-agent-loop-over-an-api.md)), for macOS and Linux.
 
-**Guiding principle:** one user and a team are equal [reference scenarios](docs/features.md#reference-scenarios). A feature for one needs a reason. All but the Claude features work without Claude.
+**Guiding principle:** one user and a team are equal [reference scenarios](docs/features.md#reference-scenarios). A feature for one needs a reason. All but the AI features work without a model.
 
 - Herdr prefix: `ley`.
 - CI: one workflow, `check.yml`; its macOS job keeps its `runs-on` and tool steps ([ADR 0022](docs/adr/0022-ci-and-merge-flow.md)).
 - Version: `VERSION`, `core/Cargo.toml` and `platform/macos/run.sh` (`Info.plist`). Application ID and signing: [README](platform/macos/README.md#signing).
-- Interface strings are EN and PL. A conversation with Claude is a **thread** (PL *wątek*), never a task. While a term in `docs/glossary.yml` is `undecided`, use the EN term.
+- Interface strings are EN and PL. A conversation with a model is a **thread** (PL *wątek*), never a task. While a term in `docs/glossary.yml` is `undecided`, use the EN term.
 - UI: skill `leyline-ui-macos` for macOS; the [GNOME HIG](https://developer.gnome.org/hig) and [KDE HIG](https://develop.kde.org/hig).
 - MikroTik: <https://manual.mikrotik.com> (`llms.txt`, `.md` pages) is canonical, not `help.` or `wiki.`
 
@@ -21,8 +21,8 @@ A feature outside the core (connections, their knowledge, Claude's help with the
 
 ## Two promises
 
-1. **Changes that Leyline recognises need a person's approval in the native UI.** Claude's device changes need an exact plan or a limited delegation ([ADR 0006](docs/adr/0006-gateway-and-plans.md)): limits on resources, accounts, access and time, not each write, and **never vault or workspace changes or publishing**. Leyline cannot always tell a destructive command from a read-only one, so permissions on the target are the only dependable limit.
-2. **A secret goes only to the target it was approved for.** Claude gets no tool that returns or accepts a secret. Shared data holds references only.
+1. **Changes that Leyline recognises need a person's approval in the native UI.** A model's device changes need an exact plan or a limited delegation ([ADR 0006](docs/adr/0006-gateway-and-plans.md)): limits on resources, accounts, access and time, not each write, and **never vault or workspace changes or publishing**. Leyline cannot always tell a destructive command from a read-only one, so permissions on the target are the only dependable limit.
+2. **A secret goes only to the target it was approved for.** No model gets a tool that returns or accepts a secret. Shared data holds references only.
 
 Limits: [threat model](docs/threat-model.md). Never call best-effort redaction, a Claude Code setting, its classifier or a watching person a guarantee.
 

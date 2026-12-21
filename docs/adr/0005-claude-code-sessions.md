@@ -166,7 +166,7 @@ is not legal advice. Later use of `claude -p` needs its own check.
 
 - **Sessions with the user's own setup:** more settings can weaken the protection, and each user's session would behave differently.
 - **A separate `CLAUDE_CONFIG_DIR`:** it needs a second login, stores another credential, and does not isolate the rest of the account.
-- **Own agent loop:** needs API access and more work.
+- **Own agent loop:** rejected here at first, because it needs API access and more work. Since 2026-12-21 it exists next to these sessions ([ADR 0034](0034-own-agent-loop-over-an-api.md)).
 - **`claude -p` as the main interface:** we would have to rebuild the chat, and it skips the workspace trust dialog. Reconsider it later for small jobs without device access.
 - **ACP or the Agent SDK:** ACP permission requests are advisory, and the SDK has its own authentication limits.
 - **Unsandboxed Bash:** Leyline could not promise that writes are approved, or that they stay within a delegation.

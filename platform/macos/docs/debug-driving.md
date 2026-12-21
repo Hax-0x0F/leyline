@@ -139,7 +139,8 @@ $S quit
   pointers of changed fields, problems and suspected secrets, the access
   entries' ids, and the tab's title and edited mark), `object-set <pointer>
   <value>` (a login is `none`, `personal:<slot>` or `shared:<user>`),
-  `object-add-access <protocol>`, `object-remove-access <n>`,
+  `object-command-i` (File › Edit… by
+  Command-I), `note-info` (More › Info of the selected note), `object-add-access <protocol>`, `object-remove-access <n>`,
   `object-add-defaults <protocol>`, `object-save`, `object-cancel`,
   `object-new-space`, `object-new-resource` (each opens the form at once;
   `object-set /name <text>` and, for a resource, `/space <folder>` fill it),

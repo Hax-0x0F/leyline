@@ -43,7 +43,7 @@ use crate::local::GitLocal;
 use crate::single_file::compare::{
     Units, block_change, compare_sources, read_units, sections_raw, without_blank_end,
 };
-use crate::single_file::{ChangedBy, ChoiceNeeded, DiffPlace};
+use crate::single_file::{ChangedBy, ChoiceNeeded, DiffPlace, Difference};
 use crate::source::{Entry, EntryKind, FolderId, GitRepository, ReadError, Source, SourceKind};
 use crate::{Severity, Version, Workspace};
 
@@ -877,19 +877,30 @@ struct Combined {
     next: u32,
 }
 
-/// Builds the composer of a file, or `None` when it cannot be split or
-/// ordered safely, or a text it builds does not read back as the values that
-/// were chosen: the whole file is then one choice. `texts` are the base's,
-/// this computer's and the remote's.
-fn combine(path: &str, texts: [&str; 3], first_id: u32, limits: &Limits) -> Option<Combined> {
-    let single = |text: &str| Memory {
-        files: BTreeMap::from([(path.to_owned(), text.as_bytes().to_vec())]),
-    };
-    let sources = texts.map(single);
-    let [base_source, mine_source, theirs_source] = &sources;
-    let comparison = compare_sources(Some(base_source), mine_source, theirs_source, limits);
-    // The three must be one note, or one object with one id.
-    let note = !read_units(mine_source, limits).notes.is_empty();
+/// The three versions of a conflicted file, split: each holds the same one
+/// note or object.
+struct Versions {
+    kind: TextKind,
+    /// The object's id, or the note's path.
+    id: String,
+    base: Parts,
+    mine: Parts,
+    theirs: Parts,
+    /// The comparison's values of this computer's and the remote's version.
+    mine_values: BTreeMap<String, String>,
+    theirs_values: BTreeMap<String, String>,
+}
+
+/// Reads and splits the three versions, or `None` when they are not one note
+/// or one object with one id, one of them cannot be split, or sections under
+/// a repeated heading cannot be told apart.
+fn read_versions(
+    path: &str,
+    texts: [&str; 3],
+    sources: &[Memory; 3],
+    limits: &Limits,
+) -> Option<Versions> {
+    let note = !read_units(&sources[1], limits).notes.is_empty();
     let [base_unit, mine_unit, theirs_unit] = sources
         .each_ref()
         .map(|source| only_unit(note, read_units(source, limits)));
@@ -911,23 +922,44 @@ fn combine(path: &str, texts: [&str; 3], first_id: u32, limits: &Limits) -> Opti
     let split = |text: &str| Parts::of(kind, text).filter(|parts| parts.joined() == text);
     let [base_text, mine_text, theirs_text] = texts;
     let (base, mine, theirs) = (split(base_text)?, split(mine_text)?, split(theirs_text)?);
-    if !repeats_are_clear(&base, &mine, &theirs) {
-        return None;
-    }
+    repeats_are_clear(&base, &mine, &theirs).then_some(Versions {
+        kind,
+        id,
+        base,
+        mine,
+        theirs,
+        mine_values,
+        theirs_values,
+    })
+}
 
-    // Who changed what belongs to no field or section: the text around
-    // them and their order.
-    let mut around: Vec<ChangedBy> = Vec::new();
+/// What belongs to no field or section: the text around them and their order.
+struct Around {
+    head: String,
+    divider: String,
+    front: Vec<String>,
+    body: Vec<String>,
+    /// Who changed any of these.
+    by: Vec<ChangedBy>,
+}
+
+/// The text around the blocks and their order in the result, or `None` when
+/// both sides changed them in ways that cannot be combined.
+fn around(versions: &Versions) -> Option<Around> {
+    let Versions {
+        base, mine, theirs, ..
+    } = versions;
+    let mut by: Vec<ChangedBy> = Vec::new();
     let mut side_of = |base: &str, mine_text: &str, theirs_text: &str| {
-        let by = block_change(Some(base), Some(mine_text), Some(theirs_text));
-        match by {
+        let changed = block_change(Some(base), Some(mine_text), Some(theirs_text));
+        match changed {
             Some(ChangedBy::Conflict(_)) => None,
             Some(ChangedBy::Theirs) => {
-                around.push(ChangedBy::Theirs);
+                by.push(ChangedBy::Theirs);
                 Some(theirs_text.to_owned())
             }
             _ => {
-                around.extend(by);
+                by.extend(changed);
                 Some(mine_text.to_owned())
             }
         }
@@ -936,12 +968,48 @@ fn combine(path: &str, texts: [&str; 3], first_id: u32, limits: &Limits) -> Opti
     let divider = side_of(&base.divider, &mine.divider, &theirs.divider)?;
     let (front, front_moved) = combined_order(&base.front, &mine.front, &theirs.front)?;
     let (body, body_moved) = combined_order(&base.body, &mine.body, &theirs.body)?;
-    around.extend(front_moved);
-    around.extend(body_moved);
+    by.extend(front_moved);
+    by.extend(body_moved);
+    Some(Around {
+        head,
+        divider,
+        front,
+        body,
+        by,
+    })
+}
 
-    // The values that the comparison found to differ, by field or section.
+/// What happens to each field or section.
+#[derive(Default)]
+struct Blocks {
+    /// What the comparisons found, by field or section.
+    outcomes: BTreeMap<String, ChangedBy>,
+    /// The choice of each place that needs one.
+    ids: BTreeMap<String, u32>,
+    changes: Vec<PlanChange>,
+    choices: Vec<PlanChoice>,
+    /// The first id that no choice used.
+    next: u32,
+}
+
+/// Decides each field and section from the values that the comparison found
+/// to differ and from its text as written.
+fn merge_blocks(
+    path: &str,
+    versions: &Versions,
+    differences: &[Difference],
+    first_id: u32,
+) -> Blocks {
+    let Versions {
+        kind,
+        id,
+        base,
+        mine,
+        theirs,
+        ..
+    } = versions;
     let mut values: BTreeMap<&str, ChangedBy> = BTreeMap::new();
-    for difference in &comparison.differences {
+    for difference in differences {
         match &difference.place {
             DiffPlace::Field { field, .. } if field != "(file)" => {
                 values.insert(field, difference.outcome);
@@ -952,17 +1020,16 @@ fn combine(path: &str, texts: [&str; 3], first_id: u32, limits: &Limits) -> Opti
             _ => {}
         }
     }
-    let keys: BTreeSet<&String> = [&base, &mine, &theirs]
+    let keys: BTreeSet<&String> = [base, mine, theirs]
         .iter()
         .flat_map(|parts| parts.front.iter().chain(&parts.body))
         .map(|(key, _)| key)
         .collect();
 
-    let mut outcomes = BTreeMap::new();
-    let mut ids = BTreeMap::new();
-    let mut changes = Vec::new();
-    let mut choices = Vec::new();
-    let mut next = first_id;
+    let mut blocks = Blocks {
+        next: first_id,
+        ..Blocks::default()
+    };
     for key in keys {
         let written = block_change(base.unit(key), mine.unit(key), theirs.unit(key));
         // A value both sides changed differently is a choice whatever the
@@ -973,7 +1040,7 @@ fn combine(path: &str, texts: [&str; 3], first_id: u32, limits: &Limits) -> Opti
             (Some(&value), None) => value,
             (None, None) => continue,
         };
-        let place = if note {
+        let place = if *kind == TextKind::Note {
             DiffPlace::Section {
                 path: path.to_owned(),
                 heading: key.clone(),
@@ -984,25 +1051,48 @@ fn combine(path: &str, texts: [&str; 3], first_id: u32, limits: &Limits) -> Opti
                 field: key.clone(),
             }
         };
-        outcomes.insert(key.clone(), outcome);
+        blocks.outcomes.insert(key.clone(), outcome);
         if let ChangedBy::Conflict(why) = outcome {
             let show = |parts: &Parts| parts.unit(key).map(|t| t.trim_end().to_owned());
-            choices.push(PlanChoice {
-                id: next,
+            blocks.choices.push(PlanChoice {
+                id: blocks.next,
                 place,
                 why,
-                base: show(&base),
-                mine: show(&mine),
-                theirs: show(&theirs),
+                base: show(base),
+                mine: show(mine),
+                theirs: show(theirs),
             });
-            ids.insert(key.clone(), next);
-            next += 1;
+            blocks.ids.insert(key.clone(), blocks.next);
+            blocks.next += 1;
         } else {
-            changes.push(PlanChange { place, by: outcome });
+            blocks.changes.push(PlanChange { place, by: outcome });
         }
     }
+    blocks
+}
+
+/// Builds the composer of a file, or `None` when it cannot be split or
+/// ordered safely, or a text it builds does not read back as the values that
+/// were chosen: the whole file is then one choice. `texts` are the base's,
+/// this computer's and the remote's.
+fn combine(path: &str, texts: [&str; 3], first_id: u32, limits: &Limits) -> Option<Combined> {
+    let single = |text: &str| Memory {
+        files: BTreeMap::from([(path.to_owned(), text.as_bytes().to_vec())]),
+    };
+    let sources = texts.map(single);
+    let versions = read_versions(path, texts, &sources, limits)?;
+    let around = around(&versions)?;
+    let [base_source, mine_source, theirs_source] = &sources;
+    let comparison = compare_sources(Some(base_source), mine_source, theirs_source, limits);
+    let Blocks {
+        outcomes,
+        ids,
+        mut changes,
+        choices,
+        next,
+    } = merge_blocks(path, &versions, &comparison.differences, first_id);
     for by in [ChangedBy::Mine, ChangedBy::Theirs, ChangedBy::Both] {
-        if around.contains(&by) {
+        if around.by.contains(&by) {
             changes.push(PlanChange {
                 place: DiffPlace::File {
                     path: path.to_owned(),
@@ -1013,17 +1103,17 @@ fn combine(path: &str, texts: [&str; 3], first_id: u32, limits: &Limits) -> Opti
     }
     let composer = Composer {
         path: path.to_owned(),
-        kind,
-        mine,
-        theirs,
-        head,
-        divider,
-        front,
-        body,
+        kind: versions.kind,
+        mine: versions.mine,
+        theirs: versions.theirs,
+        head: around.head,
+        divider: around.divider,
+        front: around.front,
+        body: around.body,
         outcomes,
         ids,
-        mine_values,
-        theirs_values,
+        mine_values: versions.mine_values,
+        theirs_values: versions.theirs_values,
         limits: limits.clone(),
     };
     // The text must read back as the chosen values, whatever is chosen.

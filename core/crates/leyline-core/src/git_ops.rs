@@ -681,6 +681,33 @@ impl fmt::Display for GitError {
             GitError::Uncommitted { paths } => {
                 write!(f, "{} file(s) have uncommitted changes", paths.len())
             }
+            GitError::Changed { path } => write!(f, "{path} changed after it was read"),
+            GitError::SheetOutOfDate => f.write_str("the branch changed since the sheet was shown"),
+            GitError::NewRemoteNotConfirmed => {
+                f.write_str("a first push to this remote needs a second confirmation")
+            }
+            GitError::PushRejected { reason } => write!(f, "the remote refused the push: {reason}"),
+            GitError::Write { message } => f.write_str(message),
+            GitError::Forbidden { argument } => {
+                write!(f, "Leyline never runs git with {argument}")
+            }
+            GitError::Cancelled => f.write_str("the operation was cancelled"),
+            GitError::TimedOut { seconds } => {
+                write!(f, "git took longer than {seconds} seconds and was stopped")
+            }
+            GitError::Failed { message } => write!(f, "git failed: {message}"),
+            _ => self.fmt_merge(f),
+        }
+    }
+}
+
+impl std::error::Error for GitError {}
+
+impl GitError {
+    /// The words of errors from a merge and its plan (ADR 0025, section 6;
+    /// ADR 0033, section 10).
+    fn fmt_merge(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
             GitError::Merging => f.write_str("a merge is waiting for its conflicts"),
             GitError::NotMerging => f.write_str("no merge is in progress"),
             GitError::MergeAttribute { path, attribute } => {
@@ -704,29 +731,10 @@ impl fmt::Display for GitError {
                 "the choices in {} do not fit together; choose one side for every place in them",
                 paths.join(", ")
             ),
-            GitError::Changed { path } => write!(f, "{path} changed after it was read"),
-            GitError::SheetOutOfDate => f.write_str("the branch changed since the sheet was shown"),
-            GitError::NewRemoteNotConfirmed => {
-                f.write_str("a first push to this remote needs a second confirmation")
-            }
-            GitError::PushRejected { reason } => write!(f, "the remote refused the push: {reason}"),
-            GitError::Write { message } => f.write_str(message),
-            GitError::Forbidden { argument } => {
-                write!(f, "Leyline never runs git with {argument}")
-            }
-            GitError::Cancelled => f.write_str("the operation was cancelled"),
-            GitError::TimedOut { seconds } => {
-                write!(f, "git took longer than {seconds} seconds and was stopped")
-            }
-            GitError::Failed { message } => write!(f, "git failed: {message}"),
             _ => self.fmt_remote(f),
         }
     }
-}
 
-impl std::error::Error for GitError {}
-
-impl GitError {
     /// The words of errors from making a repository and a clone
     /// (ADR 0030).
     fn fmt_new(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

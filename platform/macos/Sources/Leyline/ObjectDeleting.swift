@@ -704,6 +704,9 @@ extension MainWindowController {
         alert.messageText = title
         alert.informativeText = info
         alert.addButton(withTitle: LO("OK"))
-        _ = await Alerts.run(alert, in: window)
+        // A form's sheet is over the window: an alert for the window would
+        // wait under it, unseen.
+        let forms = newForms + tabs.compactMap { $0.controller as? ObjectTabController }
+        _ = await Alerts.run(alert, in: forms.compactMap(\.sheet).first(where: \.isShown)?.window ?? window)
     }
 }

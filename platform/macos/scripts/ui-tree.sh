@@ -47,6 +47,13 @@ web_id="eeeeeeee-0000-4000-8000-000000000048"
 # (scripts/xc_text.py).
 T() { python3 -I "$here/scripts/xc_text.py" "$lang" "$@" || exit 1; }
 
+# Child resources and links are behind the Details disclosure (ADR 0033,
+# section 1). The page keeps it open or not as it was.
+open_details() {
+  "$ui" ax tree 80 | grep 'AXDisclosureTriangle id=resource.moreDetails' | grep -q 'value="1"' ||
+    "$ui" ax press resource.moreDetails >/dev/null
+}
+
 fail() {
   echo "FAIL: $*" >&2
   exit 1
@@ -205,6 +212,7 @@ contains "spaces/lab/resources/guest02.yml" "parent: $server_id"
 nested server01 guest02
 selected guest02
 "$ui" open resource "$server" >/dev/null
+open_details
 "$ui" ax tree 40 | grep -q "resource.children" || fail "server01's page has no child resources"
 "$ui" ax tree 40 | grep -q "guest02" || fail "server01's page does not list guest02"
 "$ui" snapshot "tree-$lang-children" --window | tail -n 1
@@ -222,6 +230,7 @@ n=$(lines)
 "$ui" object-save >/dev/null
 wait_log "$n" "object saved path=\"$web\""
 # The page shows the new link in its Links section.
+open_details
 "$ui" ax tree 80 | grep -qF "$(T 'Links to other spaces')" || fail "web01's page has no Links section"
 "$ui" snapshot "tree-$lang-links-page" --window | tail -n 1
 contains "$web" "relation: related"

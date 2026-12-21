@@ -85,6 +85,8 @@ struct ResourceView: View {
                         }
                     }
                     .padding(.top, 8)
+                    // Keeps the group's identifier off what is inside it.
+                    .accessibilityElement(children: .contain)
                 }
                 .accessibilityIdentifier("resource.moreDetails")
             }

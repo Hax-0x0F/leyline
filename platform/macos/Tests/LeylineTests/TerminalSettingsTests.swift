@@ -36,6 +36,19 @@ import Testing
         #expect(again.style.light.ansi.count == 16)
     }
 
+    @Test func theContrastPalettesAreTheCoresAndAreNotStored() {
+        let defaults = defaults()
+        let store = TerminalSettingsStore(defaults: defaults)
+        let more = terminalContrastPalettes()
+        #expect(store.style.lightContrast.foreground.hex == more.light.foreground)
+        #expect(store.style.darkContrast.background.hex == more.dark.background)
+        #expect(store.style.darkContrast.ansi.map(\.hex) == more.dark.ansi)
+        store.setSize(14)
+        let stored = String(decoding: defaults.data(forKey: TerminalSettingsStore.lookKey) ?? Data(), as: UTF8.self)
+        #expect(stored.contains("leyline.terminal/1"))
+        #expect(!stored.lowercased().contains("contrast"))
+    }
+
     @Test func theSizeStaysInTheCoresRange() throws {
         let store = TerminalSettingsStore(defaults: defaults())
         store.setSize(1)

@@ -1178,14 +1178,24 @@ enum SettingsDebug {
             case "theme": store.setTheme(TerminalTheme(rawValue: value) ?? .system)
             case "font": store.setFont(value)
             case "size": store.setSize(Int(value) ?? 0)
-            default: log("error theme, font or size"); return true
+            case "contrast":
+                // Stands in for the system's Increase Contrast, and tells the
+                // terminals as macOS does. The app cannot make a
+                // high-contrast appearance while the setting is off.
+                TerminalView.debugIncreasesContrast = value == "on" ? true : nil
+                NSWorkspace.shared.notificationCenter.post(
+                    name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: NSWorkspace.shared)
+            default: log("error theme, font, size or contrast"); return true
             }
             log("settings terminal set")
         case "settings-terminal-state":
             let store = TerminalSettingsStore.shared
             let settingsText = "theme=\(store.theme.rawValue) font=\(store.look.font.debugDescription) size=\(Int(store.look.size))"
             guard let s = main.selectedSession, let terminal = s.terminal else { log("terminal \(settingsText)"); return true }
+            // `fg` and `red` are read from the engine, so they show what is drawn.
             log("terminal \(settingsText) dark=\(terminal.showsDarkPalette) bg=\(terminal.shownColors?.background.hex ?? "-") "
+                + "contrast=\(terminal.showsIncreasedContrast) fg=\(terminal.shownColors?.foreground.hex ?? "-") "
+                + "red=\(s.engine.paletteColor(1).hex) "
                 + "cell=\(Int(terminal.cellSize.width))x\(Int(terminal.cellSize.height)) grid=\(s.engine.cols)x\(s.engine.rows)")
         case "settings-terminal-sample":
             // Synthetic output with the 16 ANSI colours, for snapshots.

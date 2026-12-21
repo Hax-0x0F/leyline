@@ -180,7 +180,7 @@ public final class TerminalEngine: @unchecked Sendable {
     }
 
     /// The palette entry that a program's colour `index` shows as.
-    func paletteColor(_ index: Int) -> TerminalRGB {
+    public func paletteColor(_ index: Int) -> TerminalRGB {
         locked {
             var palette = [GhosttyColorRgb](repeating: GhosttyColorRgb(), count: 256)
             palette.withUnsafeMutableBufferPointer { p in

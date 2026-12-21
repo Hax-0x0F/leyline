@@ -18,8 +18,10 @@
 #   6. the session records, and no password in the bridge's log.
 #
 # Step 1 also checks the terminal's look (ADR 0033, section 7): the light and
-# the dark palette following the appearance, and the theme, size and font set
-# in Settings > Terminal changing the open terminal, with snapshots of both.
+# the dark palette following the appearance, their Increase Contrast variants
+# (the system's setting is not changed), and the theme, size
+# and font set in Settings > Terminal changing the open terminal, with
+# snapshots.
 #
 #   ui-terminal.sh [en|pl]   the interface language, en by default
 #
@@ -284,6 +286,38 @@ look_has "dark=false bg=$light"
 look_has "dark=true bg=$dark"
 "$ui" settings-terminal theme system >/dev/null
 look_has "dark=false bg=$light"
+
+# Increase Contrast: the Debug app cannot make a high-contrast appearance
+# while the system's setting is off, so the bridge stands in for the setting
+# and sends the system's notification. The open terminal switches at once,
+# also under a forced theme. The light background stays white, so the text
+# and the engine's red tell the palettes apart.
+value() { look | sed -n "s/.* $1=\(#[0-9a-f]*\).*/\1/p"; }
+colours() { echo "bg=$(value bg) contrast=$1 fg=$(value fg) red=$(value red)"; }
+usual_light="$(colours false)"
+"$ui" appearance dark >/dev/null
+usual_dark="$(colours false)"
+"$ui" appearance light >/dev/null
+"$ui" settings-terminal contrast on >/dev/null
+look_has "dark=false"
+look_has "contrast=true"
+more_light="$(colours true)"
+[ "${more_light#*fg=}" != "${usual_light#*fg=}" ] || fail "Increase Contrast did not change the light palette: $(look)"
+"$ui" snapshot "terminal-light-contrast-$lang" --window
+"$ui" appearance dark >/dev/null
+look_has "dark=true"
+more_dark="$(colours true)"
+[ "${more_dark#*fg=}" != "${usual_dark#*fg=}" ] || fail "Increase Contrast did not change the dark palette: $(look)"
+"$ui" snapshot "terminal-dark-contrast-$lang" --window
+"$ui" settings-terminal theme light >/dev/null
+look_has "dark=false $more_light"
+"$ui" appearance light >/dev/null
+"$ui" settings-terminal theme dark >/dev/null
+look_has "dark=true $more_dark"
+"$ui" settings-terminal contrast off >/dev/null
+look_has "dark=true $usual_dark"
+"$ui" settings-terminal theme system >/dev/null
+look_has "dark=false $usual_light"
 
 before="$(grid)"
 "$ui" settings-terminal size 18 >/dev/null

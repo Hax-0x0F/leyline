@@ -46,6 +46,19 @@ public final class TerminalView: NSView, NSTextInputClient {
     public var style: TerminalStyle? {
         didSet { if style != oldValue { applyStyle() } }
     }
+    /// Whether macOS has Increase Contrast on. A test gives its own answer,
+    /// so it does not depend on the computer's setting.
+    var systemIncreasesContrast: () -> Bool = {
+        #if DEBUG
+        if let debug = TerminalView.debugIncreasesContrast { return debug }
+        #endif
+        return NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    }
+    #if DEBUG
+    /// The Debug bridge's answer in place of the system's setting, for every
+    /// terminal; nil asks the system.
+    public static var debugIncreasesContrast: Bool?
+    #endif
     /// A view over the terminal, such as a note in an empty one. It takes a
     /// forced light or dark theme, so it stays readable on the background.
     public weak var overlay: NSView? {
@@ -84,6 +97,15 @@ public final class TerminalView: NSView, NSTextInputClient {
         engine.onReply = { [weak self] bytes in self?.output?(bytes) }
         setAccessibilityElement(true)
         setAccessibilityRole(.textArea)
+        // A forced theme keeps its appearance name when the setting changes,
+        // so the appearance alone does not tell.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(displayOptionsChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        applyColors()
+    }
+
+    @objc private func displayOptionsChanged() {
         applyColors()
     }
 
@@ -157,17 +179,38 @@ public final class TerminalView: NSView, NSTextInputClient {
         applyColors()
     }
 
+    private var appearanceName: NSAppearance.Name? {
+        effectiveAppearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua,
+                                             .accessibilityHighContrastDarkAqua])
+    }
+
     /// Whether the dark palette is shown.
     public var showsDarkPalette: Bool {
         switch style?.theme ?? .system {
         case .light: false
         case .dark: true
-        case .system: effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        case .system: appearanceName == .darkAqua || appearanceName == .accessibilityHighContrastDarkAqua
         }
     }
 
+    /// Whether the Increase Contrast variant is shown: macOS has the setting
+    /// on, or the view has a high-contrast appearance.
+    public var showsIncreasedContrast: Bool {
+        systemIncreasesContrast() || appearanceName == .accessibilityHighContrastAqua
+            || appearanceName == .accessibilityHighContrastDarkAqua
+    }
+
     /// The palette shown now, when there is a style.
-    public var shownColors: TerminalColors? { style.map { showsDarkPalette ? $0.dark : $0.light } }
+    public var shownColors: TerminalColors? {
+        style.map { style in
+            switch (showsDarkPalette, showsIncreasedContrast) {
+            case (false, false): style.light
+            case (true, false): style.dark
+            case (false, true): style.lightContrast
+            case (true, true): style.darkContrast
+            }
+        }
+    }
 
     private func applyColors() {
         switch style?.theme ?? .system {

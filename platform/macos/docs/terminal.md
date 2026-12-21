@@ -14,11 +14,17 @@ at once:
   no longer installed shows as SF Mono.
 - **Size:** 8 to 48 pt, in steps of 1.
 
+With macOS's **Increase Contrast** on, or in a high-contrast appearance, the
+terminal shows the core's variant of the light or dark palette, also when the
+theme is forced. Open terminals change at once. The variants are fixed and
+never stored: they take the place of the stored palettes, also of one edited
+by hand in the preferences.
+
 The palettes, the font and the size are the core's
 [terminal settings](../../../core/docs/library.md#terminal-settings), kept as
 its JSON in the app's preferences. The theme is a second preference of this
 shell, because the core's format has no field for it. Neither is ever in a
 workspace. Colours that a program sets itself win over the palette.
 
-Limit: **the palettes have no Increase Contrast variants** yet, so Increase
-Contrast does not change the terminal's colours.
+Limit: colours 16 to 255 and colours that a program sets itself have no
+Increase Contrast variant.

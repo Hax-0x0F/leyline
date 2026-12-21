@@ -307,7 +307,7 @@ settings-map-kdbx)
   ;;
 settings-remove) request action=settings-remove "vault=${1:?vault}" ;;
 settings-minutes) request action=settings-minutes "value=${1?minutes}" ;;
-settings-terminal) request action=settings-terminal "field=${1:?theme|font|size}" "value=${2?value}" ;;
+settings-terminal) request action=settings-terminal "field=${1:?theme|font|size|contrast}" "value=${2?value}" ;;
 settings-terminal-state) request action=settings-terminal-state ;;
 settings-terminal-sample) request action=settings-terminal-sample ;;
 settings-close) request action=settings-close ;;

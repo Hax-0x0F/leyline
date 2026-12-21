@@ -19,8 +19,24 @@
 //!
 //! A coloured ANSI text on the selection is lower (at least 4.00 in the
 //! light palette and 3.83 in the dark one, not counting black and bright
-//! black), and the Increase Contrast variants are not made here: the shell
-//! applies them.
+//! black).
+//!
+//! Each default palette has a fixed **Increase Contrast** variant
+//! ([`Palette::light_contrast`], [`Palette::dark_contrast`]). A variant keeps
+//! the hue and saturation of each colour and changes only its lightness; the
+//! dark one is on black. The variants are not part of the stored settings:
+//! the shell shows them instead of the stored palettes while the system asks
+//! for more contrast.
+//!
+//! | Pair | Light, increased | Dark, increased |
+//! |---|---|---|
+//! | foreground on background | 21.00 | 21.00 |
+//! | cursor on background | 21.00 | 21.00 |
+//! | foreground on selection | 13.70 | 12.87 |
+//! | each ANSI colour on background | at least 7.53 | at least 7.53 |
+//!
+//! A coloured ANSI text on the selection is at least 4.5 in both variants,
+//! black and bright black not counted.
 
 use std::fmt;
 
@@ -183,6 +199,64 @@ impl Palette {
             foreground: rgb(0xF2_F2F7),
             cursor: rgb(0xF2_F2F7),
             selection: rgb(0x2A_3F5C),
+        }
+    }
+
+    /// The light palette with Increase Contrast.
+    #[must_use]
+    pub fn light_contrast() -> Palette {
+        Palette {
+            ansi: [
+                rgb(0x14_1416),
+                rgb(0x9A_211A),
+                rgb(0x15_6122),
+                rgb(0x75_4C00),
+                rgb(0x16_519A),
+                rgb(0x79_3690),
+                rgb(0x08_5D67),
+                rgb(0x4F_4F52),
+                rgb(0x4F_4F52),
+                rgb(0xA3_2016),
+                rgb(0x15_6122),
+                rgb(0x69_4600),
+                rgb(0x16_519A),
+                rgb(0x79_3690),
+                rgb(0x08_5D67),
+                rgb(0x31_3133),
+            ],
+            background: rgb(0xFF_FFFF),
+            foreground: rgb(0x00_0000),
+            cursor: rgb(0x00_0000),
+            selection: rgb(0xB4_D3FF),
+        }
+    }
+
+    /// The dark palette with Increase Contrast.
+    #[must_use]
+    pub fn dark_contrast() -> Palette {
+        Palette {
+            ansi: [
+                rgb(0x9B_9B9F),
+                rgb(0xFF_6B62),
+                rgb(0x5F_D26F),
+                rgb(0xE5_B53C),
+                rgb(0x6F_A8FF),
+                rgb(0xD5_8CF0),
+                rgb(0x4F_D1DD),
+                rgb(0xD1_D1D6),
+                rgb(0xA0_A0A6),
+                rgb(0xFF_8A80),
+                rgb(0x7B_E38A),
+                rgb(0xFF_D060),
+                rgb(0x8F_BBFF),
+                rgb(0xE3_A6F7),
+                rgb(0x74_E1EA),
+                rgb(0xFF_FFFF),
+            ],
+            background: rgb(0x00_0000),
+            foreground: rgb(0xFF_FFFF),
+            cursor: rgb(0xFF_FFFF),
+            selection: rgb(0x16_3258),
         }
     }
 }
@@ -375,6 +449,59 @@ mod tests {
         }
     }
 
+    /// The hue in degrees, or `None` for a grey.
+    fn hue(Rgb(r, g, b): Rgb) -> Option<f64> {
+        let (r, g, b) = (f64::from(r), f64::from(g), f64::from(b));
+        let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+        // The greys of the palettes are slightly blue.
+        if max - min <= 8.0 {
+            return None;
+        }
+        let sixth = if (max - r).abs() < f64::EPSILON {
+            (g - b) / (max - min)
+        } else if (max - g).abs() < f64::EPSILON {
+            (b - r) / (max - min) + 2.0
+        } else {
+            (r - g) / (max - min) + 4.0
+        };
+        Some((sixth * 60.0).rem_euclid(360.0))
+    }
+
+    #[test]
+    fn the_increase_contrast_palettes_reach_their_ratios() {
+        for (name, palette, usual) in [
+            ("light", Palette::light_contrast(), Palette::light()),
+            ("dark", Palette::dark_contrast(), Palette::dark()),
+        ] {
+            let bg = palette.background;
+            assert!(palette.foreground.contrast(bg) >= 12.0, "{name} text");
+            assert!(palette.cursor.contrast(bg) >= 7.0, "{name} cursor");
+            assert!(
+                palette.foreground.contrast(palette.selection) >= 7.0,
+                "{name} text on selection"
+            );
+            for (i, colour) in palette.ansi.iter().enumerate() {
+                let ratio = colour.contrast(bg);
+                assert!(ratio >= 7.0, "{name} ansi {i}: {ratio}");
+                // Always more than the default palette gives.
+                assert!(
+                    ratio > usual.ansi[i].contrast(usual.background),
+                    "{name} ansi {i} is not above the default"
+                );
+                if !matches!(i, 0 | 8) {
+                    let ratio = colour.contrast(palette.selection);
+                    assert!(ratio >= 4.5, "{name} ansi {i} on selection: {ratio}");
+                }
+                match (hue(*colour), hue(usual.ansi[i])) {
+                    (Some(a), Some(b)) => {
+                        assert!((a - b).abs() <= 2.0, "{name} ansi {i} hue: {b} to {a}");
+                    }
+                    (a, b) => assert_eq!(a, b, "{name} ansi {i} hue"),
+                }
+            }
+        }
+    }
+
     #[test]
     fn the_numbers_in_the_module_text_are_the_measured_ones() {
         let (light, dark) = (Palette::light(), Palette::dark());
@@ -391,6 +518,17 @@ mod tests {
         };
         assert!((round(least(&light)) - 5.06).abs() < 1e-9);
         assert!((round(least(&dark)) - 4.84).abs() < 1e-9);
+
+        for (palette, on_selection) in [
+            (Palette::light_contrast(), 13.70),
+            (Palette::dark_contrast(), 12.87),
+        ] {
+            let p = &palette;
+            assert!((round(p.foreground.contrast(p.background)) - 21.0).abs() < 1e-9);
+            assert!((round(p.cursor.contrast(p.background)) - 21.0).abs() < 1e-9);
+            assert!((round(p.foreground.contrast(p.selection)) - on_selection).abs() < 1e-9);
+            assert!((round(least(p)) - 7.53).abs() < 1e-9);
+        }
     }
 
     #[test]

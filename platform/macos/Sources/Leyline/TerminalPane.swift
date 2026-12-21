@@ -37,8 +37,11 @@ final class TerminalSettingsStore {
     }
 
     var style: TerminalStyle {
-        TerminalStyle(light: Self.colors(look.light), dark: Self.colors(look.dark), theme: theme,
-                      fontName: look.font, fontSize: look.size)
+        // The Increase Contrast variants are the core's and are never stored.
+        let more = terminalContrastPalettes()
+        return TerminalStyle(light: Self.colors(look.light), dark: Self.colors(look.dark),
+                             lightContrast: Self.colors(more.light), darkContrast: Self.colors(more.dark),
+                             theme: theme, fontName: look.font, fontSize: look.size)
     }
 
     func setTheme(_ value: TerminalTheme) {

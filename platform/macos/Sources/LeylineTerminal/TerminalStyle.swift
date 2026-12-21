@@ -42,16 +42,21 @@ public enum TerminalTheme: String, CaseIterable, Sendable {
     case system, light, dark
 }
 
-/// How a terminal looks: both palettes, the theme, the font and its size.
+/// How a terminal looks: the palettes for a light and a dark appearance,
+/// their Increase Contrast variants, the theme, the font and its size.
 public struct TerminalStyle: Equatable, Sendable {
     public var light, dark: TerminalColors
+    public var lightContrast, darkContrast: TerminalColors
     public var theme: TerminalTheme
     public var fontName: String
     public var fontSize: CGFloat
 
-    public init(light: TerminalColors, dark: TerminalColors, theme: TerminalTheme, fontName: String, fontSize: CGFloat) {
+    public init(light: TerminalColors, dark: TerminalColors, lightContrast: TerminalColors,
+                darkContrast: TerminalColors, theme: TerminalTheme, fontName: String, fontSize: CGFloat) {
         self.light = light
         self.dark = dark
+        self.lightContrast = lightContrast
+        self.darkContrast = darkContrast
         self.theme = theme
         self.fontName = fontName
         self.fontSize = fontSize

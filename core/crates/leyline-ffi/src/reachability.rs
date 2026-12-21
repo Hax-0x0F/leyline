@@ -379,6 +379,27 @@ pub fn default_terminal_look() -> TerminalLook {
     look_out(&TerminalSettings::default())
 }
 
+/// The Increase Contrast variants of the two default palettes. They are not
+/// stored: a shell shows them instead of the stored palettes while the system
+/// asks for more contrast.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct TerminalContrastPalettes {
+    /// The palette used in a light appearance.
+    pub light: TerminalPalette,
+    /// The palette used in a dark appearance.
+    pub dark: TerminalPalette,
+}
+
+/// The Increase Contrast palettes.
+#[uniffi::export]
+#[must_use]
+pub fn terminal_contrast_palettes() -> TerminalContrastPalettes {
+    TerminalContrastPalettes {
+        light: palette_out(&Palette::light_contrast()),
+        dark: palette_out(&Palette::dark_contrast()),
+    }
+}
+
 /// The settings in their stored form, to keep in the shell's preferences.
 ///
 /// # Errors

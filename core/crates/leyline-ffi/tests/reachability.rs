@@ -10,6 +10,7 @@ use std::path::Path;
 use leyline_ffi::reachability::{
     LocalNetworkPolicy, ReachabilityChecker, ReachabilityMark, ReachabilityWhy, TerminalLookError,
     contrast_ratio, decode_terminal_look, default_terminal_look, encode_terminal_look,
+    terminal_contrast_palettes,
 };
 use leyline_ffi::{default_limits, open_workspace};
 use tempfile::TempDir;
@@ -127,6 +128,18 @@ fn the_default_terminal_look_round_trips() {
     changed.dark.background = "#000000".to_owned();
     let bytes = encode_terminal_look(changed.clone()).unwrap();
     assert_eq!(decode_terminal_look(bytes).unwrap(), changed);
+}
+
+#[test]
+fn the_increase_contrast_palettes_are_separate_from_the_stored_look() {
+    let palettes = terminal_contrast_palettes();
+    let look = default_terminal_look();
+    for (more, usual) in [(palettes.light, look.light), (palettes.dark, look.dark)] {
+        assert_eq!(more.ansi.len(), 16);
+        assert_ne!(more, usual);
+        let ratio = contrast_ratio(more.foreground, more.background).unwrap();
+        assert!(ratio >= 12.0, "{ratio}");
+    }
 }
 
 #[test]

@@ -307,9 +307,10 @@ $S quit
   SFTP's first use with the host key, then the picker, one password attempt, the `sftp>`
   prompt and the server's SFTP subsystem, and its end recorded as a working
   session (`ended`, the bar says Disconnected); in that session, the
-  terminal's palettes following light and dark, the theme, size and font of
+  terminal's palettes following light and dark, their Increase Contrast variants
+  under `settings-terminal contrast on|off`, the theme, size and font of
   Settings › Terminal changing the open terminal and its PTY's size, and
-  screenshots of both (`settings-terminal theme|font|size <value>`,
+  screenshots (`settings-terminal theme|font|size <value>`,
   `settings-terminal-state`, `settings-terminal-sample`, which shows synthetic
   colour output, and `settings-pane terminal`); an expected fingerprint that does
   not match, a hard stop with no attempt; Telnet's warning, where Cancel makes

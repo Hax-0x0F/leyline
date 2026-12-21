@@ -76,8 +76,8 @@ Entering and leaving the form works as for notes
   an empty login, the one it inherits. For a saved entry this is the core's
   resolution. For a new entry, or after a change of protocol or location, it
   comes from the space's defaults, and with a location it names neither
-  level ([Limits](#limits)). A typed route id is followed by the route's name,
-  or by a line that no route of the space has it.
+  level ([Limits](#limits)). **Route** is a pop-up of the space's routes by name; its first item says what
+  no route means there, such as "Local network, from the space".
 - **Logins are references.** A login is none (worded for where it is: an
   entry that inherits, one that does not, or a space's defaults), a personal
   account with a slot and an optional method, or a shared account with a user
@@ -288,10 +288,9 @@ with a connected session`.
 
 ## Limits
 
-- **Routes are typed as ids.** The core offers no list of a space's routes,
-  so an access entry's route and a default's route are text fields that hold
-  the route's id. The core checks it at save, and an unknown id is shown at
-  the field.
+- **Routes are listed through search.** The core has no list of a space's
+  routes, so the form's **Route** pop-up finds them with a workspace search for
+  a hyphen, which every id holds. A route without a name or id is not listed.
 - **A location's defaults are not readable.** The core gives them only as
   resolved values of saved entries, so for a new entry of a resource with a
   location the form says that the location or the space may set a value.

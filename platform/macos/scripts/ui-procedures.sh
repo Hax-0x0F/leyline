@@ -74,7 +74,7 @@ cp -R "$here/fixtures/example-workspace/." "$ws/"
 
 echo "== 1. a new procedure from a resource's page"
 "$ui" open resource "$router"
-"$ui" ax tree 12 | grep -q "resource.newProcedure" || fail "the resource's page has no New Procedure for"
+"$ui" ax tree 12 | grep -q "resource.add" || fail "the resource's page has no menu to add a procedure"
 n=$(lines)
 "$ui" procedure-new-for "$router"
 wait_log "$n" "procedure sheet shown path=nil"

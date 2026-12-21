@@ -202,6 +202,10 @@ final class NoteStyler {
             fonts { variant($0, italic: true) }
         case .strikethrough:
             text.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+        case .codeBlock:
+            // No fill: one behind each line is as wide as its text, and the
+            // page that reads the note shows none.
+            fonts { variant($0, monospaced: true) }
         case .code:
             fonts { variant($0, monospaced: true) }
             // tertiary: the quaternary fill is hardly visible on a dark editor.

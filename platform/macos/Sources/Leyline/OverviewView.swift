@@ -31,7 +31,7 @@ struct OverviewView: View {
                 if !overview.problems.isEmpty { warnings }
                 if let front = overview.frontPage {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(Lf("Front page · %@", D(front.reference.path)))
+                        Text(L("Front page"))
                             .font(.caption).foregroundStyle(.secondary)
                         if let frontPage {
                             MarkdownView(document: frontPage, linked: frontLinked) { link in
@@ -55,9 +55,15 @@ struct OverviewView: View {
                         let markdown = front.markdown
                         let links = actions.noteLinks(front.reference.path)
                         let linked = links.isEmpty ? nil : LinkedMarkdown(source: markdown, links: links)
-                        frontPage = await Task.detached(priority: .userInitiated) {
+                        var page = await Task.detached(priority: .userInitiated) {
                             Markdown.parse(linked?.text ?? markdown, maxBlocks: MarkdownView.maxBlocks)
                         }.value
+                        // The page's title is above; a note that starts with
+                        // the same one would show it twice.
+                        if case let .heading(1, title)? = page.blocks.first, title == D(overview.name) || title == overview.name {
+                            page.blocks.removeFirst()
+                        }
+                        frontPage = page
                         frontLinked = linked
                     }
                 }

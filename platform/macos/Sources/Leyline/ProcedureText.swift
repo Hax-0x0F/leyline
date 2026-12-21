@@ -21,7 +21,7 @@ enum ProcedureText {
     /// The section headings stay in English in the file, because the check
     /// reads them (data model, Procedures). Shown while the text is edited.
     static var headingsHint: String {
-        LP("Section headings start with English words, such as “## Steps”, because the check looks for them. You can add your own words after them.")
+        LP("Keep section headings in English, such as “## Steps”.")
     }
 
     /// Why a procedure cannot be edited, when the workspace can be written.

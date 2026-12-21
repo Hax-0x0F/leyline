@@ -170,6 +170,9 @@ func inline(_ text: String, linked: LinkedMarkdown? = nil) -> AttributedString {
         } else if let url = run.link {
             piece.link = url
         }
+        // As in the reading tab: a link in text is underlined, so that
+        // colour is not the only sign of it (ADR 0033, issue #107).
+        if piece.link != nil { piece.underlineStyle = .single }
         out += piece
         if mark != .plain, !runs.indices.contains(position + 1) || runs[position + 1].noteLink != run.noteLink {
             var words = AttributedString(" (" + NoteLinkText.markWords(mark) + ")")

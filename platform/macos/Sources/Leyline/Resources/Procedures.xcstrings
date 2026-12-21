@@ -353,6 +353,22 @@
         }
       }
     },
+    "Keep section headings in English, such as “## Steps”.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep section headings in English, such as “## Steps”."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nagłówki sekcji zostaw po angielsku, np. „## Steps”."
+          }
+        }
+      }
+    },
     "Leyline saves procedures only in a space’s procedures folder or in the shared procedures folder.": {
       "localizations": {
         "en": {
@@ -669,22 +685,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zapisz mimo to"
-          }
-        }
-      }
-    },
-    "Section headings start with English words, such as “## Steps”, because the check looks for them. You can add your own words after them.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Section headings start with English words, such as “## Steps”, because the check looks for them. You can add your own words after them."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nagłówki sekcji zaczynają się od angielskich słów, np. „## Steps”, bo tych słów szuka sprawdzanie. Po nich możesz dopisać własne."
           }
         }
       }

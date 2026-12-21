@@ -138,7 +138,7 @@ private func roles(_ line: String) -> [Piece] { scan(line).pieces }
         #expect(open.fence == NoteFence(tilde: false, length: 3))
         #expect(open.pieces.contains(Piece(text: "```", role: .marker)))
         let inside = scan("# not a heading **x**", fence: open.fence)
-        #expect(inside.pieces == [Piece(text: "# not a heading **x**", role: .code)])
+        #expect(inside.pieces == [Piece(text: "# not a heading **x**", role: .codeBlock)])
         #expect(inside.fence == open.fence)
         // A shorter fence of the other kind does not close it.
         #expect(scan("~~~", fence: open.fence).fence == open.fence)

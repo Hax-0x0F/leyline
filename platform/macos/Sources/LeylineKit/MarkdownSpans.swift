@@ -24,8 +24,10 @@ public enum NoteStyleRole: Equatable, Sendable {
     case strong
     case emphasis
     case strikethrough
-    /// An inline code span's text, or a line of fenced code.
+    /// An inline code span's text.
     case code
+    /// A line of fenced code.
+    case codeBlock
     /// Text of a block quote.
     case quote
     /// The text of a link that Leyline or the browser opens.
@@ -91,15 +93,15 @@ public enum NoteStyle {
         if let fence {
             if let run = fenceRun(line, at: 0), run.tilde == fence.tilde, run.length >= fence.length,
                line[run.end...].allSatisfy(isSpace) {
-                add(0, n, .code)
+                add(0, n, .codeBlock)
                 add(run.start, run.end, .marker)
                 return NoteLineStyle(spans: spans, fence: nil)
             }
-            add(0, n, .code)
+            add(0, n, .codeBlock)
             return NoteLineStyle(spans: spans, fence: fence)
         }
         if let run = fenceRun(line, at: 0), run.tilde || !line[run.end...].contains(Ch.backtick) {
-            add(0, n, .code)
+            add(0, n, .codeBlock)
             add(run.start, run.end, .marker)
             return NoteLineStyle(spans: spans, fence: NoteFence(tilde: run.tilde, length: run.length))
         }

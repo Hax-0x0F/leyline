@@ -265,6 +265,11 @@ echo "$state" | grep -qF "$(T 'The device at %@ answered and refused the connect
   fail "a closed port is not described as a refusal: $state"
 echo "$state" | grep -qi "check that the device is on\|sprawdź, czy urządzenie" && fail "a refused port is described as an unreachable device: $state"
 "$ui" snapshot "sidebar-$lang-closed-port" --window | tail -n 1
+# The tab is not connected: the error as text, Reconnect and Close.
+"$ui" ax tree 40 >"$test_dir/ax.txt"
+for id in session.name session.address session.error session.connect session.close; do
+  grep -qF "id=$id" "$test_dir/ax.txt" || fail "the tab that did not connect has no $id"
+done
 tail -n +"$((n + 1))" "$log" | grep -q "last access remembered access=closed" && fail "the refused attempt was remembered"
 "$ui" close-tab >/dev/null
 n=$(lines)
@@ -272,6 +277,23 @@ n=$(lines)
 wait_log "$n" "open resource access=screen last=screen"
 wait_log "$n" "alert shown"
 "$ui" alert-press 1 >/dev/null
+
+echo "== 4c2. one preview tab, and selecting never connects"
+"$ui" select "$server_id" >/dev/null
+tabs="$("$ui" groups)"
+n=$(lines)
+"$ui" select "$router_id" >/dev/null
+sleep 1
+now="$("$ui" groups)"
+[ "$(echo "$tabs" | grep -o ', ' | wc -l)" = "$(echo "$now" | grep -o ', ' | wc -l)" ] ||
+  fail "selecting another resource added a tab: $tabs then $now"
+tail -n +"$((n + 1))" "$log" | grep -q "tab opened\|open resource access" && fail "selecting a resource connected"
+# Command-I opens the form in a sheet.
+n=$(lines)
+"$ui" object-command-i >/dev/null
+wait_log "$n" "object editing path=\"spaces/lab/resources/router01.yml\""
+"$ui" ax tree 6 | grep -qF "id=object.sheet" || fail "Command-I did not open the form in a sheet"
+"$ui" object-cancel >/dev/null
 
 echo "== 4d. a narrow sidebar keeps the name and shows one button"
 restore_width="$("$ui" sidebar-width current | sed -n 's/^.*sidebar width=//p' | tail -n 1)"

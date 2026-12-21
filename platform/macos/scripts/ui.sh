@@ -53,7 +53,7 @@
 #   ui.sh settings-slot-edit <slot> | settings-slot-escape  open a slot's sheet; send Escape to the open sheet
 #   ui.sh procedure-new | procedure-new-for <resource file> | procedure-details | procedure-move | procedure-delete | procedure-state
 #   ui.sh procedure-form | procedure-set title|owner|effect|space|platform|resource <value> | procedure-save | procedure-cancel   the procedure sheet
-#   ui.sh object-new-space | object-new-resource | object-new-location | object-delete | object-new-location-in-form | object-edit | object-state | object-save | object-cancel
+#   ui.sh object-new-space | object-new-resource | object-new-location | object-delete | object-new-location-in-form | object-edit | object-command-i | object-state | object-save | object-cancel
 #   ui.sh object-set <pointer> <value>   set a field of the open form, e.g. /address or /access/0/port
 #   ui.sh object-add-access <protocol> | object-remove-access <n> | object-add-defaults <protocol>
 #   ui.sh object-menu <object id> | object-menu-run <object id> <n or title>   the sidebar row's New, Edit and Delete items
@@ -335,6 +335,7 @@ procedure-cancel) request action=procedure-cancel ;;
 object-delete) request action=object-delete ;;
 object-new-location-in-form) request action=object-new-location-in-form ;;
 object-edit) request action=object-edit ;;
+object-command-i) request action=object-command-i ;;
 object-state) request action=object-state ;;
 object-save) request action=object-save ;;
 object-cancel) request action=object-cancel ;;

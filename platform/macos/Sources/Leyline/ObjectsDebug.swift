@@ -28,6 +28,20 @@ enum ObjectsDebug {
             guard let object = main.selectedObject, object.editing else { log("error no form is open"); return true }
             Task { await object.newLocationFromForm() }
             log("object new location in form asked")
+        case "object-command-i":
+            // File › Edit… by its key, as the menu runs it.
+            func find(_ menu: NSMenu) -> NSMenuItem? {
+                menu.items.lazy.compactMap { item in
+                    item.keyEquivalent == "i" && item.keyEquivalentModifierMask == .command
+                        ? item : item.submenu.flatMap(find)
+                }.first
+            }
+            guard let item = NSApp.mainMenu.flatMap(find), let action = item.action else {
+                log("error no menu item has Command-I"); return true
+            }
+            guard main.validateMenuItem(item) else { log("object command-i disabled"); return true }
+            main.perform(action, with: item)
+            log("object command-i ran")
         case "object-edit":
             guard let object = main.selectedObject else { log("error the selected tab is not a space or resource"); return true }
             Task { await object.beginEditing() }

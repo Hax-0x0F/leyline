@@ -1937,6 +1937,22 @@
         }
       }
     },
+    "It is saved in the space “%@” now and chosen here; this form keeps your changes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is saved in the space “%@” now and chosen here; this form keeps your changes."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zostanie od razu zapisana w przestrzeni „%@” i wybrana tutaj, a zmiany w formularzu zostaną."
+          }
+        }
+      }
+    },
     "It will be saved in the workspace “%@”.": {
       "localizations": {
         "en": {
@@ -4125,22 +4141,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lokalizacja jest w repozytorium git nad tym folderem: inni dostaną ją po commicie i pushu. Każdy z dostępem do tego folderu może ją też zobaczyć od razu."
-          }
-        }
-      }
-    },
-    "The location is saved in the space “%@” now, and chosen here. Its other fields can be set later. Your changes to this form are kept.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The location is saved in the space “%@” now, and chosen here. Its other fields can be set later. Your changes to this form are kept."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lokalizacja zostanie od razu zapisana w przestrzeni „%@” i wybrana tutaj. Pozostałe pola możesz ustawić później. Twoje zmiany w tym formularzu zostają."
           }
         }
       }

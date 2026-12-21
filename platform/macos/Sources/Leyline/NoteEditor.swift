@@ -781,7 +781,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
 
     /// More › Info: the file's path, the workspace's kind, who gets a
     /// change and what git is doing.
-    @objc private func showInfo(_ sender: Any?) {
+    @objc func showInfo(_ sender: Any?) {
         guard let workspace else { return }
         let place = NoteText.place(path: path, in: workspace)
         let kind = workspace.isFile ? LO("one file") : LO("a folder")
@@ -807,7 +807,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         popover.behavior = .transient
         popover.contentViewController = content
         popover.show(relativeTo: moreButton.bounds, of: moreButton, preferredEdge: .minY)
-        DebugBridge.log("note info shown path=\(path.debugDescription)")
+        DebugBridge.log("note info shown path=\(path.debugDescription) text=\(text.debugDescription)")
     }
 
     // MARK: Links

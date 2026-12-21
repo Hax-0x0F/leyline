@@ -11,6 +11,12 @@ enum NotesDebug {
     static func handle(_ action: String, _ info: [String: String], request id: String, main: MainWindowController) -> Bool {
         func log(_ message: String) { DebugBridge.log(message, request: id) }
         switch action {
+        case "note-info":
+            // More › Info of the selected note, as the menu item runs it.
+            guard let document = main.selectedDocument else { log("error the selected tab is not a note"); return true }
+            document.showInfo(nil)
+            log("note info asked")
+            return true
         case "editor-tick", "editor-command-click", "editor-click":
             guard let document = main.selectedDocument, document.editing, let editor = document.editor else {
                 log("error the selected note is not being edited"); return true

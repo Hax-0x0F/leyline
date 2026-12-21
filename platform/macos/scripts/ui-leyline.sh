@@ -129,7 +129,9 @@ echo "== 1. open the file"
 launch --open "$file"
 grep -q 'workspace opened .* file=true writable=true' "$log" || fail "the file did not open writable"
 "$ui" open document "$note" >/dev/null
-"$ui" ax tree 30 | grep -q "File: lab.leyline" || fail "the bar does not name the file"
+# The bar says nothing about files; More › Info does (ADR 0033, section 6).
+"$ui" note-info >/dev/null
+grep -q "note info shown .*File: lab.leyline" "$log" || fail "Info does not name the file"
 "$ui" snapshot leyline-open >/dev/null
 
 echo "== 2. save a note"

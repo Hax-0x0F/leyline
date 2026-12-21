@@ -11,7 +11,7 @@
 #   ui.sh filter <text>              filter the sidebar
 #   ui.sh appearance light|dark|light-contrast|dark-contrast|system
 #   ui.sh state | reading | close-tab | quit
-#   ui.sh new-note | edit | editor | save | cancel-edit | window-close | close-workspace
+#   ui.sh new-note | edit | editor | note-info | save | cancel-edit | window-close | close-workspace
 #   ui.sh new-workspace              File › New Workspace…: opens its kind sheet (ax press
 #                                    newWorkspace.kind.* and newWorkspace.continue), then its panel
 #   ui.sh new-workspace-choose <folder> <name> | new-workspace-cancel   answer that panel
@@ -251,6 +251,7 @@ reading) request action=reading ;;
 close-tab) request action=close-tab ;;
 new-note) request action=new-note ;;
 edit) request action=edit ;;
+note-info) request action=note-info ;;
 editor) request action=editor ;;
 editor-set) request action=editor-set "value=${1?text}" ;;
 editor-append) request action=editor-append "value=${1?text}" ;;

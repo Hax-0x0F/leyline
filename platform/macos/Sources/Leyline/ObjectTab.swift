@@ -537,7 +537,7 @@ final class ObjectTabController: NSViewController {
         grid.frame = NSRect(x: 0, y: 0, width: 340, height: 28)
         let alert = NSAlert()
         alert.messageText = LO("New Location")
-        alert.informativeText = LOf("The location is saved in the space “%@” now, and chosen here. Its other fields can be set later. Your changes to this form are kept.", workspace.spaceName(space))
+        alert.informativeText = LOf("It is saved in the space “%@” now and chosen here; this form keeps your changes.", workspace.spaceName(space))
         alert.accessoryView = grid
         alert.addButton(withTitle: LO("Add"))
         alert.addButton(withTitle: LO("Cancel"))

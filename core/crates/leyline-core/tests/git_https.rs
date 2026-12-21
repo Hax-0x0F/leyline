@@ -112,6 +112,7 @@ printf '%s\n' "$GIT_ALLOW_PROTOCOL" > "$out/protocol"
 printf '%s\n' "$GIT_ASKPASS" > "$out/askpass"
 printf '%s\n' "$GIT_SSH_COMMAND" > "$out/ssh"
 printf '%s\n' "$GIT_TERMINAL_PROMPT" > "$out/prompt"
+printf '%s\n' "$HOME" > "$out/home"
 authority=${{url#https://}}; authority=${{authority%%/*}}; authority=${{authority#*@}}
 mkdir -p "$out/seen"
 "$GIT_ASKPASS" "Username for 'https://$authority': " > "$out/seen/user-$authority" 2>/dev/null
@@ -307,6 +308,8 @@ fn the_token_reaches_only_the_host_it_is_kept_for() {
     assert_eq!(read("protocol"), "https\n");
     assert_eq!(read("askpass").trim(), f.askpass.display().to_string());
     assert_eq!(read("prompt"), "0\n");
+    // So libcurl reads no `~/.netrc`, which would replace the token.
+    assert_eq!(read("home"), "/dev/null\n");
     assert_eq!(read("ssh"), "false\n");
     // No credential helper can keep it, and no redirect is followed.
     let fetch = git

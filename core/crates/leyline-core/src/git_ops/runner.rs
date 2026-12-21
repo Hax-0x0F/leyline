@@ -409,8 +409,9 @@ fn fixed_environment() -> Vec<(&'static str, &'static str)> {
         ("GIT_SEQUENCE_EDITOR", "true"),
         ("GIT_PAGER", "cat"),
         ("PAGER", "cat"),
-        // Only SSH reaches a remote; HTTPS waits for Leyline's credential
-        // helper (core/docs/git.md#credentials).
+        // Only SSH reaches a remote. A call with a token for an HTTPS
+        // remote adds its own variables, which allow only `https`
+        // (core/docs/git.md#credentials).
         ("GIT_ALLOW_PROTOCOL", "ssh"),
         // A partial clone would fetch missing objects from its remote while
         // reading, outside a pull.

@@ -520,6 +520,12 @@ pub enum GitError {
         /// The files that have them.
         paths: Vec<String>,
     },
+    /// The choices made in these files do not fit together: the text they
+    /// give does not read back as what was chosen. Nothing was written.
+    ChoicesDoNotFit {
+        /// The files.
+        paths: Vec<String>,
+    },
     /// The file changed after it was read; nothing was written.
     Changed {
         /// The file.
@@ -693,6 +699,11 @@ impl fmt::Display for GitError {
             GitError::ChoicesMissing { ids, .. } => {
                 write!(f, "{} choice(s) are not made yet", ids.len())
             }
+            GitError::ChoicesDoNotFit { paths } => write!(
+                f,
+                "the choices in {} do not fit together; choose one side for every place in them",
+                paths.join(", ")
+            ),
             GitError::Changed { path } => write!(f, "{path} changed after it was read"),
             GitError::SheetOutOfDate => f.write_str("the branch changed since the sheet was shown"),
             GitError::NewRemoteNotConfirmed => {

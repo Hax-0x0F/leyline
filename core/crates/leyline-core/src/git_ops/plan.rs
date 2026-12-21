@@ -4,12 +4,15 @@
 //! and the remote's version of each file in the index. For Leyline's own
 //! files the core compares the three with the comparison of ADR 0015
 //! ([`crate::single_file`]'s `compare_sources`): objects by id and by
-//! top-level field, notes and procedure bodies by section. Changes that do
-//! not touch each other are **combined**. Only a field or section that both
+//! top-level field, notes and procedure bodies by section. Next to the
+//! values it compares each block **as written** with the base's (the text
+//! before the first field, each field with its comments, each section), so
+//! a comment or a change of spelling is never dropped. Changes that do not
+//! touch each other are **combined**. Only a field or section that both
 //! sides changed differently, or one that one side deleted and the other
-//! changed, needs a **choice**. A file that cannot be split safely, one
-//! that was added on both sides and one that was deleted on one side are
-//! one choice for the whole file. Any other file is shown as before
+//! changed, needs a **choice**. A file that cannot be split or ordered
+//! safely, one that was added on both sides and one that was deleted on one
+//! side are one choice for the whole file. Any other file is shown as before
 //! ([`ConflictFile`]) and resolved with [`GitWorkspace::save_resolution`].
 //!
 //! [`GitWorkspace::merge_plan`] only reads. [`GitWorkspace::merge_preview`]
@@ -23,8 +26,10 @@
 //!
 //! A combined text is never trusted because it was built by a rule. It is
 //! read again with the comparison's own reader, and must hold exactly the
-//! values that were chosen, for the all-mine and for the all-theirs
-//! choices. A file where that fails becomes one choice for the whole file.
+//! values that were chosen. A file where that fails for the all-mine or the
+//! all-theirs choices becomes one choice for the whole file. The text for
+//! the choices actually made is read again too; where that fails, nothing
+//! can finish until the person chooses differently.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -35,7 +40,9 @@ use super::runner::Call;
 use super::{ConflictFile, ConflictSide, GitError, GitWorkspace, MergeProblem, Resolution};
 use crate::limits::Limits;
 use crate::local::GitLocal;
-use crate::single_file::compare::{compare_sources, read_units, sections_raw};
+use crate::single_file::compare::{
+    Units, block_change, compare_sources, read_units, sections_raw, without_blank_end,
+};
 use crate::single_file::{ChangedBy, ChoiceNeeded, DiffPlace};
 use crate::source::{Entry, EntryKind, FolderId, GitRepository, ReadError, Source, SourceKind};
 use crate::{Severity, Version, Workspace};
@@ -52,7 +59,8 @@ pub enum PlanSide {
 /// A change that was combined without a choice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlanChange {
-    /// The field or section.
+    /// The field or section. The whole file for a change to the text around
+    /// them or to their order, and for a file that only one side changed.
     pub place: DiffPlace,
     /// Who made it: this computer, the remote, or both in the same way.
     pub by: ChangedBy,
@@ -118,7 +126,7 @@ pub enum PlanOutcome {
     Text(String),
     /// The file is deleted.
     Deleted,
-    /// A choice is still missing.
+    /// A choice is still missing, or the choices made do not fit together.
     Open,
 }
 
@@ -136,6 +144,10 @@ pub struct PlanResult {
 pub struct MergePreview {
     /// The choices that are not made yet.
     pub missing: Vec<u32>,
+    /// Files whose choices do not fit together: the text they give does
+    /// not read back as what was chosen. Nothing can finish until the
+    /// person chooses differently in them.
+    pub unfit: Vec<String>,
     /// Errors of the check in the merged files. While there are any,
     /// Finish is refused. Empty while a choice is missing: the check runs
     /// when the result is whole.
@@ -145,10 +157,11 @@ pub struct MergePreview {
 }
 
 impl MergePreview {
-    /// Whether Finish may run: every choice is made and the check passes.
+    /// Whether Finish may run: every choice is made, the choices fit
+    /// together and the check passes.
     #[must_use]
     pub fn can_finish(&self) -> bool {
-        self.missing.is_empty() && self.problems.is_empty()
+        self.missing.is_empty() && self.unfit.is_empty() && self.problems.is_empty()
     }
 }
 
@@ -190,20 +203,38 @@ impl Prepared {
         }
     }
 
-    /// The file's text for `picks` (`None` is a deletion), or the ids of the
-    /// choices that are missing.
-    fn resolve(&self, picks: &BTreeMap<u32, PlanSide>) -> Result<Option<String>, Vec<u32>> {
+    /// The file's text for `picks` (`None` is a deletion), or why there is
+    /// none.
+    fn resolve(&self, picks: &BTreeMap<u32, PlanSide>) -> Result<Option<String>, NoText> {
         match &self.how {
             How::Manual => Ok(None),
             How::Fixed(text) => Ok(text.clone()),
             How::Whole { id, mine, theirs } => match picks.get(id) {
                 Some(PlanSide::Mine) => Ok(mine.clone()),
                 Some(PlanSide::Theirs) => Ok(theirs.clone()),
-                None => Err(vec![*id]),
+                None => Err(NoText::Missing(vec![*id])),
             },
-            How::Units(composer) => composer.compose(picks).map(|(text, _)| Some(text)),
+            How::Units(composer) => composer.checked(picks).map(Some),
         }
     }
+}
+
+/// Why a file has no text for some choices.
+enum NoText {
+    /// These choices are not made.
+    Missing(Vec<u32>),
+    /// The text that the choices give does not read back as them.
+    Unfit,
+}
+
+/// What [`GitWorkspace::resolve_all`] found.
+#[derive(Default)]
+struct Resolved {
+    results: Vec<PlanResult>,
+    /// The new text of each resolved file, `None` for a deletion.
+    texts: BTreeMap<String, Option<String>>,
+    missing: Vec<u32>,
+    unfit: Vec<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -265,6 +296,35 @@ impl Parts {
         }
     }
 
+    /// The whole text again, to see that the split lost nothing.
+    fn joined(&self) -> String {
+        let front = self.front.iter().map(|(_, text)| text.as_str());
+        let body = self.body.iter().map(|(_, text)| text.as_str());
+        std::iter::once(self.head.as_str())
+            .chain(front)
+            .chain([self.divider.as_str()])
+            .chain(body)
+            .collect()
+    }
+
+    /// The sections under each heading line, in order, without the blank
+    /// lines at their ends.
+    fn headings(&self) -> BTreeMap<&str, Vec<&str>> {
+        let mut found: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (key, text) in &self.body {
+            // The text before the first heading has none.
+            if key.is_empty() || key == "(body) " {
+                continue;
+            }
+            let heading = text.lines().next().unwrap_or_default().trim();
+            found
+                .entry(heading)
+                .or_default()
+                .push(without_blank_end(text));
+        }
+        found
+    }
+
     fn unit(&self, key: &str) -> Option<&str> {
         self.front
             .iter()
@@ -286,7 +346,14 @@ struct Composer {
     kind: TextKind,
     mine: Parts,
     theirs: Parts,
-    /// What the comparison found, by field or section.
+    /// The text before the first field, and a procedure's closing fence,
+    /// from the side that changed them.
+    head: String,
+    divider: String,
+    /// The fields and the sections in the order of the result.
+    front: Vec<String>,
+    body: Vec<String>,
+    /// What the comparisons found, by field or section.
     outcomes: BTreeMap<String, ChangedBy>,
     /// The choice of each place that needs one.
     ids: BTreeMap<String, u32>,
@@ -330,33 +397,31 @@ impl Composer {
         if let Some(file) = self.mine_values.get("(file)") {
             expected.insert("(file)".into(), file.clone());
         }
-        let mut text = self.mine.head.clone();
-        let mut lists = [
-            (&self.mine.front, &self.theirs.front, false),
-            (&self.mine.body, &self.theirs.body, true),
-        ]
-        .into_iter();
-        for (index, (mine, theirs, markdown)) in lists.by_ref().enumerate() {
-            let mut blocks: Vec<(String, bool)> = Vec::new();
-            for key in ordered(mine, theirs) {
-                let side = self.take(&key, picks, &mut missing);
+        let mut text = self.head.clone();
+        for (index, (keys, markdown)) in [(&self.front, false), (&self.body, true)]
+            .into_iter()
+            .enumerate()
+        {
+            let mut blocks: Vec<(&str, bool)> = Vec::new();
+            for key in keys {
+                let side = self.take(key, picks, &mut missing);
                 let (parts, values) = match side {
                     PlanSide::Mine => (&self.mine, &self.mine_values),
                     PlanSide::Theirs => (&self.theirs, &self.theirs_values),
                 };
-                let Some(block) = parts.unit(&key) else {
+                let Some(block) = parts.unit(key) else {
                     continue;
                 };
-                if let Some(value) = values.get(&key) {
+                if let Some(value) = values.get(key) {
                     expected.insert(key.clone(), value.clone());
                 }
                 // A section that ended its file has no blank line after it.
-                let gap = markdown && parts.is_last_section(&key);
-                blocks.push((block.to_owned(), gap));
+                let gap = markdown && parts.is_last_section(key);
+                blocks.push((block, gap));
             }
             let count = blocks.len();
             for (i, (block, gap)) in blocks.into_iter().enumerate() {
-                text.push_str(&block);
+                text.push_str(block);
                 if i + 1 < count {
                     if !block.ends_with('\n') {
                         text.push('\n');
@@ -367,7 +432,7 @@ impl Composer {
                 }
             }
             if index == 0 {
-                text.push_str(&self.mine.divider);
+                text.push_str(&self.divider);
             }
         }
         if missing.is_empty() {
@@ -379,31 +444,32 @@ impl Composer {
         }
     }
 
-    /// Whether the text for `picks` reads back as exactly the values that
+    /// The text for `picks`, if it reads back as exactly the values that
     /// were chosen.
-    fn holds(&self, picks: &BTreeMap<u32, PlanSide>) -> bool {
-        let Ok((text, expected)) = self.compose(picks) else {
-            return false;
-        };
+    fn checked(&self, picks: &BTreeMap<u32, PlanSide>) -> Result<String, NoText> {
+        let (text, expected) = self.compose(picks).map_err(NoText::Missing)?;
         let mut files = BTreeMap::new();
-        files.insert(self.path.clone(), text.into_bytes());
+        files.insert(self.path.clone(), text.clone().into_bytes());
         let units = read_units(&Memory { files }, &self.limits);
-        let got = match self.kind {
-            TextKind::Yaml | TextKind::Procedure => {
-                if !units.notes.is_empty() || units.objects.len() != 1 {
-                    return false;
-                }
-                units.objects.into_values().next()
-            }
-            TextKind::Note => {
-                if !units.objects.is_empty() || units.notes.len() != 1 {
-                    return false;
-                }
-                units.notes.into_values().next()
-            }
-        };
-        got.is_some_and(|got| got == expected)
+        match only_unit(self.kind == TextKind::Note, units) {
+            Some((_, got)) if got == expected => Ok(text),
+            _ => Err(NoText::Unfit),
+        }
     }
+}
+
+/// The one object or note of a version that holds a single file: its id or
+/// path, and its values.
+fn only_unit(note: bool, units: Units) -> Option<(String, BTreeMap<String, String>)> {
+    let (wanted, other) = if note {
+        (units.notes, units.objects)
+    } else {
+        (units.objects, units.notes)
+    };
+    if !other.is_empty() || wanted.len() != 1 {
+        return None;
+    }
+    wanted.into_iter().next()
 }
 
 /// The keys of `mine` in order, then each key that only `theirs` has, after
@@ -422,6 +488,51 @@ fn ordered(mine: &[(String, String)], theirs: &[(String, String)]) -> Vec<String
         keys.insert(at, key.clone());
     }
     keys
+}
+
+/// The order of the combined fields or sections, and who moved them. `None`
+/// when the orders cannot be combined safely: both sides moved them in
+/// different ways, both added the same ones in different places, or one
+/// side moved them while the other added one, whose place would be a guess.
+fn combined_order(
+    base: &[(String, String)],
+    mine: &[(String, String)],
+    theirs: &[(String, String)],
+) -> Option<(Vec<String>, Option<ChangedBy>)> {
+    let has = |list: &[(String, String)], key: &str| list.iter().any(|(k, _)| k == key);
+    // The keys of `list` that the two others have too, in its order.
+    let shared = |list: &[(String, String)], a: &[(String, String)], b: &[(String, String)]| {
+        list.iter()
+            .map(|(k, _)| k.clone())
+            .filter(|k| has(a, k) && has(b, k))
+            .collect::<Vec<String>>()
+    };
+    let added = |list: &[(String, String)]| list.iter().any(|(k, _)| !has(base, k));
+    let before = shared(base, mine, theirs);
+    let mine_now = shared(mine, base, theirs);
+    let theirs_now = shared(theirs, base, mine);
+    match (mine_now != before, theirs_now != before) {
+        (false, false) => (shared(mine, theirs, theirs) == shared(theirs, mine, mine))
+            .then(|| (ordered(mine, theirs), None)),
+        (true, true) => (shared(mine, theirs, theirs) == shared(theirs, mine, mine))
+            .then(|| (ordered(mine, theirs), Some(ChangedBy::Both))),
+        (true, false) => (!added(theirs)).then(|| (ordered(mine, theirs), Some(ChangedBy::Mine))),
+        (false, true) => (!added(mine)).then(|| (ordered(theirs, mine), Some(ChangedBy::Theirs))),
+    }
+}
+
+/// Whether sections that share a heading line can be told apart. They are
+/// named by their place among them (`## Steps (2)`), so when both sides
+/// changed such a group in different ways, a name may mean two sections.
+fn repeats_are_clear(base: &Parts, mine: &Parts, theirs: &Parts) -> bool {
+    let versions = [base.headings(), mine.headings(), theirs.headings()];
+    versions.iter().flat_map(BTreeMap::keys).all(|heading| {
+        let [base, mine, theirs] = [0, 1, 2].map(|i| versions[i].get(heading));
+        let repeated = [base, mine, theirs]
+            .iter()
+            .any(|group| group.is_some_and(|g| g.len() > 1));
+        !repeated || mine == base || theirs == base || mine == theirs
+    })
 }
 
 /// A YAML mapping's text before its first key, and each top-level key with
@@ -723,80 +834,35 @@ fn prepare_file(next: &mut u32, file: &ConflictFile, limits: &Limits) -> Prepare
     else {
         return one_side_missing(next, &path, [base, mine, theirs]);
     };
-    let single = |text: &str| Memory {
-        files: BTreeMap::from([(path.clone(), text.as_bytes().to_vec())]),
+    // Only one side changed the file, or both in the same way.
+    let settled = if mine_text == theirs_text {
+        Some((ChangedBy::Both, &mine_text))
+    } else if theirs_text == base_text {
+        Some((ChangedBy::Mine, &mine_text))
+    } else if mine_text == base_text {
+        Some((ChangedBy::Theirs, &theirs_text))
+    } else {
+        None
     };
-    let (base_source, mine_source, theirs_source) =
-        (single(&base_text), single(&mine_text), single(&theirs_text));
-    let comparison = compare_sources(Some(&base_source), &mine_source, &theirs_source, limits);
-    let whole = |next: &mut u32, prepared: &mut Prepared, why: ChoiceNeeded| {
-        let (choices, how) = whole_choice(
-            next,
-            &path,
-            why,
-            [
-                Some(base_text.clone()),
-                Some(mine_text.clone()),
-                Some(theirs_text.clone()),
-            ],
-        );
-        prepared.changes.clear();
+    if let Some((by, text)) = settled {
+        prepared.changes = vec![PlanChange {
+            place: DiffPlace::File { path: path.clone() },
+            by,
+        }];
+        prepared.how = How::Fixed(Some(text.clone()));
+        return prepared;
+    }
+    if let Some(combined) = combine(&path, [&base_text, &mine_text, &theirs_text], *next, limits) {
+        *next = combined.next;
+        prepared.changes = combined.changes;
+        prepared.choices = combined.choices;
+        prepared.how = How::Units(combined.composer);
+    } else {
+        let texts = [Some(base_text), Some(mine_text), Some(theirs_text)];
+        let (choices, how) = whole_choice(next, &path, ChoiceNeeded::Both, texts);
         prepared.choices = choices;
         prepared.how = how;
-    };
-    let mut units: Vec<(&DiffPlace, ChangedBy)> = Vec::new();
-    let mut settled: Option<ChangedBy> = None;
-    for difference in &comparison.differences {
-        match (&difference.place, difference.outcome) {
-            (DiffPlace::Field { field, .. }, _) if field == "(file)" => {}
-            (DiffPlace::Field { .. } | DiffPlace::Section { .. }, outcome) => {
-                units.push((&difference.place, outcome));
-            }
-            (_, ChangedBy::Conflict(why)) => {
-                whole(next, &mut prepared, why);
-                return prepared;
-            }
-            (_, outcome) => settled = Some(outcome),
-        }
     }
-    if units.is_empty() {
-        // Nothing but bytes that the fields do not show: the side that
-        // changed them, or this computer's text if both did the same.
-        let text = if settled == Some(ChangedBy::Theirs) {
-            theirs_text
-        } else {
-            mine_text
-        };
-        prepared.changes = settled
-            .map(|by| PlanChange {
-                place: DiffPlace::File { path: path.clone() },
-                by,
-            })
-            .into_iter()
-            .collect();
-        prepared.how = How::Fixed(Some(text));
-        return prepared;
-    }
-    if settled.is_some() {
-        // A change that no field shows next to others: not combined.
-        whole(next, &mut prepared, ChoiceNeeded::Both);
-        return prepared;
-    }
-    let Some(combined) = combine(
-        &path,
-        &units,
-        [&base_text, &mine_text, &theirs_text],
-        [&mine_source, &theirs_source],
-        *next,
-        limits,
-    ) else {
-        whole(next, &mut prepared, ChoiceNeeded::Both);
-        return prepared;
-    };
-    *next = combined.next;
-    prepared.changes = combined.changes;
-    prepared.choices = combined.choices;
-    prepared.how = How::Units(combined.composer);
     prepared
 }
 
@@ -811,101 +877,166 @@ struct Combined {
     next: u32,
 }
 
-/// Builds the composer of a file from the places that the comparison found,
-/// or `None` when the file cannot be split safely or a text it builds does
-/// not read back as the values that were chosen: the whole file is then one
-/// choice. `texts` are the base's, this computer's and the remote's, and
-/// `sources` the last two as the comparison read them.
-fn combine(
-    path: &str,
-    units: &[(&DiffPlace, ChangedBy)],
-    texts: [&str; 3],
-    sources: [&Memory; 2],
-    first_id: u32,
-    limits: &Limits,
-) -> Option<Combined> {
-    let [base_text, mine_text, theirs_text] = texts;
-    let [mine_source, theirs_source] = sources;
-    let kind = match units[0].0 {
-        DiffPlace::Section { .. } => TextKind::Note,
-        _ if std::path::Path::new(path)
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("md")) =>
-        {
-            TextKind::Procedure
-        }
-        _ => TextKind::Yaml,
+/// Builds the composer of a file, or `None` when it cannot be split or
+/// ordered safely, or a text it builds does not read back as the values that
+/// were chosen: the whole file is then one choice. `texts` are the base's,
+/// this computer's and the remote's.
+fn combine(path: &str, texts: [&str; 3], first_id: u32, limits: &Limits) -> Option<Combined> {
+    let single = |text: &str| Memory {
+        files: BTreeMap::from([(path.to_owned(), text.as_bytes().to_vec())]),
     };
-    let mixed = units
-        .iter()
-        .any(|(place, _)| matches!(place, DiffPlace::Section { .. }) != (kind == TextKind::Note));
-    let (Some(mine_parts), Some(theirs_parts), Some(base_parts), false) = (
-        Parts::of(kind, mine_text),
-        Parts::of(kind, theirs_text),
-        Parts::of(kind, base_text),
-        mixed,
-    ) else {
+    let sources = texts.map(single);
+    let [base_source, mine_source, theirs_source] = &sources;
+    let comparison = compare_sources(Some(base_source), mine_source, theirs_source, limits);
+    // The three must be one note, or one object with one id.
+    let note = !read_units(mine_source, limits).notes.is_empty();
+    let [base_unit, mine_unit, theirs_unit] = sources
+        .each_ref()
+        .map(|source| only_unit(note, read_units(source, limits)));
+    let ((base_id, _), (id, mine_values), (theirs_id, theirs_values)) =
+        (base_unit?, mine_unit?, theirs_unit?);
+    if base_id != id || theirs_id != id {
         return None;
+    }
+    let kind = if note {
+        TextKind::Note
+    } else if std::path::Path::new(path)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+    {
+        TextKind::Procedure
+    } else {
+        TextKind::Yaml
     };
-    let values = |source: &Memory| -> Option<BTreeMap<String, String>> {
-        let found = read_units(source, limits);
-        match kind {
-            TextKind::Note => found.notes.into_values().next(),
-            _ => found.objects.into_values().next(),
+    let split = |text: &str| Parts::of(kind, text).filter(|parts| parts.joined() == text);
+    let [base_text, mine_text, theirs_text] = texts;
+    let (base, mine, theirs) = (split(base_text)?, split(mine_text)?, split(theirs_text)?);
+    if !repeats_are_clear(&base, &mine, &theirs) {
+        return None;
+    }
+
+    // Who changed what belongs to no field or section: the text around
+    // them and their order.
+    let mut around: Vec<ChangedBy> = Vec::new();
+    let mut side_of = |base: &str, mine_text: &str, theirs_text: &str| {
+        let by = block_change(Some(base), Some(mine_text), Some(theirs_text));
+        match by {
+            Some(ChangedBy::Conflict(_)) => None,
+            Some(ChangedBy::Theirs) => {
+                around.push(ChangedBy::Theirs);
+                Some(theirs_text.to_owned())
+            }
+            _ => {
+                around.extend(by);
+                Some(mine_text.to_owned())
+            }
         }
     };
-    let mut composer = Composer {
-        path: path.to_owned(),
-        kind,
-        mine: mine_parts,
-        theirs: theirs_parts,
-        outcomes: BTreeMap::new(),
-        ids: BTreeMap::new(),
-        mine_values: values(mine_source)?,
-        theirs_values: values(theirs_source)?,
-        limits: limits.clone(),
-    };
+    let head = side_of(&base.head, &mine.head, &theirs.head)?;
+    let divider = side_of(&base.divider, &mine.divider, &theirs.divider)?;
+    let (front, front_moved) = combined_order(&base.front, &mine.front, &theirs.front)?;
+    let (body, body_moved) = combined_order(&base.body, &mine.body, &theirs.body)?;
+    around.extend(front_moved);
+    around.extend(body_moved);
+
+    // The values that the comparison found to differ, by field or section.
+    let mut values: BTreeMap<&str, ChangedBy> = BTreeMap::new();
+    for difference in &comparison.differences {
+        match &difference.place {
+            DiffPlace::Field { field, .. } if field != "(file)" => {
+                values.insert(field, difference.outcome);
+            }
+            DiffPlace::Section { heading, .. } => {
+                values.insert(heading, difference.outcome);
+            }
+            _ => {}
+        }
+    }
+    let keys: BTreeSet<&String> = [&base, &mine, &theirs]
+        .iter()
+        .flat_map(|parts| parts.front.iter().chain(&parts.body))
+        .map(|(key, _)| key)
+        .collect();
+
+    let mut outcomes = BTreeMap::new();
+    let mut ids = BTreeMap::new();
     let mut changes = Vec::new();
     let mut choices = Vec::new();
-    let mut ids = first_id;
-    for (place, outcome) in units {
-        let outcome = *outcome;
-        let key = match place {
-            DiffPlace::Field { field, .. } => field.clone(),
-            DiffPlace::Section { heading, .. } => heading.clone(),
-            _ => continue,
+    let mut next = first_id;
+    for key in keys {
+        let written = block_change(base.unit(key), mine.unit(key), theirs.unit(key));
+        // A value both sides changed differently is a choice whatever the
+        // text says; otherwise the text as written decides.
+        let outcome = match (values.get(key.as_str()), written) {
+            (Some(&conflict @ ChangedBy::Conflict(_)), _) => conflict,
+            (_, Some(written)) => written,
+            (Some(&value), None) => value,
+            (None, None) => continue,
         };
-        composer.outcomes.insert(key.clone(), outcome);
-        if let ChangedBy::Conflict(why) = outcome {
-            let show = |parts: &Parts| parts.unit(&key).map(|t| t.trim_end().to_owned());
-            choices.push(PlanChoice {
-                id: ids,
-                place: (*place).clone(),
-                why,
-                base: show(&base_parts),
-                mine: show(&composer.mine),
-                theirs: show(&composer.theirs),
-            });
-            composer.ids.insert(key, ids);
-            ids += 1;
+        let place = if note {
+            DiffPlace::Section {
+                path: path.to_owned(),
+                heading: key.clone(),
+            }
         } else {
+            DiffPlace::Field {
+                id: id.clone(),
+                field: key.clone(),
+            }
+        };
+        outcomes.insert(key.clone(), outcome);
+        if let ChangedBy::Conflict(why) = outcome {
+            let show = |parts: &Parts| parts.unit(key).map(|t| t.trim_end().to_owned());
+            choices.push(PlanChoice {
+                id: next,
+                place,
+                why,
+                base: show(&base),
+                mine: show(&mine),
+                theirs: show(&theirs),
+            });
+            ids.insert(key.clone(), next);
+            next += 1;
+        } else {
+            changes.push(PlanChange { place, by: outcome });
+        }
+    }
+    for by in [ChangedBy::Mine, ChangedBy::Theirs, ChangedBy::Both] {
+        if around.contains(&by) {
             changes.push(PlanChange {
-                place: (*place).clone(),
-                by: outcome,
+                place: DiffPlace::File {
+                    path: path.to_owned(),
+                },
+                by,
             });
         }
     }
+    let composer = Composer {
+        path: path.to_owned(),
+        kind,
+        mine,
+        theirs,
+        head,
+        divider,
+        front,
+        body,
+        outcomes,
+        ids,
+        mine_values,
+        theirs_values,
+        limits: limits.clone(),
+    };
     // The text must read back as the chosen values, whatever is chosen.
-    let ids_all: Vec<u32> = composer.ids.values().copied().collect();
-    let every = |side: PlanSide| ids_all.iter().map(|id| (*id, side)).collect();
-    if !(composer.holds(&every(PlanSide::Mine)) && composer.holds(&every(PlanSide::Theirs))) {
-        return None;
+    let all: Vec<u32> = composer.ids.values().copied().collect();
+    for side in [PlanSide::Mine, PlanSide::Theirs] {
+        let picks = all.iter().map(|id| (*id, side)).collect();
+        composer.checked(&picks).ok()?;
     }
     Some(Combined {
         composer: Box::new(composer),
         changes,
         choices,
-        next: ids,
+        next,
     })
 }
 
@@ -964,51 +1095,48 @@ impl GitWorkspace {
             return Err(GitError::PlanChanged);
         }
         let picks: BTreeMap<u32, PlanSide> = picks.iter().copied().collect();
-        let (results, texts, missing) = Self::resolve_all(&prepared, &picks);
-        let problems = if missing.is_empty() {
-            self.check_merged(&texts, limits)?
+        let resolved = Self::resolve_all(&prepared, &picks);
+        let problems = if resolved.missing.is_empty() && resolved.unfit.is_empty() {
+            self.check_merged(&resolved.texts, limits)?
         } else {
             Vec::new()
         };
         Ok(MergePreview {
-            missing,
+            missing: resolved.missing,
+            unfit: resolved.unfit,
             problems,
-            results,
+            results: resolved.results,
         })
     }
 
-    #[allow(clippy::type_complexity)]
-    fn resolve_all(
-        prepared: &[Prepared],
-        picks: &BTreeMap<u32, PlanSide>,
-    ) -> (Vec<PlanResult>, BTreeMap<String, Option<String>>, Vec<u32>) {
-        let mut results = Vec::new();
-        let mut texts = BTreeMap::new();
-        let mut missing = Vec::new();
+    fn resolve_all(prepared: &[Prepared], picks: &BTreeMap<u32, PlanSide>) -> Resolved {
+        let mut all = Resolved::default();
         for file in prepared {
             if file.manual.is_some() {
                 continue;
             }
-            match file.resolve(picks) {
+            let outcome = match file.resolve(picks) {
                 Ok(text) => {
-                    results.push(PlanResult {
-                        path: file.path.clone(),
-                        outcome: text.clone().map_or(PlanOutcome::Deleted, PlanOutcome::Text),
-                    });
-                    texts.insert(file.path.clone(), text);
+                    all.texts.insert(file.path.clone(), text.clone());
+                    text.map_or(PlanOutcome::Deleted, PlanOutcome::Text)
                 }
-                Err(ids) => {
-                    missing.extend(ids);
-                    results.push(PlanResult {
-                        path: file.path.clone(),
-                        outcome: PlanOutcome::Open,
-                    });
+                Err(NoText::Missing(ids)) => {
+                    all.missing.extend(ids);
+                    PlanOutcome::Open
                 }
-            }
+                Err(NoText::Unfit) => {
+                    all.unfit.push(file.path.clone());
+                    PlanOutcome::Open
+                }
+            };
+            all.results.push(PlanResult {
+                path: file.path.clone(),
+                outcome,
+            });
         }
-        missing.sort_unstable();
-        missing.dedup();
-        (results, texts, missing)
+        all.missing.sort_unstable();
+        all.missing.dedup();
+        all
     }
 
     /// Leyline's check on the workspace as it will be after the merge:
@@ -1044,7 +1172,7 @@ impl GitWorkspace {
 
     /// Finish: the person confirmed the plan with these choices. Before
     /// anything is written the plan must be the current one, every choice
-    /// made, every file that is not Leyline's resolved, and the check must
+    /// made and fitting the others, every file that is not Leyline's resolved, and the check must
     /// pass on the merged result. Then each file is written and marked
     /// resolved, and the merge is committed ([`GitWorkspace::finish_merge`]).
     /// Returns the new HEAD.
@@ -1052,7 +1180,7 @@ impl GitWorkspace {
     /// # Errors
     ///
     /// [`GitError::PlanChanged`], [`GitError::ChoicesMissing`],
-    /// [`GitError::Unresolved`] for a file left to resolve by hand,
+    /// [`GitError::ChoicesDoNotFit`], [`GitError::Unresolved`] for a file left to resolve by hand,
     /// [`GitError::CheckFailed`]. Nothing is written for any of these. A
     /// failure while writing leaves the merge in progress, with the files
     /// written so far resolved, so the person can look again or abort.
@@ -1068,7 +1196,12 @@ impl GitWorkspace {
             return Err(GitError::PlanChanged);
         }
         let picks: BTreeMap<u32, PlanSide> = picks.iter().copied().collect();
-        let (_, texts, missing) = Self::resolve_all(&prepared, &picks);
+        let Resolved {
+            texts,
+            missing,
+            unfit,
+            ..
+        } = Self::resolve_all(&prepared, &picks);
         if !missing.is_empty() {
             let paths = prepared
                 .iter()
@@ -1079,6 +1212,9 @@ impl GitWorkspace {
                 ids: missing,
                 paths,
             });
+        }
+        if !unfit.is_empty() {
+            return Err(GitError::ChoicesDoNotFit { paths: unfit });
         }
         let left: Vec<String> = prepared
             .iter()

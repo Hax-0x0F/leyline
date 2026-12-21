@@ -91,7 +91,8 @@ bytes, and nothing was overwritten. It also says:
 - `written` and `kept`: a rare race, as for notes. Another program changed the file between the check and the exchange, and the exchange back failed. The new version is then in place, and the other one is kept under the temporary name.
 
 The same comparison (`compare_sources`, for any three sources) merges the
-conflicts of a git workspace by object and field ([Git](git.md#merging-by-object-and-field)).
+conflicts of a git workspace by object and field ([Git](git.md#merging-by-object-and-field)),
+which next to it compares each field and section as written.
 `compare_versions(base, mine, theirs, &limits)` compares **objects by id and
 top-level field**, so a moved object file is still the same object, and its
 path is the field `(file)`. **Markdown is compared by section:** the text
@@ -106,8 +107,9 @@ Without a base, whole objects and notes are compared, and every difference
 needs a choice. A change that no field or section shows, such as a YAML
 comment, is reported for the whole object or note. An object or note added
 on both sides with the same fields or sections but other bytes is a
-`Conflict` (`Both`), as taking either side would drop the other's bytes. Nothing is combined: the
-person reviews the result before it is saved.
+`Conflict` (`Both`), as taking either side would drop the other's bytes. A side that changed a
+field or section and also a comment elsewhere in the same object is listed for the field or
+section only. Nothing is combined: the person reviews the result before it is saved.
 
 ### The store
 

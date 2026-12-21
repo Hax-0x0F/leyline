@@ -327,6 +327,41 @@ fn three<T: PartialEq>(
     }))
 }
 
+/// The same rule for one block of a text exactly as written: a field with its
+/// comments, or a section. A merge uses it next to the comparison of values,
+/// so that a change that no value shows, such as a YAML comment, is never
+/// dropped. Blank lines at the end of a block are not a change of it when
+/// both sides differ from the base: they move to the block before when one
+/// is added after it.
+#[cfg(feature = "git")]
+pub(crate) fn block_change(
+    base: Option<&str>,
+    mine: Option<&str>,
+    theirs: Option<&str>,
+) -> Option<ChangedBy> {
+    match three(base.as_ref(), mine.as_ref(), theirs.as_ref()) {
+        Some(ChangedBy::Conflict(_)) => {
+            let [base, mine, theirs] =
+                [base, mine, theirs].map(|block| block.map(without_blank_end));
+            // Only blank lines differ from the base on both sides: either.
+            three(base.as_ref(), mine.as_ref(), theirs.as_ref()).or(Some(ChangedBy::Both))
+        }
+        outcome => outcome,
+    }
+}
+
+/// A block without the blank lines at its end and its last line break.
+#[cfg(feature = "git")]
+pub(crate) fn without_blank_end(block: &str) -> &str {
+    let blank: usize = block
+        .split_inclusive('\n')
+        .rev()
+        .take_while(|line| line.trim().is_empty())
+        .map(str::len)
+        .sum();
+    block[..block.len() - blank].trim_end_matches(['\n', '\r'])
+}
+
 /// Compares the parts of one unit (fields of an object, sections of a
 /// note) that is in at least one version.
 fn units<'a, F>(

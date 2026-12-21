@@ -787,37 +787,397 @@ fn a_file_added_on_both_sides_is_one_choice_for_the_whole_file() {
 }
 
 #[test]
-fn a_comment_next_to_a_field_change_is_one_choice_for_the_whole_file() {
-    // A YAML comment shows in no field, so it cannot be combined with the
-    // other side's change in the same object without a look.
-    let m = conflict(
-        &[],
-        &[replace(
-            ROUTER,
-            "address: 192.0.2.1\n",
-            "# the management address\naddress: 192.0.2.1\n",
-        )],
-        &[replace(
+fn a_comment_on_a_field_the_other_side_changed_needs_a_choice() {
+    // A YAML comment shows in no value. The other side changed the value of
+    // the same field, so taking either would drop something: a choice, also
+    // when the side with the comment changed another field too.
+    const COMMENT: &str = "# the management address\naddress: 192.0.2.1\n";
+    let commented = || {
+        [
+            replace(ROUTER, "address: 192.0.2.1\n", COMMENT),
+            replace(ROUTER, "tags: [core, edge]\n", "tags: [core, edge, lab]\n"),
+        ]
+    };
+    let changed = || {
+        [replace(
             ROUTER,
             "address: 192.0.2.1\n",
             "address: 192.0.2.9\n",
+        )]
+    };
+    for mine_comments in [true, false] {
+        let m = if mine_comments {
+            conflict(&[], &commented(), &changed())
+        } else {
+            conflict(&[], &changed(), &commented())
+        };
+        let plan = m.plan();
+        let file = &plan.files[0];
+        assert_eq!(file.choices.len(), 1, "{file:?}");
+        let choice = &file.choices[0];
+        assert_eq!(field(&choice.place), Some("address"));
+        let (with, without) = if mine_comments {
+            (&choice.mine, &choice.theirs)
+        } else {
+            (&choice.theirs, &choice.mine)
+        };
+        assert_eq!(with.as_deref(), Some(COMMENT.trim_end()));
+        assert_eq!(without.as_deref(), Some("address: 192.0.2.9"));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Changes that show in no value: comments and spelling
+// ---------------------------------------------------------------------------
+
+/// Sections to change one by one. A change to the last one and a section
+/// added after it make git stop.
+const NOTE_LOG: &str = "# Router01\nIntro line.\n## Uplink\nThe uplink is on ether1.\n## Access\nUse the bastion.\n## Log\nNothing yet.\n";
+
+/// One place where a change shows in no value: a YAML comment, or spaces at
+/// the end of a section's last line.
+struct Hidden {
+    name: &'static str,
+    path: &'static str,
+    from: &'static str,
+    /// `from` with one hidden change, and with another one.
+    one: &'static str,
+    other: &'static str,
+    /// The field or section of the choice; `None` for the whole file.
+    place: Option<&'static str>,
+}
+
+const HIDDEN: [Hidden; 5] = [
+    Hidden {
+        name: "head",
+        path: ROUTER,
+        from: "schema: leyline/v0\n",
+        one: "# ONE\nschema: leyline/v0\n",
+        other: "# OTHER\nschema: leyline/v0\n",
+        place: None,
+    },
+    Hidden {
+        name: "field",
+        path: ROUTER,
+        from: "name: router01\n",
+        one: "# ONE do not reboot\nname: router01\n",
+        other: "# OTHER\nname: router01\n",
+        place: Some("name"),
+    },
+    Hidden {
+        name: "procedure field",
+        path: PROCEDURE,
+        from: "title: Check a failed VPN tunnel\n",
+        one: "# ONE\ntitle: Check a failed VPN tunnel\n",
+        other: "# OTHER\ntitle: Check a failed VPN tunnel\n",
+        place: Some("title"),
+    },
+    Hidden {
+        name: "procedure section",
+        path: PROCEDURE,
+        from: "The cause is known.\n",
+        one: "The cause is known.  \n",
+        other: "The cause is known.\t\n",
+        place: Some("(body) ## Expected result"),
+    },
+    Hidden {
+        name: "note section",
+        path: NOTE,
+        from: "The uplink is on ether1.\n",
+        one: "The uplink is on ether1.  \n",
+        other: "The uplink is on ether1.\t\n",
+        place: Some("## Uplink"),
+    },
+];
+
+/// The changes of values next to the hidden one, which make git stop: this
+/// computer's and the remote's, as (from, to).
+fn visible(path: &str) -> [(&'static str, &'static str); 2] {
+    match path {
+        ROUTER => [
+            ("address: 192.0.2.1\n", "address: 192.0.2.7\n"),
+            ("tags: [core, edge]\n", "tags: [core, edge, lab]\n"),
+        ],
+        PROCEDURE => [
+            ("effect: read\n", "effect: change\n"),
+            ("owner: Network team\n", "owner: Field team\n"),
+        ],
+        _ => [
+            ("Nothing yet.\n", "Rebooted once.\n"),
+            ("Nothing yet.\n", "Nothing yet.\n## Contacts\nCall Bob.\n"),
+        ],
+    }
+}
+
+/// A conflict with `mine` and `theirs` as the hidden change of each side.
+fn hidden_conflict(h: &Hidden, mine: Option<&'static str>, theirs: Option<&'static str>) -> Merge {
+    let [(mine_from, mine_to), (theirs_from, theirs_to)] = visible(h.path);
+    let mut ours = vec![replace(h.path, mine_from, mine_to)];
+    let mut remote = vec![replace(h.path, theirs_from, theirs_to)];
+    ours.extend(mine.map(|to| replace(h.path, h.from, to)));
+    remote.extend(theirs.map(|to| replace(h.path, h.from, to)));
+    let base = if h.path == NOTE {
+        vec![write_all(NOTE, NOTE_LOG)]
+    } else {
+        Vec::new()
+    };
+    conflict(&base, &ours, &remote)
+}
+
+/// Finishes a plan without a choice: the hidden change is there once, and so
+/// are the changes of values of both sides.
+fn keeps_all(h: &Hidden, m: &Merge) {
+    let plan = m.plan();
+    assert_eq!(plan.choice_ids().len(), 0, "{}: {:?}", h.name, plan.files);
+    m.finish(&plan, &[]).expect(h.name);
+    let text = m.read(h.path);
+    assert_eq!(text.matches(h.one).count(), 1, "{}: {text}", h.name);
+    let [(_, mine), (from, theirs)] = visible(h.path);
+    // The remote's change of a note is what it added after the line.
+    let theirs = match theirs.strip_prefix(from) {
+        Some(added) if h.path == NOTE => added,
+        _ => theirs,
+    };
+    for to in [mine, theirs] {
+        assert!(text.contains(to), "{}: {to:?} in {text}", h.name);
+    }
+}
+
+#[test]
+fn a_hidden_change_of_the_remote_is_kept() {
+    for h in &HIDDEN {
+        keeps_all(h, &hidden_conflict(h, None, Some(h.one)));
+    }
+}
+
+#[test]
+fn a_hidden_change_of_this_computer_is_kept() {
+    for h in &HIDDEN {
+        keeps_all(h, &hidden_conflict(h, Some(h.one), None));
+    }
+}
+
+#[test]
+fn the_same_hidden_change_on_both_sides_is_kept_once() {
+    for h in &HIDDEN {
+        keeps_all(h, &hidden_conflict(h, Some(h.one), Some(h.one)));
+    }
+}
+
+#[test]
+fn different_hidden_changes_need_a_choice() {
+    for h in &HIDDEN {
+        for (side, kept, dropped) in [
+            (PlanSide::Mine, h.one, h.other),
+            (PlanSide::Theirs, h.other, h.one),
+        ] {
+            let m = hidden_conflict(h, Some(h.one), Some(h.other));
+            let before = m.unmerged();
+            let plan = m.plan();
+            let choices = &plan.files[0].choices;
+            assert_eq!(choices.len(), 1, "{}: {choices:?}", h.name);
+            let choice = &choices[0];
+            match h.place {
+                None => assert!(matches!(choice.place, DiffPlace::File { .. })),
+                Some(place) => assert_eq!(
+                    field(&choice.place).or_else(|| heading(&choice.place)),
+                    Some(place),
+                    "{}",
+                    h.name
+                ),
+            }
+            assert!(matches!(
+                m.finish(&plan, &[]),
+                Err(GitError::ChoicesMissing { .. })
+            ));
+            m.untouched(&before);
+            m.finish(&plan, &[(choice.id, side)]).expect(h.name);
+            let text = m.read(h.path);
+            assert_eq!(text.matches(kept).count(), 1, "{}: {text}", h.name);
+            assert!(!text.contains(dropped), "{}: {text}", h.name);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The order of fields and sections
+// ---------------------------------------------------------------------------
+
+/// `tags` moved above `name`.
+fn tags_first() -> [Change; 2] {
+    [
+        replace(ROUTER, "tags: [core, edge]\n", ""),
+        replace(
+            ROUTER,
+            "name: router01\n",
+            "tags: [core, edge]\nname: router01\n",
+        ),
+    ]
+}
+
+fn new_address() -> [Change; 1] {
+    [replace(
+        ROUTER,
+        "address: 192.0.2.1\n",
+        "address: 192.0.2.7\n",
+    )]
+}
+
+#[test]
+fn an_order_that_one_side_changed_is_kept() {
+    for mine_moves in [true, false] {
+        let m = if mine_moves {
+            conflict(&[], &tags_first(), &new_address())
+        } else {
+            conflict(&[], &new_address(), &tags_first())
+        };
+        let plan = m.plan();
+        assert_eq!(plan.choice_ids().len(), 0, "{:?}", plan.files);
+        m.finish(&plan, &[]).expect("finish");
+        let text = m.read(ROUTER);
+        assert!(
+            text.contains("tags: [core, edge]\nname: router01\n"),
+            "{text}"
+        );
+        assert_eq!(text.matches("tags:").count(), 1);
+        assert!(text.contains("address: 192.0.2.7\n"));
+        m.merged_workspace_is_valid();
+    }
+}
+
+fn one_whole_choice(m: &Merge) -> (MergePlan, u32) {
+    let plan = m.plan();
+    let choices = &plan.files[0].choices;
+    assert_eq!(choices.len(), 1, "{choices:?}");
+    assert!(
+        matches!(choices[0].place, DiffPlace::File { .. }),
+        "{choices:?}"
+    );
+    let id = choices[0].id;
+    (plan, id)
+}
+
+#[test]
+fn orders_that_cannot_be_combined_are_one_choice_for_the_whole_file() {
+    // Both sides moved fields, in different ways.
+    let address_first = [
+        replace(ROUTER, "address: 192.0.2.1\n", ""),
+        replace(
+            ROUTER,
+            "name: router01\n",
+            "address: 192.0.2.1\nname: router01\n",
+        ),
+    ];
+    one_whole_choice(&conflict(&[], &tags_first(), &address_first));
+    // One side moved a field and the other added one.
+    let added = [replace(
+        ROUTER,
+        "address: 192.0.2.1\n",
+        "address: 192.0.2.1\ndescription: Edge router\n",
+    )];
+    let m = conflict(&[], &added, &tags_first());
+    let (plan, id) = one_whole_choice(&m);
+    m.finish(&plan, &[(id, PlanSide::Theirs)]).expect("finish");
+    let text = m.read(ROUTER);
+    assert!(text.contains("tags: [core, edge]\nname: router01\n"));
+    assert!(!text.contains("description:"));
+}
+
+#[test]
+fn moved_sections_of_a_note_stay_moved() {
+    const MOVED: &str = "## Log\nNothing yet.\n## Access\nUse the bastion.\n";
+    // The composer sets apart a section that ended its file, so there may
+    // be a blank line before "## Access".
+    let m = conflict(
+        &[write_all(NOTE, NOTE_LOG)],
+        &[replace(NOTE, "Nothing yet.\n", "Rebooted once.\n")],
+        &[replace(
+            NOTE,
+            "## Access\nUse the bastion.\n## Log\nNothing yet.\n",
+            MOVED,
         )],
     );
     let plan = m.plan();
-    let file = &plan.files[0];
-    assert_eq!(file.choices.len(), 1, "{file:?}");
-    assert!(matches!(file.choices[0].place, DiffPlace::File { .. }));
+    assert_eq!(plan.choice_ids().len(), 0, "{:?}", plan.files);
+    m.finish(&plan, &[]).expect("finish");
+    let text = m.read(NOTE);
     assert!(
-        file.choices[0]
-            .mine
-            .as_deref()
-            .is_some_and(|t| t.contains("# the management"))
+        text.contains("## Log\nRebooted once.\n\n## Access\nUse the bastion."),
+        "{text}"
     );
+    assert_eq!(text.matches("## Log").count(), 1);
+}
+
+#[test]
+fn repeated_headings_that_both_sides_changed_are_one_choice() {
+    const TWICE: &str = "# T\n## Step\none\n## Step\ntwo\n";
+    let m = conflict(
+        &[write_all(NOTE, TWICE)],
+        &[replace(
+            NOTE,
+            "## Step\none\n",
+            "## Step\nnew\n## Step\none\n",
+        )],
+        &[replace(NOTE, "one\n", "one, checked\n")],
+    );
+    one_whole_choice(&m);
+}
+
+// ---------------------------------------------------------------------------
+// The text for the choices actually made
+// ---------------------------------------------------------------------------
+
+#[test]
+fn choices_that_do_not_fit_together_write_nothing() {
+    // The remote's text of "## B" opens a code block and never closes it,
+    // which swallows "## C". With all of one side that is fine; the
+    // remote's "## B" before this computer's "## C" is not.
+    let m = conflict(
+        &[write_all(NOTE, "# T\nintro\n## B\none\n## C\ntwo\n")],
+        &[
+            replace(NOTE, "one\n", "one mine\n"),
+            replace(NOTE, "two\n", "two mine\n"),
+        ],
+        &[replace(
+            NOTE,
+            "one\n## C\ntwo\n",
+            "one theirs\n```\ncode\n## C\ntwo theirs\n",
+        )],
+    );
+    let before = m.unmerged();
+    let plan = m.plan();
+    let choices = &plan.files[0].choices;
+    let id = |wanted: &str| {
+        choices
+            .iter()
+            .find(|c| heading(&c.place) == Some(wanted))
+            .expect(wanted)
+            .id
+    };
+    let mixed = [(id("## B"), PlanSide::Theirs), (id("## C"), PlanSide::Mine)];
+    let preview = m
+        .workspace()
+        .merge_preview(&plan.token, &mixed, &Limits::default())
+        .expect("preview");
+    assert_eq!(preview.unfit, [NOTE]);
+    assert_eq!(preview.missing.len(), 0);
+    assert_eq!(preview.results[0].outcome, PlanOutcome::Open);
+    assert!(!preview.can_finish());
+    match m.finish(&plan, &mixed) {
+        Err(GitError::ChoicesDoNotFit { paths }) => assert_eq!(paths, [NOTE]),
+        other => panic!("{other:?}"),
+    }
+    m.untouched(&before);
+    // One side for every place fits.
+    let theirs = [
+        (id("## B"), PlanSide::Theirs),
+        (id("## C"), PlanSide::Theirs),
+    ];
+    m.finish(&plan, &theirs).expect("finish");
+    let text = m.read(NOTE);
     assert!(
-        file.choices[0]
-            .theirs
-            .as_deref()
-            .is_some_and(|t| t.contains("192.0.2.9"))
+        text.contains("one theirs") && !text.contains("two mine"),
+        "{text}"
     );
 }
 

@@ -205,7 +205,7 @@ pub enum MergeResultKind {
     Text,
     /// The file is deleted.
     Deleted,
-    /// A choice is missing.
+    /// A choice is missing, or the choices do not fit together.
     Open,
 }
 
@@ -225,11 +225,14 @@ pub struct MergeResultInfo {
 pub struct MergePreviewInfo {
     /// The choices that are not made.
     pub missing: Vec<u32>,
+    /// Files whose choices do not fit together. The person chooses
+    /// differently in them, such as one side for every place.
+    pub unfit: Vec<String>,
     /// Errors of Leyline's check in the merged files. They block Finish.
     pub problems: Vec<MergeProblemInfo>,
     /// The resolved files.
     pub results: Vec<MergeResultInfo>,
-    /// Every choice is made and the check passes.
+    /// Every choice is made and fits the others, and the check passes.
     pub can_finish: bool,
 }
 
@@ -334,6 +337,7 @@ impl GitRepo {
         let can_finish = preview.can_finish();
         Ok(MergePreviewInfo {
             missing: preview.missing,
+            unfit: preview.unfit,
             problems: preview
                 .problems
                 .into_iter()
@@ -371,7 +375,8 @@ impl GitRepo {
     /// # Errors
     ///
     /// `SheetOutOfDate` for a plan that changed, `Unresolved` for files
-    /// with a choice missing or left to resolve by hand, `CheckFailed`
+    /// with a choice missing, choices that do not fit together or left to
+    /// resolve by hand, `CheckFailed`
     /// with the problems that block Finish.
     pub fn finish_merge_plan(
         &self,

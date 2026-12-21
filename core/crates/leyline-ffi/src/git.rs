@@ -633,10 +633,11 @@ impl From<GitError> for GitFailure {
                 GitFailure::MergeAttribute { path, attribute }
             }
             GitError::MarkersRemain { path, line } => GitFailure::MarkersRemain { path, line },
-            // A missing choice leaves its files unresolved.
-            GitError::Unresolved { paths } | GitError::ChoicesMissing { paths, .. } => {
-                GitFailure::Unresolved { paths }
-            }
+            // A missing choice, or choices that do not fit together, leave
+            // their files unresolved; the preview says which it is.
+            GitError::Unresolved { paths }
+            | GitError::ChoicesMissing { paths, .. }
+            | GitError::ChoicesDoNotFit { paths } => GitFailure::Unresolved { paths },
             GitError::CheckFailed(problems) => GitFailure::CheckFailed {
                 problems: problems.into_iter().map(MergeProblemInfo::from).collect(),
             },

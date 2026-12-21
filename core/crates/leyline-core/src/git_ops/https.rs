@@ -10,6 +10,9 @@
 //! empty list of credential helpers, so it keeps nothing, and with the one
 //! protocol `https`.
 //!
+//! No `~/.netrc` entry goes instead of the token: `HOME` of the call is
+//! `/dev/null`.
+//!
 //! The token reaches git only for one host, by four separate checks:
 //!
 //! 1. the keeper is asked for the host of the URL that git is given, and
@@ -204,6 +207,11 @@ impl HttpsPlan {
                 self.authority.clone(),
             ),
             ("LEYLINE_ASKPASS_GIT_USER".to_owned(), self.user.clone()),
+            // git lets libcurl use `~/.netrc`, and an entry there for the
+            // host would go instead of the token. Without `HOME`, or with
+            // an empty one, libcurl looks up the home folder itself.
+            // Nothing is below `/dev/null`, so there is no such file.
+            ("HOME".to_owned(), "/dev/null".to_owned()),
             // The one protocol of this call: git follows nothing else.
             ("GIT_ALLOW_PROTOCOL".to_owned(), "https".to_owned()),
         ];

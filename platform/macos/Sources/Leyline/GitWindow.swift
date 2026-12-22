@@ -3,7 +3,7 @@ import LeylineFFI
 import LeylineKit
 import SwiftUI
 
-/// The git window of one workspace: the program, the remote and its key,
+/// The sync details window of one workspace (Sync › Sync Details): the program, the remote and its key,
 /// the author, the branch, changed files, and the commits not pulled and
 /// not pushed; Fetch, Pull, Commit… and Push…. Warnings and refusals are
 /// text, never only colour or an icon (ADR 0020).
@@ -29,10 +29,10 @@ struct GitWindowView: View {
                         author
                         branch(status)
                         changes(status)
-                        commits(LGf("Not pushed (%lld)", Int64(status.notPushedCount)), status.notPushed,
-                                total: status.notPushedCount, empty: LG("Every commit is on the remote."), id: "git.notPushed")
-                        commits(LGf("Not pulled, as of the last fetch (%lld)", Int64(status.notPulledCount)), status.notPulled,
-                                total: status.notPulledCount, empty: LG("No commits from the remote wait, as of the last fetch."), id: "git.notPulled")
+                        commits(LGf("Not sent (%lld)", Int64(status.notPushedCount)), status.notPushed,
+                                total: status.notPushedCount, empty: LG("Everything here is on the server."), id: "git.notPushed")
+                        commits(LGf("From others, not here yet (%lld)", Int64(status.notPulledCount)), status.notPulled,
+                                total: status.notPulledCount, empty: LG("Nothing from others waits, as of the last check."), id: "git.notPulled")
                     }
                 }
                 .padding(20)
@@ -48,7 +48,7 @@ struct GitWindowView: View {
 
     private var program: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(LGf("Git in %@", model.workspaceName)).font(.title3.weight(.semibold))
+            Text(LGf("Sync details for %@", model.workspaceName)).font(.title3.weight(.semibold))
             if let version = model.version, let path = GitPlace.git {
                 Text(LGf("%@ at %@", D(version.text), D(path)))
                     .foregroundStyle(.secondary)
@@ -76,6 +76,9 @@ struct GitWindowView: View {
                         Label(refusal, systemImage: "nosign")
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("git.remote.refusal")
+                    } else if let url = remote.url, GitHTTPS.isHTTPS(url) {
+                        GitTokenRow(url: url, model: model)
+                        readers(remote)
                     } else if remote.url != nil {
                         LabeledContent(LG("Key")) {
                             HStack {
@@ -104,39 +107,44 @@ struct GitWindowView: View {
                                 }
                             }
                         }
-                        LabeledContent(LG("Who reads it")) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                if editingAudience {
-                                    HStack {
-                                        TextField(LG("For example: the network team, and the backup server"), text: $audience)
-                                            .accessibilityLabel(LG("Who reads this remote"))
-                                            .accessibilityIdentifier("git.audience.field")
-                                        Button(LG("Save")) {
-                                            editingAudience = false
-                                            Task { await model.setAudience(audience) }
-                                        }
-                                        Button(LG("Cancel")) { editingAudience = false }
-                                    }
-                                } else {
-                                    HStack {
-                                        Text(remote.audience.map(D) ?? LG("Not described."))
-                                            .foregroundStyle(remote.audience == nil ? .secondary : .primary)
-                                        Spacer()
-                                        Button(LG("Describe…")) {
-                                            audience = remote.audience ?? ""
-                                            editingAudience = true
-                                        }
-                                        .accessibilityLabel(LG("Describe who reads this remote"))
-                                    }
-                                }
-                                Text(LG("Your own words, shown on the push sheet. Kept on this computer only; Leyline cannot see who reads the remote."))
-                                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+                        readers(remote)
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// The person's own words about who reads the server.
+    private func readers(_ remote: GitRemoteFacts) -> some View {
+        LabeledContent(LG("Who reads it")) {
+            VStack(alignment: .leading, spacing: 4) {
+                if editingAudience {
+                    HStack {
+                        TextField(LG("For example: the network team, and the backup server"), text: $audience)
+                            .accessibilityLabel(LG("Who reads this server"))
+                            .accessibilityIdentifier("git.audience.field")
+                        Button(LG("Save")) {
+                            editingAudience = false
+                            Task { await model.setAudience(audience) }
+                        }
+                        Button(LG("Cancel")) { editingAudience = false }
+                    }
+                } else {
+                    HStack {
+                        Text(remote.audience.map(D) ?? LG("Not described."))
+                            .foregroundStyle(remote.audience == nil ? .secondary : .primary)
+                        Spacer()
+                        Button(LG("Describe…")) {
+                            audience = remote.audience ?? ""
+                            editingAudience = true
+                        }
+                        .accessibilityLabel(LG("Describe who reads this server"))
+                    }
+                }
+                Text(LG("Your own words, shown before each send. Kept on this computer only; Leyline cannot see who reads the server."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -146,7 +154,7 @@ struct GitWindowView: View {
                 if let name = model.local?.authorName, let email = model.local?.authorEmail {
                     Text("\(D(name)) <\(D(email))>").textSelection(.enabled)
                 } else {
-                    Text(LG("Not set. Leyline asks at the first commit.")).foregroundStyle(.secondary)
+                    Text(LG("Not set. Leyline asks at the first change.")).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button(LG("Change…")) { Task { await model.changeAuthor() } }
@@ -162,13 +170,13 @@ struct GitWindowView: View {
                 .accessibilityIdentifier("git.branch")
             if status.merging {
                 HStack {
-                    Label(LG("A merge waits for its conflicts. Leyline saves nothing else in this workspace until it finishes or is aborted."),
+                    Label(LG("Changes are waiting to be combined. Leyline saves nothing else in this workspace until you finish or stop."),
                           systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("git.merging")
                     Spacer()
-                    Button(LG("Resolve Conflicts…")) { Task { await GitMergeWindows.shared.show(model) } }
+                    Button(LG("Combine Changes…")) { Task { await GitMergeSheets.shared.show(model) } }
                         .accessibilityIdentifier("git.merge.open")
                 }
             }
@@ -177,7 +185,7 @@ struct GitWindowView: View {
 
     private func changes(_ status: GitStatusInfo) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(LGf("Changes (%lld)", Int64(status.changes.count))).font(.headline)
+            Text(LGf("Changed files (%lld)", Int64(status.changes.count))).font(.headline)
             if status.changes.isEmpty {
                 Text(LG("No file has a change.")).foregroundStyle(.secondary)
             }
@@ -226,16 +234,16 @@ struct GitWindowView: View {
                 Text(notice).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("git.notice")
             }
             HStack {
-                Button(LG("Fetch")) { Task { await model.fetch() } }
-                    .help(LG("Read which commits wait on the remote. Nothing in the workspace changes."))
+                Button(LG("Check for Changes")) { Task { await model.fetch() } }
+                    .help(LG("Read which changes wait on the server. Nothing in the workspace changes."))
                     .accessibilityIdentifier("git.fetch")
-                Button(LG("Pull")) { Task { await model.pull() } }
-                    .help(LG("Fetch and merge the remote’s commits into this workspace."))
+                Button(LG("Get Changes")) { Task { await model.pull() } }
+                    .help(LG("Bring the changes from others into this workspace."))
                     .accessibilityIdentifier("git.pull")
                 Spacer()
-                Button(LG("Commit…")) { Task { await model.commit() } }
+                Button(LG("Add to History…")) { Task { await model.commit() } }
                     .accessibilityIdentifier("git.commit")
-                Button(LG("Push…")) { Task { await model.push() } }
+                Button(LG("Send…")) { Task { await model.push() } }
                     .accessibilityIdentifier("git.push")
             }
             .disabled(model.busy != nil || model.availability != .ready)
@@ -256,6 +264,45 @@ extension GitWorkspaceModel {
     }
 }
 
+/// An HTTPS server takes an access token and no key: whether one is kept
+/// for its host, and the step that adds or changes it (`GitHTTPS.tokenStep`).
+/// The token itself is never read back.
+private struct GitTokenRow: View {
+    let url: String
+    let model: GitWorkspaceModel
+    @State private var kept: Bool?
+
+    private var host: String {
+        guard let view = try? gitRemoteView(url: url) else { return D(GitRules.shownURL(url)) }
+        return view.port.map { "\(D(view.host)):\($0)" } ?? D(view.host)
+    }
+
+    var body: some View {
+        LabeledContent(LG("Access token")) {
+            HStack {
+                Text(kept.map { $0 ? LGf("Saved for %@", host) : LG("None") } ?? "")
+                    .accessibilityIdentifier("git.token.state")
+                Spacer()
+                Button(kept == true ? LG("Change Token…") : LG("Add Token…")) {
+                    Task {
+                        _ = await GitHTTPS.tokenStep(for: url, in: model.sheetWindow)
+                        await read()
+                    }
+                }
+                .accessibilityIdentifier("git.key.choose")
+            }
+        }
+        // Read again after each operation, which may have asked for one.
+        .task(id: "\(url) \(model.busy == nil)") { await read() }
+    }
+
+    private func read() async {
+        let url = url
+        let keychain = LoginsHub.keychain
+        kept = await offMain { try? gitTokenKept(keychain: keychain, url: url) }
+    }
+}
+
 /// One git window per workspace, like the check report.
 @MainActor
 final class GitWindows {
@@ -272,7 +319,7 @@ final class GitWindows {
         let host = NSHostingController(rootView: GitWindowView(model: model))
         host.sizingOptions = []
         let window = NSWindow(contentViewController: host)
-        window.title = LGf("Git — %@", workspace.name)
+        window.title = LGf("Sync Details — %@", workspace.name)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.setContentSize(NSSize(width: 640, height: 640))
         window.isReleasedWhenClosed = false
@@ -290,7 +337,7 @@ final class GitWindows {
     func close(_ id: UUID) {
         windows[id]?.close()
         windows[id] = nil
-        GitMergeWindows.shared.close(id)
+        GitMergeSheets.shared.close(id)
         GitModels.shared.close(id)
     }
 }

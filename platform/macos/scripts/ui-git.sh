@@ -7,7 +7,7 @@
 # two-person test. The chosen git is a wrapper that says it is 2.54.0, so
 # the warning about GHSA-vp2w-7xxj-jvxr shows before each operation.
 #
-#   1. the git window shows the program, the warning as text, the branch
+#   1. the Sync menu has its words; the sync details window shows the program, the warning as text, the branch
 #      and the remote, with no key bound;
 #   2. the commit sheet checks Leyline's note and not another file, asks
 #      for the author once, and commits only the note, as that author;
@@ -17,14 +17,14 @@
 #      branch, the commit and the file; a first push asks a second time;
 #   5. the person's description of who reads the remote is on the sheet;
 #      Cancel pushes nothing;
-#   6. a pull with an uncommitted change is refused with Commit…;
-#   7. a push when the server has new commits fetches first and offers only
-#      Merge…, with no push sheet; the pull stops at a
-#      merge conflict, with the base, this computer's and the remote's
-#      text; Finish is refused while it is unmerged; both sides are kept,
-#      saved and finished as a merge commit, which is pushed;
-#   8. another conflict is aborted after its confirmation: HEAD is as
-#      before, and no merge waits;
+#   6. a pull with an uncommitted change is refused with Add to History…;
+#   7. a send when the server has new changes checks first and offers only
+#      Get Changes, with no push sheet; a conflict opens the merge sheet,
+#      with a choice (before, yours, from others) and a file that is not
+#      Leyline's in the old view; Finish does nothing until both are done,
+#      then commits the merge, which is sent;
+#   8. another merge is stopped after its confirmation: HEAD is as before,
+#      and no merge waits;
 #   9. Cancel stops a fetch that hangs;
 #  10. a changed host key is a hard stop with only OK and both
 #      fingerprints, and the old key stays;
@@ -36,7 +36,7 @@
 #  13. Settings › Git shows the path, the version and the warning;
 #  14. (ADR 0029, a second run with a fresh local state) with the git that
 #      says 2.54.0 nothing is fetched by itself, and the sidebar's line says
-#      so with Pull…;
+#      so with Get Changes;
 #  15. with a git that says 2.57.0 the fetch by itself stops with no key
 #      chosen, then at an unknown host key, and the line says "Fetch by
 #      hand"; a fetch by hand from the line resumes it; a refused key stops
@@ -53,8 +53,9 @@
 #  19b. a commit that fails (index.lock) says "Saved, not committed"; after a
 #      restart the file shows as "1 file not committed" with Commit…, which
 #      commits it from the sheet and nothing before the click;
-#  20. a diverged branch shows Merge…, which opens the pull and its
-#      conflicts, and nothing was merged before the click;
+#  20. a diverged branch shows Get Changes, which opens the merge sheet
+#      with its choice; nothing was merged before the click, and nothing is
+#      chosen until the person chooses;
 #  21. the same in Polish: the line and the message of a save;
 #  22. the bridge's log has no commit message.
 #
@@ -301,7 +302,9 @@ chmod 755 "$test_dir/git"
 "$ui" launch -AppleLanguages "(en)" --logins-state "$no_logins" --git-program "$test_dir/git" \
   --git-ssh-program "$test_dir/fake-ssh" --git-state-dir "$test_dir/state" --open "$ws"
 
-echo "== 1. the git window"
+echo "== 1. the Sync menu and the details window"
+post git-menu | grep -qF "git menu Sync: Send… | Get Changes | Check for Changes | Add to History… | Sync Details" \
+  || fail "the Sync menu has other words: $(post git-menu)"
 n=$(lines)
 post git-window >/dev/null
 wait_log "$n" "git status branch=main"
@@ -359,7 +362,7 @@ post git-push-state | grep -qF "host=example.com url=$url remote=origin branch=m
 "$ui" ax tree 40 | grep -q "Everyone who can read this repository" || fail "the sentence about readers is missing"
 "$ui" snapshot git-push >/dev/null
 post git-push-confirm >/dev/null
-answer "$n" "Push to example.com for the first time?" 1
+answer "$n" "Send to example.com for the first time?" 1
 wait_log "$n" "git pushed"
 [ "$(g "$remote" rev-parse main)" = "$(g "$ws" rev-parse HEAD)" ] || fail "the remote did not get the commit"
 
@@ -386,62 +389,85 @@ wait_log "$n" "git push cancelled"
 [ "$(g "$remote" rev-parse main)" = "$before" ] || fail "Cancel pushed"
 
 echo "== 6. a pull with an uncommitted change"
-# The other person changes the note's heading and pushes.
+# The other person changes a line of the note and pushes.
 g "$other" pull -q --no-rebase origin main
-sed -i '' 's/^# Backups/# Backups (theirs)/' "$other/$note"
+sed -i '' 's/14 daily/30 daily/' "$other/$note"
 g "$other" commit -q -am "Theirs"
 g "$other" push -q origin HEAD:main
-sed -i '' 's/^# Backups/# Backups (ours)/' "$ws/$note"
+sed -i '' 's/14 daily/7 daily/' "$ws/$note"
 n=$(lines)
 post git-pull >/dev/null
 go_on "$n"
-answer "$n" "Commit your changes first" 0
+answer "$n" "Add your changes to the history first" 0
 wait_log "$n" "git commit sheet shown"
 n=$(lines)
 post git-commit-confirm >/dev/null
 go_on "$n"
 wait_log "$n" "git committed"
 
-echo "== 7. a rejected push, a pull with a conflict, and Finish"
+echo "== 7. changes waiting, a merge sheet with a choice, and Finish"
+# The note's line differs since step 6. Both sides also add a file that is
+# not Leyline's, differently.
+printf 'from others\n' >"$other/tool.txt"
+g "$other" add -A
+g "$other" commit -q -m "Theirs, a file"
+g "$other" push -q origin HEAD:main
+printf 'from here\n' >"$ws/tool.txt"
+g "$ws" add tool.txt
+g "$ws" commit -q -m "Ours, a file"
 remote_before="$(g "$remote" rev-parse main)"
 n=$(lines)
 post git-push >/dev/null
 go_on "$n"
-# ADR 0029: Send… fetches first, so the other person's commit is seen before
-# the sheet and the offer is Merge…, not a refused push.
-wait_log "$n" 'alert shown title="The server has changes" buttons=\["Merge…", "Cancel"\]'
-if tail -n +"$((n + 1))" "$log" | grep -q "git push sheet shown"; then fail "a push sheet was shown with server changes waiting"; fi
-[ "$(g "$remote" rev-parse main)" = "$remote_before" ] || fail "the push changed the remote"
+# ADR 0029: Send… checks first, so the other person's change is seen before
+# the sheet and the offer is Get Changes, not a refused send.
+wait_log "$n" 'alert shown title="Changes from others are waiting" buttons=\["Get Changes", "Cancel"\]'
+if tail -n +"$((n + 1))" "$log" | grep -q "git push sheet shown"; then fail "a push sheet was shown with changes waiting"; fi
+[ "$(g "$remote" rev-parse main)" = "$remote_before" ] || fail "the send changed the server"
 sleep 0.3
 n=$(lines)
 "$ui" alert-press 0 >/dev/null
 go_on "$n"
 wait_log "$n" "git pulled conflicts"
-wait_log "$n" "git merge files=\[\"$note\"\]"
+wait_log "$n" "git merge preview"
 state_has "merging=true"
-post git-merge-side base | grep -qF '# Backups\n' || fail "the base is not the common version"
-post git-merge-side ours | grep -qF '# Backups (ours)' || fail "this computer's version is wrong"
-post git-merge-side theirs | grep -qF '# Backups (theirs)' || fail "the remote's version is wrong"
+merge_state() { post git-merge-state; }
+merge_state | grep -qF 'open=1 byHand=["tool.txt"]' || fail "not one choice and one file by hand: $(merge_state)"
+merge_state | grep -qF 'canFinish=false' || fail "Finish is open before any choice"
+"$ui" ax tree 60 | grep -q "Combine Changes in" || fail "the merge sheet is not shown"
+"$ui" ax tree 60 | grep -q "Keep from others" || fail "the sheet has no choice"
+head_before="$(g "$ws" rev-parse HEAD)"
+n=$(lines)
+fire git-merge-finish
+wait_log "$n" "git merge step done git-merge-finish"
+[ "$(g "$ws" rev-parse HEAD)" = "$head_before" ] || fail "Finish went through without a choice"
+# The file that is not Leyline's, in the old view of the same sheet.
+n=$(lines)
+fire git-merge-by-hand
+wait_log "$n" "git merge by hand files=\[\"tool.txt\"\]"
+post git-merge-side ours | grep -qF 'from here' || fail "this computer's version is wrong"
+post git-merge-side theirs | grep -qF 'from others' || fail "the version from others is wrong"
+"$ui" snapshot git-merge-by-hand >/dev/null
+post git-merge-choose 0 both >/dev/null
+n=$(lines)
+post git-merge-save >/dev/null
+wait_log "$n" "git resolution saved path=tool.txt"
+wait_log "$n" "git merge preview"
+merge_state | grep -qF 'view=plan' || fail "the sheet did not come back: $(merge_state)"
+choice="$(merge_state | sed -n 's/.*choices=\["\([0-9]*\):.*/\1/p')"
+[ -n "$choice" ] || fail "no choice id: $(merge_state)"
+n=$(lines)
+post git-merge-pick "$choice" theirs >/dev/null
+wait_log "$n" "git merge preview .*canFinish=true"
 "$ui" snapshot git-merge >/dev/null
 n=$(lines)
 fire git-merge-finish
 go_on "$n"
-answer "$n" "The merge cannot finish yet" 0
-# The window loads its files again after the alert; a save sent before that
-# finds the model busy and does nothing.
-wait_log "$n" "git merge files="
-post git-merge-choose 0 both >/dev/null
-post git-merge-state | grep -qF "markers=false" || fail "markers remain after choosing"
-n=$(lines)
-post git-merge-save >/dev/null
-wait_log "$n" "git resolution saved path=$note"
-n=$(lines)
-fire git-merge-finish
-go_on "$n"
 wait_log "$n" "git merge finished"
-grep -q '^# Backups (ours)' "$ws/$note" || fail "this computer's line is gone"
-grep -q '^# Backups (theirs)' "$ws/$note" || fail "the remote's line is gone"
-if grep -q '^<<<<<<<' "$ws/$note"; then fail "markers were committed"; fi
+grep -q '30 daily' "$ws/$note" || fail "the chosen line is gone"
+grep -q 'from here' "$ws/tool.txt" || fail "this computer's line of the file by hand is gone"
+grep -q 'from others' "$ws/tool.txt" || fail "the other line of the file by hand is gone"
+if grep -q '^<<<<<<<' "$ws/$note" "$ws/tool.txt"; then fail "markers were committed"; fi
 [ "$(g "$ws" rev-list --parents -n 1 HEAD | wc -w | tr -d ' ')" = 3 ] || fail "HEAD is not a merge commit"
 n=$(lines)
 post git-push >/dev/null
@@ -449,14 +475,14 @@ go_on "$n"
 wait_log "$n" "git push sheet shown"
 post git-push-confirm >/dev/null
 wait_log "$n" "git pushed"
-[ "$(g "$remote" rev-parse main)" = "$(g "$ws" rev-parse HEAD)" ] || fail "the merge was not pushed"
+[ "$(g "$remote" rev-parse main)" = "$(g "$ws" rev-parse HEAD)" ] || fail "the merge was not sent"
 
-echo "== 8. abort a merge"
+echo "== 8. stop a merge"
 g "$other" pull -q --no-rebase origin main
-sed -i '' 's/^# Backups (theirs)/# Backups (theirs again)/' "$other/$note"
+sed -i '' 's/30 daily/31 daily/' "$other/$note"
 g "$other" commit -q -am "Theirs again"
 g "$other" push -q origin HEAD:main
-sed -i '' 's/^# Backups (theirs)/# Backups (ours again)/' "$ws/$note"
+sed -i '' 's/30 daily/32 daily/' "$ws/$note"
 refresh_has "$note:modified:leyline"
 n=$(lines)
 post git-commit >/dev/null
@@ -468,15 +494,15 @@ head_before="$(g "$ws" rev-parse HEAD)"
 n=$(lines)
 post git-pull >/dev/null
 go_on "$n"
-wait_log "$n" "git merge files="
+wait_log "$n" "git merge preview"
 n=$(lines)
 fire git-merge-abort
-wait_log "$n" 'alert shown title="Abort the merge?" buttons=\["Cancel", "Abort Merge"\]'
+wait_log "$n" 'alert shown title="Stop combining?" buttons=\["Cancel", "Stop Combining"\]'
 sleep 0.3
 "$ui" alert-press 1 >/dev/null
 go_on "$n"
 wait_log "$n" "git merge aborted"
-[ "$(g "$ws" rev-parse HEAD)" = "$head_before" ] || fail "Abort changed HEAD"
+[ "$(g "$ws" rev-parse HEAD)" = "$head_before" ] || fail "Stop changed HEAD"
 [ ! -f "$ws/.git/MERGE_HEAD" ] || fail "a merge still waits"
 state_has "merging=false"
 
@@ -487,10 +513,10 @@ post git-fetch >/dev/null
 go_on "$n"
 wait_log "$n" "git run fetch"
 sleep 1
-"$ui" ax tree 40 | grep -q "Fetching from the remote" || fail "no progress is shown"
+"$ui" ax tree 40 | grep -q "Checking for changes" || fail "no progress is shown"
 post git-cancel >/dev/null
 wait_log "$n" "git failed Cancelled"
-answer "$n" "The fetch did not finish" 0
+answer "$n" "Leyline could not check for changes" 0
 rm -f "$test_dir/slow"
 state_has "busy=-"
 
@@ -515,7 +541,7 @@ echo "== 11. a rename git recorded (#54)"
 n=$(lines)
 post git-renames 0 >/dev/null
 wait_log "$n" 'git renames 0 paths=\["spaces/lab/notes/router-main.md"\] fromGit=spaces/lab/notes/router-main.md'
-tail -n +"$((n + 1))" "$log" | grep -qF "(renamed, as git recorded)" || fail "the suggestion is not marked as from git"
+tail -n +"$((n + 1))" "$log" | grep -qF "(renamed, as the history shows)" || fail "the suggestion is not marked as from git"
 
 echo "== 12. refusals"
 g "$ws" config filter.evil.clean cat
@@ -527,7 +553,7 @@ state_has "availability=refused:ConfigKey"
 "$ui" ax tree 40 | grep -q ".git/config" || fail "the file is not named"
 n=$(lines)
 post git-fetch >/dev/null
-wait_log "$n" 'alert shown title="Leyline runs no git operations here"'
+wait_log "$n" 'alert shown title="Sync is off for this workspace"'
 "$ui" alert | grep -q "filter.evil.clean" || fail "the alert does not name the key"
 "$ui" alert-press 0 >/dev/null
 g "$ws" config --unset filter.evil.clean
@@ -657,16 +683,16 @@ t() { python3 -I "$text" "$lang" "$@"; }
 # The plural texts of the line, by hand: the helper reads single strings.
 not_sent() {
   if [ "$lang" = pl ]; then
-    case "$1" in 1) echo "1 commit niewysłany" ;; 2 | 3 | 4) echo "$1 commity niewysłane" ;; *) echo "$1 commitów niewysłanych" ;; esac
+    case "$1" in 1) echo "1 zmiana niewysłana" ;; 2 | 3 | 4) echo "$1 zmiany niewysłane" ;; *) echo "$1 zmian niewysłanych" ;; esac
   else
-    if [ "$1" = 1 ]; then echo "1 commit not sent"; else echo "$1 commits not sent"; fi
+    if [ "$1" = 1 ]; then echo "1 change not sent"; else echo "$1 changes not sent"; fi
   fi
 }
 files_not_committed() {
   if [ "$lang" = pl ]; then
-    case "$1" in 1) echo "1 plik bez commita" ;; 2 | 3 | 4) echo "$1 pliki bez commita" ;; *) echo "$1 plików bez commita" ;; esac
+    case "$1" in 1) echo "1 plik poza historią" ;; 2 | 3 | 4) echo "$1 pliki poza historią" ;; *) echo "$1 plików poza historią" ;; esac
   else
-    if [ "$1" = 1 ]; then echo "1 file not committed"; else echo "$1 files not committed"; fi
+    if [ "$1" = 1 ]; then echo "1 file not in history"; else echo "$1 files not in history"; fi
   fi
 }
 line_has() { post git-line | grep -qF -- "$1" || fail "the git line lacks '$1': $(post git-line)"; }
@@ -694,11 +720,11 @@ wait_line() {
 rm -f "$out/rows-first"
 echo "== 14. a git that lacks the fix: nothing is fetched by itself"
 launch2 "$test_dir/git" "$lang"
-wait_line "state=oldGit action=pull"
-tree_has "$(t 'Update git to pull by itself')"
+wait_line "state=oldGit action=get"
+tree_has "$(t 'Update git to get changes')"
 post git-sync >/dev/null
 if tail -n 40 "$log" | grep -q "git auto sync"; then fail "a fetch by itself ran with a git that lacks the fix"; fi
-detail="$(t 'Automatic pull is off because this git lacks a security fix; install a current git.')"
+detail="$(t 'Leyline does not get changes by itself because this git lacks a security fix; install a current git.')"
 "$ui" ax tree 60 | grep -qF "${detail%.}" || fail "the line's explanation is not in the tree: $("$ui" ax tree 60 | grep -i 'git\|sidebar' | cut -c1-300)"
 layout_check old-git
 shot git-line-old-git
@@ -709,7 +735,7 @@ echo "== 15. the fetch by itself stops where only a person can answer"
 # The logins of a loop live in memory, so nothing survives a restart: the
 # stops are reached in one run, each from a state that a fetch by hand ended.
 launch2 "$test_dir/git-fixed" "$lang"
-wait_line "state=stopped action=fetch"
+wait_line "state=stopped action=check"
 tree_has "$(t 'No key chosen')"
 post git-auto | grep -qF "paused=true" || fail "the fetch by itself is not paused"
 layout_check no-key
@@ -718,7 +744,7 @@ shot git-line-no-key
 n=$(lines)
 post git-sync >/dev/null
 if tail -n +"$((n + 1))" "$log" | grep -q "git auto sync"; then fail "a paused fetch by itself ran"; fi
-# Fetch… in the line: the key, then the host key question, then the pause ends.
+# Check… in the line: the key, then the host key question, then the pause ends.
 n=$(lines)
 post git-key-next "$test_dir/lab.pub" >/dev/null
 "$ui" ax press sidebar.gitline.action >/dev/null
@@ -728,32 +754,32 @@ wait_log "$n" "alert shown title=\"$(t 'Trust the host key of %@?' example.com)\
 wait_log "$n" "git fetched"
 wait_line "state=synced"
 post git-auto | grep -qF "paused=false" || fail "the pause did not end after a fetch by hand"
-tree_has "$(t 'Up to date, fetched %@' --prefix)"
+tree_has "$(t 'Up to date, checked %@' --prefix)"
 layout_check synced
 shot git-line-synced
 # A host key that is not known any more stops it, and says so.
 rm -f "$state2/known_hosts"
 n=$(lines)
 post git-sync >/dev/null
-wait_line "state=stopped action=fetch"
+wait_line "state=stopped action=check"
 tree_has "$(t 'Host key unknown')"
 post git-auto | grep -qF "paused=true" || fail "the fetch by itself is not paused at an unknown host key"
 layout_check host-key
 shot git-line-host-key
 n=$(lines)
-post git-line-click fetch >/dev/null
+post git-line-click check >/dev/null
 wait_log "$n" "alert shown title=\"$(t 'Trust the host key of %@?' example.com)\""
 "$ui" alert-press 1 >/dev/null
 wait_line "state=synced"
 # A key the remote refuses stops it again, and says so.
 touch "$test_dir/denied"
 post git-sync >/dev/null
-wait_line "state=stopped action=fetch"
+wait_line "state=stopped action=check"
 tree_has "$(t 'Key not accepted')"
 layout_check key-refused
 shot git-line-key-refused
 rm -f "$test_dir/denied"
-post git-line-click fetch >/dev/null
+post git-line-click check >/dev/null
 wait_line "state=synced"
 
 echo "== 16. the first save asks for the author"
@@ -765,7 +791,7 @@ A line saved in the app.
 " >/dev/null
 n=$(lines)
 "$ui" save >/dev/null
-wait_log "$n" "alert shown title=\"$(t 'Who is the author of commits?')\""
+wait_log "$n" "alert shown title=\"$(t 'Who is the author of your changes?')\""
 sleep 0.3
 # A save's question is a sheet of the main window, not an alert of the app.
 "$ui" alert | grep -qF 'window="main.window"' || fail "the author question is not a sheet of the main window: $("$ui" alert)"
@@ -795,7 +821,7 @@ post git-auto | grep -qF "queued=2 waitingForAuthor=true" || fail "the second sa
 # Set Author… on the line.
 n=$(lines)
 post git-line-click setAuthor >/dev/null
-wait_log "$n" "alert shown title=\"$(t 'Who is the author of commits?')\""
+wait_log "$n" "alert shown title=\"$(t 'Who is the author of your changes?')\""
 post git-author "Alice" "alice@example.com" >/dev/null
 sleep 0.3
 "$ui" alert-press 0 >/dev/null
@@ -842,7 +868,7 @@ n=$(lines)
 post git-line-click send >/dev/null
 wait_log "$n" "git push sheet shown"
 post git-push-confirm >/dev/null
-answer "$n" "$(t 'Push to %@ for the first time?' example.com)" 1
+answer "$n" "$(t 'Send to %@ for the first time?' example.com)" 1
 wait_log "$n" "git pushed"
 wait_line "state=synced"
 
@@ -889,7 +915,7 @@ n=$(lines)
 "$ui" save >/dev/null
 wait_log "$n" "git auto commit failed"
 wait_line "state=notCommitted action=details"
-tree_has "$(t 'Saved, not committed')"
+tree_has "$(t 'Saved, not in history')"
 layout_check not-committed
 shot git-line-not-committed
 rm -f "$ws2/.git/index.lock"
@@ -913,7 +939,7 @@ wait_log "$n" "git committed"
 [ "$(g "$ws2" show --name-only --format= HEAD)" = "$note" ] || fail "the commit has other files"
 wait_line "state=notSent:"
 
-echo "== 20. a diverged branch waits for Merge…"
+echo "== 20. a diverged branch waits for Get Changes"
 # The restart of step 19b lost the bound key (the logins of a loop live in
 # memory), which stopped the fetch by itself again: a fetch by hand binds the
 # key and ends the pause.
@@ -938,20 +964,30 @@ g "$other" push -q origin HEAD:main
 n=$(lines)
 post git-sync >/dev/null
 wait_log "$n" "git auto sync diverged"
-wait_line "state=diverged action=merge"
-tree_has "$(t 'Server changes waiting')"
+wait_line "state=diverged action=get"
+tree_has "$(t 'Changes from others are waiting')"
 layout_check diverged
 shot git-line-diverged
 [ "$(g "$ws2" rev-list --merges --count HEAD)" = "$(g "$ws2" rev-list --merges --count origin/main)" ] || fail "something was merged before the click"
+post git-menu | grep -qF "git menu $(t Sync): $(t 'Send…') | $(t 'Get Changes') | $(t 'Check for Changes')" \
+  || fail "the Sync menu has other words: $(post git-menu)"
 n=$(lines)
-post git-line-click merge >/dev/null
-wait_log "$n" "git pulled"
-# The merge window loads its files first; an Abort sent before that finds the
-# model busy and does nothing.
-wait_log "$n" "git merge files="
+post git-line-click get >/dev/null
+wait_log "$n" "git merge preview"
 state_has "merging=true"
+post git-merge-state | grep -qF 'open=1' || fail "the choice is missing or made by itself: $(post git-merge-state)"
+"$ui" ax tree 60 | grep -qF "$(t 'Keep from others')" || fail "the sheet's choice is not in words"
+"$ui" ax tree 60 | grep -qF "$(t 'Stop Combining…')" || fail "the sheet has no way to stop"
+"$ui" snapshot "git-merge-$lang-$appearance-choice" >/dev/null
+choice="$(post git-merge-state | sed -n 's/.*choices=\["\([0-9]*\):.*/\1/p')"
+[ -n "$choice" ] || fail "no choice id"
+n=$(lines)
+post git-merge-pick "$choice" mine >/dev/null
+wait_log "$n" "git merge preview .*canFinish=true"
+"$ui" snapshot "git-merge-$lang-$appearance-ready" >/dev/null
+n=$(lines)
 fire git-merge-abort
-wait_log "$n" "alert shown title=\"$(t 'Abort the merge?')\""
+wait_log "$n" "alert shown title=\"$(t 'Stop combining?')\""
 sleep 0.3
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "git merge aborted"
@@ -975,6 +1011,8 @@ sleep 0.3
 "$ui" alert | grep -qF 'window="main.window"' || fail "the author question is not a sheet of the main window"
 "$ui" alert-press 1 >/dev/null
 wait_line "state=needsAuthor action=setAuthor"
+post git-menu | grep -qF "git menu Synchronizacja: Wyślij… | Pobierz zmiany | Sprawdź zmiany | Dodaj do historii… | Szczegóły synchronizacji" \
+  || fail "the Sync menu is not in Polish: $(post git-menu)"
 tree_has "$(python3 -I "$text" pl 'No author yet')"
 layout_check needs-author-pl
 shot git-line-needs-author-pl
@@ -986,7 +1024,7 @@ sleep 0.3
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "git auto commit"
 g "$ws2" log -1 --format=%B | grep -qE '^Zmień notatkę .+' || fail "the message is not in Polish: $(g "$ws2" log -1 --format=%B)"
-"$ui" sidebar-tree | grep -qE "commit(y|ów)? niewysłan|czekają" || fail "the line is not in Polish: $("$ui" sidebar-tree)"
+"$ui" sidebar-tree | grep -qE "niewysłan|zekają" || fail "the line is not in Polish: $("$ui" sidebar-tree)"
 shot git-line-pl
 
 echo "== 22. the log"

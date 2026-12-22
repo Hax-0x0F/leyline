@@ -239,7 +239,7 @@ fn the_plan_the_preview_and_finish_through_the_ffi() {
     assert_eq!(open_preview.missing, [choice.id]);
     assert_eq!(open_preview.results[0].kind, MergeResultKind::Open);
     match repo.finish_merge_plan(plan.token.clone(), Vec::new(), Arc::clone(&logins)) {
-        Err(GitFailure::Unresolved { paths }) => assert_eq!(paths, [ROUTER]),
+        Err(GitFailure::ChoicesMissing { paths }) => assert_eq!(paths, [ROUTER]),
         Err(other) => panic!("{other:?}"),
         Ok(_) => panic!("finished without the choice"),
     }
@@ -360,4 +360,103 @@ fn a_failing_check_blocks_finish_through_the_ffi() {
         "nothing was written"
     );
     assert!(fixture.root.join(".git/MERGE_HEAD").exists());
+}
+
+/// The remote's text of "## B" opens a code block and never closes it, which
+/// swallows "## C": the remote's "## B" before this computer's "## C" is not
+/// a note that reads back.
+#[test]
+fn choices_that_do_not_fit_are_their_own_failure_through_the_ffi() {
+    const NOTE: &str = "spaces/lab/notes/fit.md";
+    let git = system_git();
+    let temp = tempfile::tempdir().expect("temp");
+    let base = fs::canonicalize(temp.path()).expect("canonical");
+    let root = base.join("ws");
+    copy_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../leyline-core/tests/fixtures/valid-workspace"),
+        &root,
+    );
+    setup(&git, &root, &["init", "-q", "-b", "main"]);
+    fs::create_dir_all(root.join("spaces/lab/notes")).expect("mkdir");
+    fs::write(root.join(NOTE), "# T\nintro\n## B\none\n## C\ntwo\n").expect("write");
+    setup(&git, &root, &["add", "-A"]);
+    setup(&git, &root, &["commit", "-q", "-m", "base"]);
+    setup(&git, &root, &["checkout", "-q", "-b", "theirs"]);
+    edit(
+        &root,
+        NOTE,
+        "one\n## C\ntwo\n",
+        "one theirs\n```\ncode\n## C\ntwo theirs\n",
+    );
+    setup(&git, &root, &["commit", "-q", "-a", "-m", "theirs"]);
+    let theirs = setup(&git, &root, &["rev-parse", "HEAD"]);
+    setup(&git, &root, &["checkout", "-q", "main"]);
+    edit(&root, NOTE, "one\n", "one mine\n");
+    edit(&root, NOTE, "two\n", "two mine\n");
+    setup(&git, &root, &["commit", "-q", "-a", "-m", "mine"]);
+    setup(
+        &git,
+        &root,
+        &["update-ref", "refs/remotes/origin/main", &theirs],
+    );
+    setup(
+        &git,
+        &root,
+        &["config", "remote.origin.url", "ssh://example.com/ws.git"],
+    );
+    setup(&git, &root, &["config", "branch.main.remote", "origin"]);
+    setup(
+        &git,
+        &root,
+        &["config", "branch.main.merge", "refs/heads/main"],
+    );
+    let (merged, _) = git_in(
+        &git,
+        &root,
+        &["merge", "--no-edit", "--no-ff", "refs/remotes/origin/main"],
+    );
+    assert!(!merged);
+    let fixture = Fixture {
+        git,
+        root,
+        base,
+        _temp: temp,
+    };
+    let (repo, logins) = open(&fixture);
+    let working = fs::read_to_string(fixture.root.join(NOTE)).expect("read");
+    let plan = repo.merge_plan().expect("plan");
+    let id = |heading: &str| {
+        plan.files[0]
+            .choices
+            .iter()
+            .find(|c| c.place.name.ends_with(heading))
+            .expect(heading)
+            .id
+    };
+    let picks = vec![
+        MergePick {
+            id: id("## B"),
+            side: MergeSide::Theirs,
+        },
+        MergePick {
+            id: id("## C"),
+            side: MergeSide::Mine,
+        },
+    ];
+    let preview = repo
+        .merge_preview(plan.token.clone(), picks.clone())
+        .expect("preview");
+    assert_eq!(preview.unfit, [NOTE]);
+    assert!(!preview.can_finish);
+    match repo.finish_merge_plan(plan.token, picks, logins) {
+        Err(GitFailure::ChoicesDoNotFit { paths }) => assert_eq!(paths, [NOTE]),
+        Err(other) => panic!("{other:?}"),
+        Ok(_) => panic!("finished with choices that do not fit"),
+    }
+    assert_eq!(
+        fs::read_to_string(fixture.root.join(NOTE)).expect("read"),
+        working,
+        "nothing was written"
+    );
 }

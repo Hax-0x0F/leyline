@@ -6,9 +6,10 @@ extension Notification.Name {
     static let gitStatusChanged = Notification.Name("LeylineGitStatusChanged")
 }
 
-/// Git in the main window: the Git menu's commands (ADR 0029: no toolbar
+/// Git in the main window: the Sync menu's commands (ADR 0029: no toolbar
 /// item; each git workspace's status is a line in the sidebar). Every
-/// command opens the git window, so its alerts and sheets have one place.
+/// command opens the sync details window, so its alerts and sheets have one
+/// place.
 extension MainWindowController {
     /// The current workspace if it is a git working tree with `.git` at its
     /// top. Read from the core, without running git.
@@ -34,7 +35,7 @@ extension MainWindowController {
 
     func validateGitItem(_ item: NSMenuItem) -> Bool {
         guard let workspace = currentGitWorkspace else {
-            item.toolTip = currentWorkspace == nil ? nil : LG("This workspace is not a git repository with its .git folder at the top.")
+            item.toolTip = currentWorkspace == nil ? nil : LG("This workspace cannot sync: it has no history of its own.")
             return false
         }
         item.toolTip = nil

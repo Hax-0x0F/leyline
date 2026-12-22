@@ -5,7 +5,7 @@ import LeylineKit
 // The status line of a git workspace in the sidebar (ADR 0029, section 4):
 // one row under the workspace's header that says where the workspace stands
 // and offers the one next step. HIG, Sidebars: it is a row, not a toolbar
-// item, and the Git menu keeps every command.
+// item, and the Sync menu keeps every command.
 
 /// What the line is about, in the order that wins when several are true.
 enum GitLineState: Equatable {
@@ -19,7 +19,7 @@ enum GitLineState: Equatable {
     case merging
     case needsAuthor
     case notCommitted(GitFailure)
-    /// Both sides have commits: Merge… opens the pull.
+    /// Both sides have changes: Get Changes brings them together.
     case diverged
     /// New commits wait for files with uncommitted changes.
     case waitingForFiles
@@ -68,6 +68,8 @@ struct GitLineFacts: Equatable {
     var availability: GitWorkspaceModel.Availability = .unknown
     var busy: GitBusy?
     var status: GitStatusInfo?
+    /// The counts in words (`sync_counts`). `nil` until they were read.
+    var counts: SyncCountsInfo?
     var lacksFix = false
     var queued = 0
     var waitingForAuthor = false
@@ -84,7 +86,7 @@ struct GitLineFacts: Equatable {
         let model = GitModels.shared.model(id)
         let auto = GitAutos.shared.existing(id)
         return GitLineFacts(
-            availability: model.availability, busy: model.busy, status: model.status,
+            availability: model.availability, busy: model.busy, status: model.status, counts: model.counts,
             lacksFix: model.version?.lacksSecurityFix ?? false,
             queued: auto?.queue.count ?? 0, waitingForAuthor: auto?.waitingForAuthor ?? false,
             commitStop: auto?.commitStop,
@@ -109,8 +111,11 @@ struct GitLineFacts: Equatable {
         if status.merging { return .merging }
         if waitingForAuthor && queued > 0 { return .needsAuthor }
         if let commitStop { return .notCommitted(commitStop) }
-        let pulled = status.notPulledCount > 0
-        let pushed = status.notPushedCount > 0
+        // The words are about changes: the core counts them, also before
+        // the first send (ADR 0033, section 10).
+        let pulled = counts?.changesWaiting ?? (status.notPulledCount > 0)
+        let notSent = Int(counts?.notSent ?? status.notPushedCount)
+        let pushed = notSent > 0
         if pulled && pushed { return .diverged }
         if pulled {
             if !waitingPaths.isEmpty { return .waitingForFiles }
@@ -127,7 +132,7 @@ struct GitLineFacts: Equatable {
         }
         // Commits not sent come before a stop: Send… fetches first and
         // says what the stop is. The stop stays in the line's details.
-        if pushed { return .notSent(Int(status.notPushedCount)) }
+        if pushed { return .notSent(notSent) }
         if let pausedBy { return .stopped(pausedBy) }
         if lacksFix { return .oldGit }
         if offline { return .offline(lastFetch) }
@@ -138,17 +143,16 @@ struct GitLineFacts: Equatable {
 
 /// The next step that the line offers.
 enum GitLineAction: Equatable {
-    case resolve, setAuthor, details, commit, merge, pull, fetch, send
+    case combine, setAuthor, details, commit, get, check, send
 
     var title: String {
         switch self {
-        case .resolve: LG("Resolve…")
+        case .combine: LG("Combine…")
         case .setAuthor: LG("Set Author…")
         case .details: LG("Details…")
-        case .commit: LG("Commit…")
-        case .merge: LG("Merge…")
-        case .pull: LG("Pull…")
-        case .fetch: LG("Fetch…")
+        case .commit: LG("Add to History…")
+        case .get: LG("Get Changes")
+        case .check: LG("Check…")
         case .send: LG("Send…")
         }
     }
@@ -174,46 +178,48 @@ struct GitLine: Equatable {
     static func of(_ facts: GitLineFacts, now: Date = Date()) -> GitLine {
         let state = facts.state
         switch state {
-        case .reading: return GitLine(text: LG("Reading the repository…"))
+        case .reading: return GitLine(text: LG("Reading the workspace…"))
         case .noProgram: return GitLine(text: LG("Choose git in Settings › Git"))
-        case let .refused(failure): return GitLine(text: LG("Leyline runs no git operations here"), detail: GitText.failure(failure))
+        case let .refused(failure): return GitLine(text: LG("Sync is off for this workspace"), detail: GitText.failure(failure))
         case .noServer:
-            return GitLine(text: LG("No server yet"), detail: LG("Saves are committed on this computer. This repository has no server yet to fetch from or send to."))
+            return GitLine(text: LG("No server yet"), detail: LG("Your saves are kept in this computer’s history. This workspace has no server yet to send to or to get changes from."))
         case let .busy(busy): return GitLine(text: busy.words)
-        case .merging: return GitLine(text: LG("Merge conflicts"), action: .resolve)
+        case .merging: return GitLine(text: LG("Changes to combine"), action: .combine)
         case .needsAuthor:
             return GitLine(text: LG("No author yet"), action: .setAuthor,
-                           detail: LG("Your saves are written. They are committed once you give a name and an e-mail address."))
+                           detail: LG("Your saves are written. They go into the history once you give a name and an e-mail address."))
         case let .notCommitted(failure):
-            return GitLine(text: LG("Saved, not committed"), action: .details, detail: GitText.failure(failure))
+            return GitLine(text: LG("Saved, not in history"), action: .details, detail: GitText.failure(failure))
         case let .uncommitted(count):
             let paths = facts.status?.changes.filter(\.leyline).map(\.path) ?? []
-            return GitLine(text: LGf("%lld files not committed", Int64(count)), action: .commit,
-                           detail: LGf("No commit took these files yet: %@. Commit… commits them with your message.", GitText.list(paths)))
+            return GitLine(text: LGf("%lld files not in history", Int64(count)), action: .commit,
+                           detail: LGf("These files are not in the history yet: %@. Add to History… records them with your description.", GitText.list(paths)))
         case .diverged:
-            return GitLine(text: LG("Server changes waiting"), action: .merge,
-                           detail: LG("The server and this computer both have new commits. Merge… brings them together."))
+            return GitLine(text: waiting, action: .get,
+                           detail: LG("The server and this computer both have new changes. Get Changes brings them together."))
         case .waitingForFiles:
-            return GitLine(text: LG("Uncommitted files block pull"), action: .pull,
-                           detail: LGf("New commits on the server wait for files with changes that are not committed: %@.", GitText.list(facts.waitingPaths)))
-        case .serverChanges: return GitLine(text: LG("Server changes waiting"), action: .pull)
+            return GitLine(text: waiting, action: .get,
+                           detail: LGf("Changes from others wait for files with changes that are not in the history: %@.", GitText.list(facts.waitingPaths)))
+        case .serverChanges: return GitLine(text: waiting, action: .get)
         case .oldGit:
-            return GitLine(text: LG("Update git to pull by itself"), action: .pull,
-                           detail: LG("Automatic pull is off because this git lacks a security fix; install a current git."))
+            return GitLine(text: LG("Update git to get changes"), action: .get,
+                           detail: LG("Leyline does not get changes by itself because this git lacks a security fix; install a current git."))
         case let .stopped(failure):
-            return GitLine(text: stopText(failure), action: .fetch, detail: GitText.failure(failure))
+            return GitLine(text: stopText(failure), action: .check, detail: GitText.failure(failure))
         case let .notSent(count):
             var detail: String?
-            if let stopped = facts.pausedBy { detail = GitText.failure(stopped) } else if facts.lacksFix { detail = LG("Automatic pull is off because this git lacks a security fix; install a current git.") }
-            return GitLine(text: LGf("%lld commits not sent", Int64(count)), action: .send, detail: detail)
-        case .fetching: return GitLine(text: LG("Fetching from the remote…"))
+            if let stopped = facts.pausedBy { detail = GitText.failure(stopped) } else if facts.lacksFix { detail = LG("Leyline does not get changes by itself because this git lacks a security fix; install a current git.") }
+            return GitLine(text: LGf("%lld changes not sent", Int64(count)), action: .send, detail: detail)
+        case .fetching: return GitLine(text: LG("Checking for changes…"))
         case let .offline(date):
-            return GitLine(text: date.map { LGf("Offline, fetched %@", ago($0, now: now)) } ?? LG("Offline"),
+            return GitLine(text: date.map { LGf("Offline, checked %@", ago($0, now: now)) } ?? LG("Offline"),
                            detail: LG("The server could not be reached. Leyline tries again in a few minutes."))
         case let .synced(date):
-            return GitLine(text: date.map { LGf("Up to date, fetched %@", ago($0, now: now)) } ?? LG("Up to date"))
+            return GitLine(text: date.map { LGf("Up to date, checked %@", ago($0, now: now)) } ?? LG("Up to date"))
         }
     }
+
+    @MainActor private static var waiting: String { LG("Changes from others are waiting") }
 
     /// Why a fetch needs a person, in a few words; the details have the
     /// whole sentence.
@@ -223,8 +229,9 @@ struct GitLine: Equatable {
         case .KeyRefused: LG("Key not accepted")
         case .HostKey: LG("Host key unknown")
         case .TimedOut: LG("Server not answering")
-        case .NotBound: LG("No key chosen")
-        default: LG("Fetch by hand")
+        case let .NotBound(url): GitHTTPS.isHTTPS(url) ? LG("No access token") : LG("No key chosen")
+        case let .Failed(message) where GitHTTPS.refusedHost(message) != nil: LG("Token not accepted")
+        default: LG("Check by hand")
         }
     }
 
@@ -356,15 +363,15 @@ enum GitLineActions {
         Task {
             await model.run(from: host) { model in
                 switch action {
-                case .resolve: await GitMergeWindows.shared.show(model)
+                case .combine: await GitMergeSheets.shared.show(model)
                 case .setAuthor: _ = await model.askForAuthor(in: host)
                 case .details:
                     if let failure = GitAutos.shared.existing(id)?.commitStop {
-                        await model.tell(LG("Saved, not committed"), GitText.failure(failure) + "\n\n" + LG("The files are saved. Commit… in the Git menu commits them by hand."))
+                        await model.tell(LG("Saved, not in history"), GitText.failure(failure) + "\n\n" + LG("The files are saved. Add to History… in the Sync menu records them."))
                     }
                 case .commit: await model.commit()
-                case .merge, .pull: await model.pull()
-                case .fetch: await model.fetch()
+                case .get: await model.pull()
+                case .check: await model.fetch()
                 case .send: await model.push()
                 }
             }

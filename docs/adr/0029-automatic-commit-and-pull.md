@@ -24,7 +24,7 @@ In a git workspace, every write that Leyline makes and that succeeds is committe
 - **Undo** writes the previous content and commits that. Leyline never amends, resets or rewrites a commit ([ADR 0025](0025-git-workspaces-in-the-app.md#7-what-leyline-never-does)).
 - **Without an upstream.** A commit needs a branch, not an upstream, so a repository without a remote, such as a new one, gets its commits. Fetch, pull and push wait until the branch has an upstream. This changes [ADR 0025 section 9](0025-git-workspaces-in-the-app.md#9-scope), which gave such a workspace no git operations.
 - **During a merge** writes are refused, as today, so nothing is committed by itself.
-- **Files that are not Leyline's** are never committed by themselves. The commit sheet stays in the Git menu for them, with the person's own message.
+- **Files that are not Leyline's** are never committed by themselves. The commit sheet stays in the Sync menu for them, with the person's own message.
 
 ### 2. Pull runs by itself when it cannot surprise anyone
 
@@ -49,7 +49,7 @@ Leyline fetches when the workspace opens, every 5 minutes while it is open, and 
 ### 4. Where it shows
 
 - No Git button in the toolbar. Each git workspace shows one status line at its place in the sidebar, for example "3 commits not sent · Send…", "Up to date, fetched 2 min ago" or "Changes from the server are waiting · Merge…". **Send…** opens the push sheet.
-- Every command stays in the Git menu of the menu bar (HIG, *The menu bar*).
+- Every command stays in the Sync menu of the menu bar (HIG, *The menu bar*).
 - Folder and `.leyline` workspaces are unchanged.
 
 ## Consequences

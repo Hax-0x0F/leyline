@@ -520,6 +520,16 @@ pub enum GitFailure {
         /// The files.
         paths: Vec<String>,
     },
+    /// Finish with a choice not made.
+    ChoicesMissing {
+        /// The files with a choice to make.
+        paths: Vec<String>,
+    },
+    /// The choices made in a file do not fit together.
+    ChoicesDoNotFit {
+        /// The files.
+        paths: Vec<String>,
+    },
     /// Merged objects fail the check.
     CheckFailed {
         /// The problems.
@@ -633,11 +643,9 @@ impl From<GitError> for GitFailure {
                 GitFailure::MergeAttribute { path, attribute }
             }
             GitError::MarkersRemain { path, line } => GitFailure::MarkersRemain { path, line },
-            // A missing choice, or choices that do not fit together, leave
-            // their files unresolved; the preview says which it is.
-            GitError::Unresolved { paths }
-            | GitError::ChoicesMissing { paths, .. }
-            | GitError::ChoicesDoNotFit { paths } => GitFailure::Unresolved { paths },
+            GitError::Unresolved { paths } => GitFailure::Unresolved { paths },
+            GitError::ChoicesMissing { paths, .. } => GitFailure::ChoicesMissing { paths },
+            GitError::ChoicesDoNotFit { paths } => GitFailure::ChoicesDoNotFit { paths },
             GitError::CheckFailed(problems) => GitFailure::CheckFailed {
                 problems: problems.into_iter().map(MergeProblemInfo::from).collect(),
             },

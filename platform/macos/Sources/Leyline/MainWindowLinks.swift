@@ -96,7 +96,7 @@ extension MainWindowController {
         menu.addItem(.separator())
         if suggestions.isEmpty {
             let none = NSMenuItem(title: GitWorkspaceModel.isGitWorkspace(workspace) && GitPlace.git != nil
-                ? LG("Leyline found no note with the same file name, and git recorded no rename.")
+                ? LG("Leyline found no note with the same file name, and the history shows no rename.")
                 : LN("Leyline found no note with the same file name."), action: nil, keyEquivalent: "")
             none.isEnabled = false
             menu.addItem(none)

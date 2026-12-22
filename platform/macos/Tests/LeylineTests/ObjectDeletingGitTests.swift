@@ -79,7 +79,7 @@ extension NoteEditingTests {
         Alerts.answer = { alert in
             said.titles.append(alert.messageText)
             said.infos.append(alert.informativeText)
-            if alert.messageText == LG("Who is the author of commits?") {
+            if alert.messageText == LG("Who is the author of your changes?") {
                 said.authorAsked += 1
                 return 1
             }

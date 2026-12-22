@@ -226,10 +226,17 @@ Part of [Glossary](../glossary.md).
 - **Is not:** `git clone`, which Leyline never runs, or a copy of a folder or a `.leyline` file.
 - **ADR:** [0030](../adr/0030-creating-workspaces.md#3-a-clone-is-fetched-checked-then-checked-out)
 
+### Sync
+
+- **PL:** Synchronizacja (decided), chosen on 2026-12-16 ([ADR 0033](../adr/0033-main-window-layout-and-look.md#10-storage-stays-git-the-interface-stops-saying-git)).
+- **Is:** the menu, and the words around it, for sharing a git workspace. **Send…** is a [push](#push) and **Get Changes** a [pull](#pull). The interface counts *changes*, not commits ("3 changes not sent", "Changes from others are waiting"), and calls a [merge](#merge) *combining changes*.
+- **Is not:** a [synced folder](data.md#synced-folder). The words commit, branch and remote appear only in the sync details, the push sheet's facts and messages that name what another tool must change.
+- **ADR:** [0033](../adr/0033-main-window-layout-and-look.md#10-storage-stays-git-the-interface-stops-saying-git)
+
 ### Merge conflict
 
 - **PL:** Konflikt git (decided), chosen on 2026-12-08.
-- **Is:** a file that git could not merge during a pull, with conflict markers. The person resolves it with the base, this computer's and the remote's versions side by side.
+- **Is:** a file that git could not merge during a pull, with conflict markers. Leyline combines its own files by object and field and asks only where both sides changed the same place; the person resolves another file with the base, this computer's and the remote's versions side by side.
 - **Is not:** a [conflict](#conflict), which is a save that Leyline refuses, or a [conflict copy](#conflict-copy).
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#6-pull-and-conflicts)
 

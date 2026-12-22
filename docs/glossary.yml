@@ -94,6 +94,7 @@ terms:
   - {id: merge, en: Merge, status: undecided, candidates: [Scalanie, Merge]}
   - {id: remote, en: Remote, pl: Remote, status: decided}
   - {id: clone, en: Clone, pl: Klon, status: in-use}
+  - {id: sync, en: Sync, pl: Synchronizacja, status: decided}
   - {id: merge-conflict, en: Merge conflict, pl: Konflikt git, status: decided}
   - {id: note-link, en: Note link, pl: Odnośnik, status: decided}
   - {id: out-of-date-path, en: Out-of-date path, pl: Nieaktualna ścieżka, status: decided}

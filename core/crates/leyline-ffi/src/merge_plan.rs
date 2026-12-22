@@ -374,10 +374,10 @@ impl GitRepo {
     ///
     /// # Errors
     ///
-    /// `SheetOutOfDate` for a plan that changed, `Unresolved` for files
-    /// with a choice missing, choices that do not fit together or left to
-    /// resolve by hand, `CheckFailed`
-    /// with the problems that block Finish.
+    /// `SheetOutOfDate` for a plan that changed, `ChoicesMissing` for files
+    /// with a choice not made, `ChoicesDoNotFit` for files whose choices do
+    /// not fit together, `Unresolved` for files left to resolve by hand, and
+    /// `CheckFailed` with the problems that block Finish.
     pub fn finish_merge_plan(
         &self,
         token: String,

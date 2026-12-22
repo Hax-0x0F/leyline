@@ -21,6 +21,14 @@ enum GitDebug {
         }
         let model = GitModels.shared.model(workspace.id)
         switch action {
+        case "git-menu":
+            // The Sync menu's words, as the menu bar has them.
+            let title = LG("Sync")
+            guard let menu = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { $0.title == title }) else {
+                log("error no menu \(title)")
+                return true
+            }
+            log("git menu \(title): " + menu.items.filter { !$0.isSeparatorItem }.map(\.title).joined(separator: " | "))
         case "git-window":
             GitWindows.shared.show(workspace)
             log("git window asked")
@@ -128,16 +136,45 @@ enum GitDebug {
             }
         case "git-merge-open":
             Task {
-                await GitMergeWindows.shared.show(model)
-                log("git merge open \(GitMergeWindows.shared.model(workspace.id)?.debugState ?? "-")")
+                await GitMergeSheets.shared.show(model)
+                log("git merge open \(GitMergeSheets.shared.model(workspace.id)?.debugState ?? "-")")
             }
         case "git-merge-state":
-            guard let merge = GitMergeWindows.shared.model(workspace.id) else { log("error no merge window"); return true }
-            log("git merge state \(merge.debugState)")
+            guard let merge = GitMergeSheets.shared.model(workspace.id) else { log("error no merge sheet"); return true }
+            log("git merge state \(merge.debugState) \(merge.byHand.map { $0.debugState } ?? "")")
+        case "git-merge-pick":
+            // The radio buttons of one choice, as a click: `value` is the
+            // choice's id, `value2` mine or theirs.
+            guard let merge = GitMergeSheets.shared.model(workspace.id), let id = UInt32(value),
+                  merge.state?.choices.contains(where: { $0.id == id }) == true else {
+                log("error no such choice")
+                return true
+            }
+            merge.pick(id, value2 == "theirs" ? .theirs : .mine)
+            log("git merge pick \(id)=\(value2)")
+        case "git-merge-later":
+            guard let merge = GitMergeSheets.shared.model(workspace.id) else { log("error no merge sheet"); return true }
+            merge.close()
+            log("git merge later")
+        case "git-merge-finish", "git-merge-abort", "git-merge-by-hand", "git-merge-back":
+            guard let merge = GitMergeSheets.shared.model(workspace.id) else { log("error no merge sheet"); return true }
+            if action == "git-merge-back" {
+                if let byHand = merge.byHand { merge.backFromHand(byHand) }
+                log("git merge step done \(action) \(merge.debugState)")
+                return true
+            }
+            Task {
+                switch action {
+                case "git-merge-finish": await merge.finish()
+                case "git-merge-abort": await merge.abort()
+                default: await merge.chooseByHand()
+                }
+                log("git merge step done \(action) \(merge.debugState)")
+            }
         case "git-merge-side":
             // The text of one version of the selected file, for the loop to
             // compare with what each side wrote. Synthetic data only.
-            guard let file = GitMergeWindows.shared.model(workspace.id)?.file else { log("error no file selected"); return true }
+            guard let file = GitMergeSheets.shared.model(workspace.id)?.byHand?.file else { log("error no file selected"); return true }
             let side: ConflictText? = switch value {
             case "base": file.base
             case "ours": file.ours
@@ -146,26 +183,21 @@ enum GitDebug {
             }
             log("git merge side \(value) text=\((side?.text ?? "-").debugDescription)")
         case "git-merge-select":
-            guard let merge = GitMergeWindows.shared.model(workspace.id), merge.files.contains(where: { $0.path == value }) else {
+            guard let merge = GitMergeSheets.shared.model(workspace.id)?.byHand, merge.files.contains(where: { $0.path == value }) else {
                 log("error no such unmerged file")
                 return true
             }
             merge.selected = value
             log("git merge selected \(value)")
         case "git-merge-choose":
-            guard let merge = GitMergeWindows.shared.model(workspace.id), let index = Int(value) else { log("error no merge window"); return true }
+            guard let merge = GitMergeSheets.shared.model(workspace.id)?.byHand, let index = Int(value) else { log("error no file view"); return true }
             let choice: ConflictMarkers.Choice = value2 == "ours" ? .ours : value2 == "theirs" ? .theirs : .both
             merge.choose(index, choice)
             log("git merge chose \(index)=\(value2) \(merge.debugState)")
-        case "git-merge-save", "git-merge-delete", "git-merge-finish", "git-merge-abort":
-            guard let merge = GitMergeWindows.shared.model(workspace.id) else { log("error no merge window"); return true }
+        case "git-merge-save", "git-merge-delete":
+            guard let merge = GitMergeSheets.shared.model(workspace.id)?.byHand else { log("error no file view"); return true }
             Task {
-                switch action {
-                case "git-merge-save": await merge.save()
-                case "git-merge-delete": await merge.save(delete: true)
-                case "git-merge-finish": await merge.finish()
-                default: await merge.abort()
-                }
+                await merge.save(delete: action == "git-merge-delete")
                 log("git merge step done \(action) \(merge.debugState)")
             }
         case "git-renames":

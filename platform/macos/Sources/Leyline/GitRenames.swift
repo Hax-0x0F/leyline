@@ -33,7 +33,7 @@ enum GitRenames {
     /// A suggestion's title in a menu: the path, and "renamed, as git
     /// recorded" for git's.
     static func title(_ path: String, in suggestions: NoteSuggestions) -> String {
-        path == suggestions.fromGit ? LGf("%@ (renamed, as git recorded)", D(path)) : D(path)
+        path == suggestions.fromGit ? LGf("%@ (renamed, as the history shows)", D(path)) : D(path)
     }
 }
 

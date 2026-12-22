@@ -194,7 +194,7 @@ final class FakeGitWork {
             #expect(fake.syncCalls == 1, "\(stop)")
             let facts = GitLineFacts(availability: .ready, status: GitLineTests.status(), pausedBy: auto.lastStop)
             #expect(facts.state == .stopped(stop))
-            #expect(GitLine.of(facts).action == .fetch)
+            #expect(GitLine.of(facts).action == .check)
             // A fetch by hand worked.
             auto.manualSucceeded(fetched: true)
             #expect(!auto.paused && auto.lastStop == nil)
@@ -308,6 +308,7 @@ final class FakeGitWork {
         // Saves are still committed: the text of the refusal no longer says
         // that no git operation runs.
         #expect(!GitText.failure(.NoUpstream(branch: "main")).contains("runs no git operations"))
+        #expect(GitText.failure(.NoUpstream(branch: "main")) != line.text)
     }
 
     @Test func unsentCommitsComeBeforeAStopAndKeepItInTheDetails() {
@@ -316,15 +317,15 @@ final class FakeGitWork {
         #expect(line.detail == GitText.failure(.NeedsTouch))
         let old = GitLine.of(facts(Self.status(pushed: 2)) { $0.lacksFix = true })
         #expect(old.action == .send)
-        #expect(old.detail == LG("Automatic pull is off because this git lacks a security fix; install a current git."))
+        #expect(old.detail == LG("Leyline does not get changes by itself because this git lacks a security fix; install a current git."))
     }
 
     @Test func eachStateOffersTheStepThatFitsIt() {
-        #expect(GitLine.of(facts(Self.status(merging: true))).action == .resolve)
-        #expect(GitLine.of(facts(Self.status(pulled: 1, pushed: 1))).action == .merge)
-        #expect(GitLine.of(facts(Self.status(pulled: 1)) { $0.waitingPaths = ["a.md"] }).action == .pull)
-        #expect(GitLine.of(facts(Self.status(pulled: 1)) { $0.lacksFix = true }).action == .pull)
-        #expect(GitLine.of(facts { $0.lacksFix = true }).action == .pull)
+        #expect(GitLine.of(facts(Self.status(merging: true))).action == .combine)
+        #expect(GitLine.of(facts(Self.status(pulled: 1, pushed: 1))).action == .get)
+        #expect(GitLine.of(facts(Self.status(pulled: 1)) { $0.waitingPaths = ["a.md"] }).action == .get)
+        #expect(GitLine.of(facts(Self.status(pulled: 1)) { $0.lacksFix = true }).action == .get)
+        #expect(GitLine.of(facts { $0.lacksFix = true }).action == .get)
         #expect(GitLine.of(facts(Self.status(pushed: 1))).action == .send)
         #expect(GitLine.of(facts(Self.status(changes: ["a.md"]))).action == .commit)
         #expect(GitLine.of(facts()).action == nil)
@@ -333,7 +334,7 @@ final class FakeGitWork {
 
     @Test func theOldGitLineSaysWhatToDoWithoutACommand() {
         let line = GitLine.of(facts { $0.lacksFix = true })
-        #expect(line.text.contains(LG("Update git to pull by itself")))
+        #expect(line.text.contains(LG("Update git to get changes")))
         #expect(line.detail?.contains("install a current git") == true || L10n.language != "en")
         #expect(!(line.detail ?? "").contains("brew"))
     }
@@ -344,8 +345,31 @@ final class FakeGitWork {
         let later = GitLine.ago(now.addingTimeInterval(-130), now: now)
         #expect(!later.isEmpty && later != LG("just now"))
         let line = GitLine.of(facts { $0.lastFetch = now.addingTimeInterval(-130) }, now: now)
-        #expect(line.text == LGf("Up to date, fetched %@", later))
+        #expect(line.text == LGf("Up to date, checked %@", later))
         #expect(line.spoken == line.text)
+    }
+
+    /// The counts of `sync_counts` win over the commit lists: before the
+    /// first send every change counts (ADR 0033, section 10).
+    @Test func theLineSaysTheCountsInChanges() {
+        let notSent = GitLine.of(facts { $0.counts = SyncCountsInfo(notSent: 3, changesWaiting: false) })
+        #expect(notSent.text == LGf("%lld changes not sent", Int64(3)))
+        #expect(notSent.action == .send)
+        let waiting = GitLine.of(facts { $0.counts = SyncCountsInfo(notSent: 0, changesWaiting: true) })
+        #expect(waiting.text == LG("Changes from others are waiting"))
+        #expect(waiting.action == .get)
+        let both = facts { $0.counts = SyncCountsInfo(notSent: 1, changesWaiting: true) }
+        #expect(both.state == .diverged)
+        #expect(GitLine.of(both).action == .get)
+    }
+
+    /// An HTTPS server takes a token: the line never speaks of a key then.
+    @Test func aStopOverHTTPSSpeaksOfTheToken() {
+        #expect(GitLine.stopText(.NotBound(url: "https://example.com/lab.git")) == LG("No access token"))
+        #expect(GitLine.stopText(.NotBound(url: "ssh://example.com/lab.git")) == LG("No key chosen"))
+        let refused = GitFailure.Failed(message: "fatal: Authentication failed for 'https://example.com/lab.git/'")
+        #expect(GitLine.stopText(refused) == LG("Token not accepted"))
+        #expect(GitLine.stopText(.Failed(message: "fatal: something else")) == LG("Check by hand"))
     }
 
     @Test func theSpokenLineHasTheWholeExplanationAndTheStep() {
@@ -406,7 +430,7 @@ final class FakeGitWork {
             }
         }
         for key in ["Move note %@", "Rename note %@", "Move procedure %@", "Rename procedure %@", "Fix links in note %@",
-                    "Fix links in %lld notes", "%lld files not committed"] {
+                    "Fix links in %lld notes", "%lld files not in history"] {
             #expect(strings[key] != nil, Comment(rawValue: key))
         }
     }

@@ -17,8 +17,16 @@ The one call outside that queue is the fetch of the fetch by itself.
 
 - **The status line** is the first row under a git workspace's header in
   the sidebar (`GitLine.swift`). It says where the workspace stands and
-  offers the next step in a small button. There is no Git button in the
-  toolbar; every command stays in the Git menu.
+  offers the next step in a small button. There is no button in the
+  toolbar; every command stays in the Sync menu.
+- **No git words** ([ADR 0033, section
+  10](../../../docs/adr/0033-main-window-layout-and-look.md#10-storage-stays-git-the-interface-stops-saying-git)):
+  the Sync menu (PL Synchronizacja) has Send… (push), Get Changes (pull),
+  Check for Changes (fetch), Add to History… (commit) and Sync Details.
+  The line counts changes with the core's `sync_counts`: "3 changes not
+  sent", "Changes from others are waiting". The commits, branch and remote
+  are in the sync details window. `GitWordsTests` checks every string
+  catalogue and lists each string that keeps a git word, with the reason.
 - **Commits by themselves** (`GitAuto.swift`): every write that succeeds is
   one commit with a one-line message in the interface language, such as
   "Change note Backups", "Rename procedure Reboot" or "Restore location
@@ -37,22 +45,22 @@ The one call outside that queue is the fetch of the fetch by itself.
   of the saves. A commit that fails
   for another reason drops the queue: the files stay written, and the line
   says "Saved, not committed" with **Details…**. The Commit… command of the
-  Git menu still commits files by hand.
+  Sync menu still commits files by hand.
 - **Saved files not committed:** the queue lives only while the app runs.
   Whatever no commit took, such as a save whose commit failed before a
   later one worked, or saves that waited for the author when the app quit,
   stays visible: when no commit is queued and the status lists changes in
-  Leyline's files, the line says "2 files not committed" with
-  **Commit…**, which opens the commit sheet. It comes after the server's
-  commits and before "commits not sent". Files that are not Leyline's do
+  Leyline's files, the line says "2 files not in history" with
+  **Add to History…**, which opens the commit sheet. It comes after the
+  server's changes and before "changes not sent". Files that are not Leyline's do
   not count.
 - **The fetch by itself** runs when the workspace opens and every 5
   minutes while it is open. It is not a setting. It never shows a dialog and
   never merges. It moves the branch forward only when no tracked file has
   an uncommitted change; otherwise the line says that new commits wait for
-  those files, with **Pull…**. When both sides have commits, the line says
-  "Server changes waiting" with **Merge…**, which opens the pull; nothing
-  is merged before that click. Each git call of it ends after 60 seconds.
+  those files. In each case the line says "Changes from others are
+  waiting" with **Get Changes**, which runs the pull; nothing is merged
+  before that click. Each git call of it ends after 60 seconds.
   The fetch runs outside the queue of saves, because it changes no file,
   the index or the branch, so a server that does not answer never holds a
   save. Only the check of the files and the fast-forward run in the queue.
@@ -61,14 +69,14 @@ The one call outside that queue is the fetch of the fetch by itself.
 - **When it stops:** an unknown host key, a key that needs a touch, a
   passphrase or a confirmation, no key chosen yet, or a wait that ran out
   stop it, and it stays stopped, with the reason ("Host key unknown", "No key
-  chosen", …) and **Fetch…** in the line, until a fetch, pull or push by hand succeeds. An unreachable
+  chosen", …) and **Check…** in the line, until a fetch, pull or push by hand succeeds. An unreachable
   server is not a stop: the line says "Offline" and it tries again at the
   next time. With a git that lacks the security fix it does not run at all;
-  the line says "Update git to pull by itself", and the tooltip and
+  the line says "Update git to get changes", and the tooltip and
   VoiceOver say that automatic pull is off and why. Pull by hand still works, with the
   warning.
 - **Send…** fetches first. If the server has commits that this computer
-  lacks, it offers **Merge…** instead of a push that the server would
+  lacks, it offers **Get Changes** instead of a push that the server would
   refuse; otherwise it opens the push sheet as before. A push is never
   automatic.
 
@@ -83,13 +91,13 @@ The one call outside that queue is the fetch of the fetch by itself.
   one way to install one. Before each commit, fetch, pull, push, finish or
   abort an alert says it again. **Continue Anyway** goes on; Cancel answers
   Escape, and no button is the default.
-- **The git window** (Git › Show Git Window) shows the program,
+- **The sync details window** (Sync › Sync Details) shows the program,
   the remote with its URL without credentials, the bound key's fingerprint
   and file, the person's description of who reads the remote, the author,
   the branch and its upstream, the changed files (files that are not
   Leyline's are marked), and the commits not pushed and not pulled, the
-  latter as of the last fetch. **Fetch**, **Pull**, **Commit…** and
-  **Push…** are at its foot and in the Git menu. Every command opens the
+  latter as of the last fetch. **Check for Changes**, **Get Changes**,
+  **Add to History…** and **Send…** are at its foot and in the Sync menu. Every command opens the
   window, so its questions have one place.
 - **What runs by itself:** the commit of each save and the fetch by itself,
   above. The status, which is local and changes nothing, is read when the
@@ -137,28 +145,36 @@ The one call outside that queue is the fetch of the fetch by itself.
   author's name and e-mail address, kept for the workspace on this
   computer; Change… in the window changes them. A commit is never part of a
   push.
-- **Push…** shows a sheet with the host in large type, the remote, its URL
+- **Send…** shows a sheet with the host in large type, the remote, its URL
   without credentials, the branch on the remote, the bound key, the commits
   and files that leave, the sentence that everyone who can read the
   repository there may get them, and the person's own description of who
-  reads it. Push is not the default, so Return never pushes. A URL that
+  reads it. Send is not the default, so Return never sends. A URL that
   this workspace never pushed to asks once more, naming the host, with
   Cancel as the default. When the branch changed meanwhile, the sheet
-  shows again. A refused push offers only **Pull**.
-- **Pull** is refused while tracked files have changes, with **Commit…** as
-  the offer; Leyline never puts changes aside. While a fetch, pull or push
+  shows again. A refused push offers only **Get Changes**.
+- **Get Changes** is refused while tracked files have changes, with **Add
+  to History…** as the offer; Leyline never puts changes aside. While a fetch, pull or push
   runs, the window shows what it does and **Cancel**, which stops git and
   its `ssh`. A merge that started is never stopped.
-- **Merge conflicts:** a pull that stops at a conflict opens the merge
-  window. It lists each unmerged file with the base, this computer's and
-  the remote's version, and the resolution, which starts as the file with
-  git's markers. **Keep This Computer's**, **Keep the Remote's** and
-  **Keep Both** replace one part; the text can also be edited. **Save
-  Resolution** is refused while a marker remains. **Remove File…** resolves
-  a file that one side removed. **Finish Merge** commits the merge when no
-  file is unmerged and the merged objects pass Leyline's check; the core's
-  problems are listed otherwise. **Abort Merge…** asks first: resolved text
-  is lost and no commit is. Abort is destructive and never the default.
+- **The merge sheet** (`MergeSheet.swift`, ADR 0033, section 10): a pull
+  that stops at a conflict opens a sheet on the window it was started from.
+  It shows, from the core's plan and preview, the places both sides changed
+  (before, yours, from others, with **Keep yours** and **Keep from
+  others**), what was combined in one line per object or note, the result of
+  each file, the errors of Leyline's check and choices that do not fit
+  together. No side is selected until the person selects one. **Finish** is
+  enabled once every choice is made and the check passes, and commits the
+  merge. **Not Now** closes the sheet and keeps the choices while the app
+  runs; the line says "Changes to combine" with **Combine…**. When the plan
+  is out of date, the sheet reads it again, says so, and keeps the choices
+  whose places read as before. **Stop Combining…** asks first and runs
+  `git merge --abort`.
+- **Files that are not Leyline's** keep the side by side view, in the same
+  sheet (**Choose by Hand…**): each with the three versions and the text,
+  which starts with git's markers. **Keep Yours**, **Keep From Others** and
+  **Keep Both** replace one part. **Save File** is refused while a marker
+  remains. **Remove File…** resolves a file that one side removed.
 - **Broken links** (issue #54): in a git workspace with git chosen, a broken
   link to a note first offers the new name that git recorded for the
   missing note, as "(renamed, as git recorded)". Links to Fix says it
@@ -166,8 +182,7 @@ The one call outside that queue is the fetch of the fetch by itself.
   the first note with the same file name, the two lists are the same and
   nothing is marked.
 - Strings are in their own catalogue,
-  [Git.xcstrings](../Sources/Leyline/Resources/Git.xcstrings). Fetch and
-  Merge are undecided terms, so the Polish text uses the English words.
+  [Git.xcstrings](../Sources/Leyline/Resources/Git.xcstrings).
 
 ### Limits
 
@@ -207,22 +222,25 @@ The one call outside that queue is the fetch of the fetch by itself.
 From the local copy of the HIG (release 2026-09-27, Apple's pages of
 2026-09-12):
 
-- *Sheets:* commit and push are sheets of the git window with Cancel,
-  which answers Escape. The merge has a window of its own, because it can
-  take long and its files are compared side by side.
-- *Alerts:* a button that cancels is titled Cancel. Push, Abort Merge and
-  Continue Anyway are never the default; Abort Merge has the destructive
-  style. An unknown host key and the second push confirmation make Cancel
+- *Sheets:* commit and push are sheets of the sync details window with
+  Cancel, which answers Escape. The merge is a sheet too, with Not Now,
+  which answers Escape and changes nothing. A file chosen by hand takes the
+  sheet's place instead of a second sheet.
+- *Toggles, radio buttons:* each choice is a pair of radio buttons with none
+  selected.
+- *Alerts:* a button that cancels is titled Cancel. Send, Stop Combining
+  and Continue Anyway are never the default; Stop Combining has the
+  destructive style. An unknown host key and the second push confirmation make Cancel
   the default; a changed host key offers only OK.
 - *Sidebars:* the git line is a row of the sidebar, under its workspace's
   header, away from the bottom; it is not selectable and has no tab. It
   never moves a row below it: it is one row high for every state.
-- *Toolbars:* the Git item is gone; its commands are in the Git menu, and
+- *Toolbars:* there is no Git item; the commands are in the Sync menu, and
   the line has the one next step.
 - *Progress indicators:* fetch, pull and push show what they do, and
   Cancel stops them when that is harmless; a merge that started is not
   stopped.
-- *The menu bar:* every git command is in the Git menu; an item that cannot
+- *The menu bar:* every git command is in the Sync menu; an item that cannot
   be used is dimmed, with the reason in its tooltip.
 - *Accessibility:* every control has a label; a part's buttons name the
   part and the side; warnings are text, never only colour.
@@ -243,7 +261,11 @@ server that does not answer, which a fetch by hand then ends. `Tests/LeylineTest
 saves (order, the author asked once, Cancel, a refused commit whose file
 the line still shows), the
 pauses of the fetch by itself with stand-ins for git, the order of the
-line's states, the messages and the catalogue. `Tests/LeylineKitTests/GitRulesTests.swift` covers conflict
+line's states, the messages and the catalogue. `Tests/LeylineTests/MergeSheetTests.swift` covers the merge sheet's states
+(nothing to choose, a choice, choices that do not fit, a failing check, an
+out-of-date plan, a file that is not Leyline's) and
+`Tests/LeylineKitTests/MergeSheetStateTests.swift` its model.
+`Tests/LeylineKitTests/GitRulesTests.swift` covers conflict
 markers, shown URLs, the first line and the mark for git's rename.
 
 Debug launch flags: `--git-program`, `--git-ssh-program` and
@@ -255,9 +277,12 @@ Debug launch flags: `--git-program`, `--git-ssh-program` and
 `git-push-state`, `git-push-confirm`, `git-push-cancel`, `git-key-next
 <file>` (stands in for the open panel), `git-key-bind <file>`,
 `git-key-remove`, `git-audience <text>`, `git-author <name> <email>`,
-`git-merge-open`, `git-merge-state`, `git-merge-side base|ours|theirs`,
-`git-merge-select <path>`, `git-merge-choose <n> ours|theirs|both`,
-`git-merge-save`, `git-merge-delete`, `git-merge-finish`, `git-merge-abort`,
+`git-menu` (the Sync menu's words), `git-merge-open`, `git-merge-state`,
+`git-merge-pick <id> mine|theirs`, `git-merge-finish`, `git-merge-later`,
+`git-merge-abort`, and for files by hand `git-merge-by-hand`,
+`git-merge-back`, `git-merge-side base|ours|theirs`, `git-merge-select
+<path>`, `git-merge-choose <n> ours|theirs|both`, `git-merge-save`,
+`git-merge-delete`,
 `git-renames <link>`, `git-line` (the line's state, action and counts as
 codes, never its text, which is in the row's accessibility label),
 `git-line-click [action]` (the line's button, as a click), `git-sync` (a
@@ -270,7 +295,9 @@ commit message; `git-merge-side` writes a version's text. Identifiers:
 `git.merging`, `git.merge.open`, `git.changes`, `git.notPushed`,
 `git.notPulled`, `git.progress`, `git.cancel`, `git.notice`, `git.fetch`,
 `git.pull`, `git.commit`, `git.push`, `git.commit.*`, `git.push.*`,
-`git.merge.window`, `git.merge.*` and `settings.git.*`.
+`git.merge.window`, `git.merge.*` (`finish`, `abort`, `later`, `choice.<id>`,
+`combined`, `result`, `problems`, `unfit`, `byHand`, `back`, `files`,
+`text`, `save`) and `settings.git.*`.
 
 `scripts/ui-git.sh` is the GUI loop test. It builds the repository in
 `.build/ui/git-test`, with host keys and a key made by `ssh-keygen` for the

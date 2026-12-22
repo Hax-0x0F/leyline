@@ -25,12 +25,12 @@ enum GitBusy: Equatable {
 
     var words: String {
         switch self {
-        case .reading: LG("Reading the repository…")
-        case .fetch: LG("Fetching from the remote…")
-        case .pull: LG("Pulling from the remote…")
-        case .push: LG("Pushing to the remote…")
-        case .commit: LG("Committing…")
-        case .merge: LG("Working on the merge…")
+        case .reading: LG("Reading the workspace…")
+        case .fetch: LG("Checking for changes…")
+        case .pull: LG("Getting changes…")
+        case .push: LG("Sending changes…")
+        case .commit: LG("Adding to the history…")
+        case .merge: LG("Combining changes…")
         }
     }
 }
@@ -79,6 +79,9 @@ final class GitWorkspaceModel {
     private(set) var availability: Availability = .unknown
     private(set) var version: GitProgramInfo?
     private(set) var status: GitStatusInfo?
+    /// What is not sent and what waits, for the words of the interface
+    /// (ADR 0033, section 10). As of the last fetch, like `status`.
+    private(set) var counts: SyncCountsInfo?
     private(set) var remote: GitRemoteFacts?
     private(set) var local: GitLocalInfo?
     /// The operation that runs now, after a person's click.
@@ -142,8 +145,8 @@ final class GitWorkspaceModel {
         switch availability {
         case .unknown, .ready: nil
         case .noProgram: LG("Choose the git program in Settings › Git first.")
-        case .plainFolder: LG("This workspace is not a git repository.")
-        case .file: LG("Git operations work only for a workspace folder, not a .leyline file.")
+        case .plainFolder: LG("This workspace keeps no history, so it cannot sync.")
+        case .file: LG("Sync works only for a workspace folder, not a .leyline file.")
         case .above: LG("The repository’s .git folder is in a folder above this workspace, so Leyline runs no git operations here.")
         case let .refused(failure): GitText.failure(failure)
         }
@@ -191,7 +194,7 @@ final class GitWorkspaceModel {
         switch await LoginsHub.shared.logins(for: workspace) {
         case let .success(logins): return logins
         case let .failure(error):
-            if !quiet { await tell(LG("Git settings of this workspace cannot be read"), String(describing: error)) }
+            if !quiet { await tell(LG("Sync settings of this workspace cannot be read"), String(describing: error)) }
             return nil
         }
     }
@@ -208,26 +211,29 @@ final class GitWorkspaceModel {
         defer { NotificationCenter.default.post(name: .gitStatusChanged, object: workspaceID) }
         guard let repo = await openRepo() else {
             status = nil
+            counts = nil
             remote = nil
             return
         }
         guard let logins = await logins(quiet: quiet) else { return }
         reading = true
         defer { reading = false }
-        let read = await NoteWrites.shared.git { () -> (GitStatusInfo, Result<PushSheet, GitFailure>, GitLocalInfo) in
+        let read = await NoteWrites.shared.git { () -> (GitStatusInfo, SyncCountsInfo?, Result<PushSheet, GitFailure>, GitLocalInfo) in
             let status = try repo.status()
             let sheet: Result<PushSheet, GitFailure>
             do { sheet = .success(try repo.pushInfo(logins: logins)) } catch let f as GitFailure { sheet = .failure(f) }
-            return (status, sheet, logins.gitSettings())
+            return (status, try? repo.syncCounts(), sheet, logins.gitSettings())
         }
         switch read {
-        case let .success((status, sheet, local)):
+        case let .success((status, counts, sheet, local)):
             self.status = status
+            self.counts = counts
             self.local = local
             remote = facts(status: status, sheet: sheet, local: local)
             DebugBridge.log("git status \(debugStatus)")
         case let .failure(failure):
             status = nil
+            counts = nil
             if !refuse(failure) { notice = GitText.failure(failure) }
         }
     }
@@ -242,6 +248,7 @@ final class GitWorkspaceModel {
             repo = nil
             repoCore = nil
             status = nil
+            counts = nil
             remote = nil
             availability = .refused(failure)
             DebugBridge.log("git refused \(Self.code(failure))")
@@ -296,7 +303,7 @@ final class GitWorkspaceModel {
         alertHost = host
         defer { alertHost = previousHost }
         guard let repo = await openRepo() else {
-            await tell(LG("Leyline runs no git operations here"), refusal ?? "")
+            await tell(LG("Sync is off for this workspace"), refusal ?? "")
             return nil
         }
         guard let logins = await logins() else { return nil }
@@ -333,7 +340,7 @@ final class GitWorkspaceModel {
                 if let again = await replaceRefusedToken(failure, repo: repo, logins: logins, tried: &tokenTried) { if again { continue } else { return nil } }
                 DebugBridge.log("git failed \(Self.code(failure))")
                 if refuse(failure) {
-                    await tell(LG("Leyline runs no git operations here"), GitText.failure(failure))
+                    await tell(LG("Sync is off for this workspace"), GitText.failure(failure))
                     return nil
                 }
                 return result
@@ -387,7 +394,7 @@ final class GitWorkspaceModel {
         if !prompt.previous.isEmpty {
             alert.alertStyle = .critical
             alert.messageText = LGf("The host key of %@ changed", host)
-            alert.informativeText = LGf("Leyline stopped: %@ shows another key than the one you trusted for git. Another server may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.", host)
+            alert.informativeText = LGf("Leyline stopped: %@ shows another key than the one you trusted for sync. Another server may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.", host)
             facts.append(.text(LG("Fingerprints Leyline knew for this host:")))
             facts += prompt.previous.map { .exact(D($0), label: LG("Earlier fingerprint")) }
             alert.accessoryView = AlertFacts.view(facts)
@@ -396,8 +403,8 @@ final class GitWorkspaceModel {
         }
         alert.alertStyle = .warning
         alert.messageText = LGf("Trust the host key of %@?", host)
-        alert.informativeText = LGf("This is the first time this computer reaches %@ for git. Compare the fingerprint with the remote’s owner before you trust it.", host)
-        facts.append(.text(LG("Leyline keeps the key in its own list for git on this computer, never in your ~/.ssh/known_hosts.")))
+        alert.informativeText = LGf("This is the first time this computer reaches %@ for sync. Compare the fingerprint with the server’s owner before you trust it.", host)
+        facts.append(.text(LG("Leyline keeps the key in its own list for sync on this computer, never in your ~/.ssh/known_hosts.")))
         alert.accessoryView = AlertFacts.view(facts)
         alert.addButton(withTitle: LG("Cancel"))
         alert.addButton(withTitle: LG("Trust and Continue"))
@@ -418,7 +425,7 @@ final class GitWorkspaceModel {
         if asked {
             let alert = NSAlert()
             alert.messageText = LGf("Choose the key for %@", D(GitRules.shownURL(url)))
-            alert.informativeText = LG("Leyline offers the remote only the key you choose here. Choose its public key file (.pub): the SSH agent or ssh signs with the private key, which Leyline never reads.")
+            alert.informativeText = LG("Leyline offers the server only the key you choose here. Choose its public key file (.pub): the SSH agent or ssh signs with the private key, which Leyline never reads.")
             alert.addButton(withTitle: LG("Choose Key…"))
             alert.addButton(withTitle: LG("Cancel")).keyEquivalent = "\u{1b}"
             guard Alerts.index(await Alerts.run(alert, in: sheetWindow)) == 0 else { return false }
@@ -452,7 +459,7 @@ final class GitWorkspaceModel {
         panel.resolvesAliases = false
         panel.showsHiddenFiles = true
         panel.allowedContentTypes = [UTType(filenameExtension: "pub") ?? .data]
-        panel.message = LG("Choose the public key file (.pub) for this remote.")
+        panel.message = LG("Choose the public key file (.pub) for this server.")
         panel.prompt = LG("Choose")
         let response: NSApplication.ModalResponse
         if let window = sheetWindow {
@@ -514,8 +521,8 @@ final class GitWorkspaceModel {
     /// The alert that asks for the author: name and e-mail address.
     static func authorAlert(_ local: GitLocalInfo?) -> (NSAlert, NSTextField, NSTextField) {
         let alert = NSAlert()
-        alert.messageText = LG("Who is the author of commits?")
-        alert.informativeText = LG("Git records a name and an e-mail address with each commit, and everyone who can read the remote sees them. Leyline keeps them for this workspace on this computer only.")
+        alert.messageText = LG("Who is the author of your changes?")
+        alert.informativeText = LG("Each change in the history carries a name and an e-mail address, and everyone who gets your changes sees them. Leyline keeps them for this workspace on this computer only.")
         let name = NSTextField(string: local?.authorName ?? "")
         name.placeholderString = LG("Name")
         name.setAccessibilityLabel(LG("Name"))
@@ -593,6 +600,7 @@ final class GitWorkspaceModel {
         let changes = status.changes.map { "\($0.path):\($0.kind):\($0.leyline ? "leyline" : "other")" }
         return "branch=\(status.branch) remote=\(status.remote)/\(status.remoteBranch) changes=\(changes) "
             + "notPulled=\(status.notPulledCount) notPushed=\(status.notPushedCount) merging=\(status.merging) "
+            + "notSent=\(counts.map { "\($0.notSent)" } ?? "-") waiting=\(counts.map { "\($0.changesWaiting)" } ?? "-") "
             + "host=\(remote?.host ?? "-") key=\(remote?.keyFingerprint ?? "-") audience=\(remote?.audience != nil) "
             + "refusal=\(remote?.refusal != nil) lacksFix=\(version?.lacksSecurityFix ?? false)"
     }

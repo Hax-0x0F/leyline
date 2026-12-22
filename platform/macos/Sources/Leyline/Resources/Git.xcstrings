@@ -17,18 +17,66 @@
         }
       }
     },
-    "%@ (renamed, as git recorded)": {
+    "%@ (both, the same)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ (renamed, as git recorded)"
+            "value": "%@ (both, the same)"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ (nowa nazwa zapisana przez git)"
+            "value": "%@ (po obu stronach tak samo)"
+          }
+        }
+      }
+    },
+    "%@ (from others)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (from others)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (od innych)"
+          }
+        }
+      }
+    },
+    "%@ (renamed, as the history shows)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (renamed, as the history shows)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (nowa nazwa z historii)"
+          }
+        }
+      }
+    },
+    "%@ (yours)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (yours)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (Twoje)"
           }
         }
       }
@@ -117,34 +165,50 @@
         }
       }
     },
-    "%@ has no change to commit.": {
+    "%@ has no change to add to the history.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ has no change to commit."
+            "value": "%@ has no change to add to the history."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ nie ma zmian do commitu."
+            "value": "%@ nie ma zmian do dodania do historii."
           }
         }
       }
     },
-    "%@ has the attribute %@ in .gitattributes, which would resolve a conflict without you. Leyline did not pull. Change the attribute with another tool.": {
+    "%@ has the attribute %@ in .gitattributes, which would choose between two changes without you. Leyline did not get the changes. Change the attribute with another tool.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ has the attribute %@ in .gitattributes, which would resolve a conflict without you. Leyline did not pull. Change the attribute with another tool."
+            "value": "%@ has the attribute %@ in .gitattributes, which would choose between two changes without you. Leyline did not get the changes. Change the attribute with another tool."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ma w .gitattributes atrybut %@, który rozwiązałby konflikt bez Ciebie. Leyline nie zrobił pull. Zmień ten atrybut innym narzędziem."
+            "value": "%@ ma w .gitattributes atrybut %@, który wybrałby między dwiema zmianami bez Ciebie. Leyline nie pobrał zmian. Zmień ten atrybut innym narzędziem."
+          }
+        }
+      }
+    },
+    "%@ is not a file Leyline can combine.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is not a file Leyline can combine."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ to nie jest plik, który Leyline umie połączyć."
           }
         }
       }
@@ -213,6 +277,22 @@
         }
       }
     },
+    "%@ — %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %@"
+          }
+        }
+      }
+    },
     "%@ — %@, %@": {
       "localizations": {
         "en": {
@@ -257,6 +337,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@, %@, nie plik Leyline, bez sprawdzenia sekretów"
+          }
+        }
+      }
+    },
+    "%@: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@"
           }
         }
       }
@@ -313,7 +409,7 @@
         }
       }
     },
-    "%lld commits not sent": {
+    "%lld changes not sent": {
       "localizations": {
         "en": {
           "variations": {
@@ -321,13 +417,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld commit not sent"
+                  "value": "%lld change not sent"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld commits not sent"
+                  "value": "%lld changes not sent"
                 }
               }
             }
@@ -339,25 +435,25 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld commit niewysłany"
+                  "value": "%lld zmiana niewysłana"
                 }
               },
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld commity niewysłane"
+                  "value": "%lld zmiany niewysłane"
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld commitów niewysłanych"
+                  "value": "%lld zmian niewysłanych"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld commity niewysłane"
+                  "value": "%lld zmiany niewysłanej"
                 }
               }
             }
@@ -365,7 +461,7 @@
         }
       }
     },
-    "%lld conflicts remain": {
+    "%lld files not in history": {
       "localizations": {
         "en": {
           "variations": {
@@ -373,221 +469,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld conflict remains"
+                  "value": "%lld file not in history"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld conflicts remain"
-                }
-              }
-            }
-          }
-        },
-        "pl": {
-          "variations": {
-            "plural": {
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Zostały %lld konflikty"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Zostało %lld konfliktów"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Został %lld konflikt"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Zostało %lld konfliktu"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld files are unmerged": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld file is unmerged"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld files are unmerged"
-                }
-              }
-            }
-          }
-        },
-        "pl": {
-          "variations": {
-            "plural": {
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld pliki mają konflikt"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld plików ma konflikt"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld plik ma konflikt"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld pliku ma konflikt"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld not pulled": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld not pulled"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld not pulled"
-                }
-              }
-            }
-          }
-        },
-        "pl": {
-          "variations": {
-            "plural": {
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld bez pull"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld bez pull"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld bez pull"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld bez pull"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld not pushed": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld not pushed"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld not pushed"
-                }
-              }
-            }
-          }
-        },
-        "pl": {
-          "variations": {
-            "plural": {
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld bez push"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld bez push"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld bez push"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld bez push"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld files not committed": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld file not committed"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld files not committed"
+                  "value": "%lld files not in history"
                 }
               }
             }
@@ -599,25 +487,25 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld plik bez commita"
+                  "value": "%lld plik poza historią"
                 }
               },
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld pliki bez commita"
+                  "value": "%lld pliki poza historią"
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld plików bez commita"
+                  "value": "%lld plików poza historią"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld pliku bez commita"
+                  "value": "%lld pliku poza historią"
                 }
               }
             }
@@ -625,146 +513,286 @@
         }
       }
     },
-    "A commit stays on this computer until you push it. Leyline commits only the files you check.": {
+    "%lld files to choose by hand": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A commit stays on this computer until you push it. Leyline commits only the files you check."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file to choose by hand"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files to choose by hand"
+                }
+              }
+            }
           }
         },
         "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Commit zostaje na tym komputerze, dopóki nie zrobisz push. Leyline commituje tylko zaznaczone pliki."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld plik do wybrania ręcznie"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pliki do wybrania ręcznie"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld plików do wybrania ręcznie"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pliku do wybrania ręcznie"
+                }
+              }
+            }
           }
         }
       }
     },
-    "A first push to this remote needs a second confirmation.": {
+    "%lld parts to choose": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A first push to this remote needs a second confirmation."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld part to choose"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld parts to choose"
+                }
+              }
+            }
           }
         },
         "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pierwszy push do tego remote wymaga drugiego potwierdzenia."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld część do wybrania"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld części do wybrania"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld części do wybrania"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld części do wybrania"
+                }
+              }
+            }
           }
         }
       }
     },
-    "A merge waits for its conflicts": {
+    "%lld places to choose": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A merge waits for its conflicts"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld place to choose"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld places to choose"
+                }
+              }
+            }
           }
         },
         "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge czeka na rozwiązanie konfliktów"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld miejsce do wybrania"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld miejsca do wybrania"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld miejsc do wybrania"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld miejsca do wybrania"
+                }
+              }
+            }
           }
         }
       }
     },
-    "A merge waits for its conflicts to be resolved.": {
+    "A choice is still missing in %@.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A merge waits for its conflicts to be resolved."
+            "value": "A choice is still missing in %@."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merge czeka na rozwiązanie konfliktów."
+            "value": "W %@ brakuje jeszcze wyboru."
           }
         }
       }
     },
-    "A merge waits for its conflicts. Leyline saves nothing else in this workspace until it finishes or is aborted.": {
+    "A first send to this server needs a second confirmation.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A merge waits for its conflicts. Leyline saves nothing else in this workspace until it finishes or is aborted."
+            "value": "A first send to this server needs a second confirmation."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merge czeka na rozwiązanie konfliktów. Leyline nie zapisuje niczego innego w tym obszarze roboczym, dopóki merge się nie zakończy albo nie zostanie przerwany."
+            "value": "Pierwsze wysłanie na ten serwer wymaga drugiego potwierdzenia."
           }
         }
       }
     },
-    "A path in this repository is not UTF-8.": {
+    "A path in this workspace is not UTF-8.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A path in this repository is not UTF-8."
+            "value": "A path in this workspace is not UTF-8."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ścieżka w tym repozytorium nie jest w UTF-8."
+            "value": "Ścieżka w tym obszarze roboczym nie jest w UTF-8."
           }
         }
       }
     },
-    "Abort Merge": {
+    "Access token": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abort Merge"
+            "value": "Access token"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przerwij merge"
+            "value": "Token dostępu"
           }
         }
       }
     },
-    "Abort Merge…": {
+    "Access token for %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abort Merge…"
+            "value": "Access token for %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przerwij merge…"
+            "value": "Token dostępu dla %@"
           }
         }
       }
     },
-    "Abort the merge?": {
+    "Add": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abort the merge?"
+            "value": "Add"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przerwać merge?"
+            "value": "Dodaj"
+          }
+        }
+      }
+    },
+    "Add Changes to the History of %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Changes to the History of %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj zmiany do historii: %@"
+          }
+        }
+      }
+    },
+    "Add Token…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Token…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj token…"
           }
         }
       }
@@ -865,6 +893,86 @@
         }
       }
     },
+    "Add to History": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to History"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj do historii"
+          }
+        }
+      }
+    },
+    "Add to History…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to History…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj do historii…"
+          }
+        }
+      }
+    },
+    "Add your changes to the history first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add your changes to the history first"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najpierw dodaj swoje zmiany do historii"
+          }
+        }
+      }
+    },
+    "Added to the history. It stays on this computer until you send it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to the history. It stays on this computer until you send it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodano do historii. Zostaje na tym komputerze, dopóki tego nie wyślesz."
+          }
+        }
+      }
+    },
+    "Adding to the history…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding to the history…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodawanie do historii…"
+          }
+        }
+      }
+    },
     "And %lld more.": {
       "localizations": {
         "en": {
@@ -897,18 +1005,18 @@
         }
       }
     },
-    "Author, kept for this workspace on this computer. Everyone who can read the remote sees it.": {
+    "Author, kept for this workspace on this computer. Everyone who gets these changes sees it.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Author, kept for this workspace on this computer. Everyone who can read the remote sees it."
+            "value": "Author, kept for this workspace on this computer. Everyone who gets these changes sees it."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Autor, zapisany dla tego obszaru roboczego na tym komputerze. Widzi go każdy, kto może czytać remote."
+            "value": "Autor, zapisany dla tego obszaru roboczego na tym komputerze. Widzi go każdy, kto dostanie te zmiany."
           }
         }
       }
@@ -929,50 +1037,66 @@
         }
       }
     },
-    "Automatic pull is off because this git lacks a security fix; install a current git.": {
+    "Back to Combining": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatic pull is off because this git lacks a security fix; install a current git."
+            "value": "Back to Combining"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatyczny pull jest wyłączony, bo ten git nie ma poprawki bezpieczeństwa; zainstaluj aktualnego gita."
+            "value": "Wróć do łączenia"
           }
         }
       }
     },
-    "Update git to pull by itself": {
+    "Before": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Update git to pull by itself"
+            "value": "Before"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zaktualizuj git: pull ręczny"
+            "value": "Wcześniej"
           }
         }
       }
     },
-    "Base": {
+    "Both sides added it, differently": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Base"
+            "value": "Both sides added it, differently"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Baza"
+            "value": "Obie strony dodały to, różnie"
+          }
+        }
+      }
+    },
+    "Both sides changed it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both sides changed it"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmienione po obu stronach"
           }
         }
       }
@@ -1025,6 +1149,22 @@
         }
       }
     },
+    "Bring the changes from others into this workspace.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring the changes from others into this workspace."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wprowadź zmiany od innych do tego obszaru roboczego."
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "en": {
@@ -1041,18 +1181,18 @@
         }
       }
     },
-    "Cancelled. Git and its ssh were stopped.": {
+    "Cancelled. Nothing more is sent or received.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cancelled. Git and its ssh were stopped."
+            "value": "Cancelled. Nothing more is sent or received."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anulowano. Git i jego ssh zostały zatrzymane."
+            "value": "Anulowano. Nic więcej nie jest wysyłane ani pobierane."
           }
         }
       }
@@ -1085,6 +1225,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zmień klucz…"
+          }
+        }
+      }
+    },
+    "Change Token…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change Token…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień token…"
           }
         }
       }
@@ -1201,18 +1357,130 @@
         }
       }
     },
-    "Changes (%lld)": {
+    "Changed files (%lld)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Changes (%lld)"
+            "value": "Changed files (%lld)"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zmiany (%lld)"
+            "value": "Zmienione pliki (%lld)"
+          }
+        }
+      }
+    },
+    "Changes are waiting to be combined": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes are waiting to be combined"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiany czekają na połączenie"
+          }
+        }
+      }
+    },
+    "Changes are waiting to be combined. Finish combining them first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes are waiting to be combined. Finish combining them first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiany czekają na połączenie. Najpierw dokończ ich łączenie."
+          }
+        }
+      }
+    },
+    "Changes are waiting to be combined. Leyline saves nothing else in this workspace until you finish or stop.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes are waiting to be combined. Leyline saves nothing else in this workspace until you finish or stop."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiany czekają na połączenie. Leyline nie zapisuje niczego innego w tym obszarze roboczym, dopóki nie zakończysz albo nie przerwiesz."
+          }
+        }
+      }
+    },
+    "Changes from others are waiting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes from others are waiting"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Czekają zmiany od innych"
+          }
+        }
+      }
+    },
+    "Changes from others wait for files with changes that are not in the history: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes from others wait for files with changes that are not in the history: %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiany od innych czekają na pliki ze zmianami, których nie ma w historii: %@."
+          }
+        }
+      }
+    },
+    "Changes that leave (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes that leave (%lld)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiany, które wyjdą (%lld)"
+          }
+        }
+      }
+    },
+    "Changes to combine": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes to combine"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiany do połączenia"
           }
         }
       }
@@ -1229,6 +1497,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zmień…"
+          }
+        }
+      }
+    },
+    "Check by hand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check by hand"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdź ręcznie"
+          }
+        }
+      }
+    },
+    "Check for Changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for Changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdź zmiany"
+          }
+        }
+      }
+    },
+    "Checked. The list of changes from others is up to date.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked. The list of changes from others is up to date."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdzono. Lista zmian od innych jest aktualna."
+          }
+        }
+      }
+    },
+    "Checking for changes…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking for changes…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdzanie zmian…"
+          }
+        }
+      }
+    },
+    "Checking the result…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the result…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdzanie wyniku…"
+          }
+        }
+      }
+    },
+    "Check…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdź…"
+          }
+        }
+      }
+    },
+    "Choice for %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choice for %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybór dla: %@"
           }
         }
       }
@@ -1281,18 +1661,66 @@
         }
       }
     },
-    "Choose a side for each part, or edit the text, until no conflict marker is left.": {
+    "Choose by Hand in %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a side for each part, or edit the text, until no conflict marker is left."
+            "value": "Choose by Hand in %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wybierz stronę dla każdej części albo zmień tekst, aż nie zostanie żaden znacznik konfliktu."
+            "value": "Wybierz ręcznie: %@"
+          }
+        }
+      }
+    },
+    "Choose by Hand…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose by Hand…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz ręcznie…"
+          }
+        }
+      }
+    },
+    "Choose first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najpierw wybierz."
+          }
+        }
+      }
+    },
+    "Choose git in Settings › Git": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose git in Settings › Git"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz git: Ustawienia › Git"
           }
         }
       }
@@ -1345,22 +1773,6 @@
         }
       }
     },
-    "Choose git in Settings › Git": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose git in Settings › Git"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wybierz git: Ustawienia › Git"
-          }
-        }
-      }
-    },
     "Choose the git program.": {
       "localizations": {
         "en": {
@@ -1393,18 +1805,18 @@
         }
       }
     },
-    "Choose the public key file (.pub) for this remote.": {
+    "Choose the public key file (.pub) for this server.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose the public key file (.pub) for this remote."
+            "value": "Choose the public key file (.pub) for this server."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wybierz plik klucza publicznego (.pub) dla tego remote."
+            "value": "Wybierz plik klucza publicznego (.pub) dla tego serwera."
           }
         }
       }
@@ -1441,6 +1853,22 @@
         }
       }
     },
+    "Choose what to keep where both sides changed the same thing. The rest is already combined.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose what to keep where both sides changed the same thing. The rest is already combined."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz, co zostawić tam, gdzie obie strony zmieniły to samo. Reszta jest już połączona."
+          }
+        }
+      }
+    },
     "Choose…": {
       "localizations": {
         "en": {
@@ -1457,162 +1885,146 @@
         }
       }
     },
-    "Commit": {
+    "Combine Changes": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit"
+            "value": "Combine Changes"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit"
+            "value": "Połącz zmiany"
           }
         }
       }
     },
-    "Commit Changes in %@": {
+    "Combine Changes in %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit Changes in %@"
+            "value": "Combine Changes in %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit zmian w %@"
+            "value": "Połącz zmiany: %@"
           }
         }
       }
     },
-    "Commit message": {
+    "Combine Changes…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit message"
+            "value": "Combine Changes…"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opis commitu"
+            "value": "Połącz zmiany…"
           }
         }
       }
     },
-    "Commit your changes first": {
+    "Combine them first: Finish adds the result to the history.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit your changes first"
+            "value": "Combine them first: Finish adds the result to the history."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Najpierw zrób commit swoich zmian"
+            "value": "Najpierw je połącz: Zakończ dodaje wynik do historii."
           }
         }
       }
     },
-    "No author yet": {
+    "Combined": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No author yet"
+            "value": "Combined"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Brak autora"
+            "value": "Połączone"
           }
         }
       }
     },
-    "Commits need an author: your name and e-mail address on this computer.": {
+    "Combine…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commits need an author: your name and e-mail address on this computer."
+            "value": "Combine…"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commity potrzebują autora: Twojego imienia i adresu e-mail na tym komputerze."
+            "value": "Połącz…"
           }
         }
       }
     },
-    "Commits that leave (%lld)": {
+    "Combining changes…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commits that leave (%lld)"
+            "value": "Combining changes…"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commity, które wyjdą (%lld)"
+            "value": "Łączenie zmian…"
           }
         }
       }
     },
-    "Committed %@. It stays on this computer until you push it.": {
+    "Combining stopped. The workspace is as it was before you got the changes.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Committed %@. It stays on this computer until you push it."
+            "value": "Combining stopped. The workspace is as it was before you got the changes."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Utworzono commit %@. Zostaje na tym komputerze, dopóki nie zrobisz push."
+            "value": "Przerwano łączenie. Obszar roboczy jest taki jak przed pobraniem zmian."
           }
         }
       }
     },
-    "Committing…": {
+    "Combining was not stopped": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Committing…"
+            "value": "Combining was not stopped"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tworzenie commitu…"
-          }
-        }
-      }
-    },
-    "Commit…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Commit…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Commit…"
+            "value": "Nie przerwano łączenia"
           }
         }
       }
@@ -1629,6 +2041,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zostały znaczniki konfliktu"
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dalej"
           }
         }
       }
@@ -1745,18 +2173,18 @@
         }
       }
     },
-    "Describe who reads this remote": {
+    "Describe who reads this server": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Describe who reads this remote"
+            "value": "Describe who reads this server"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opisz, kto czyta ten remote"
+            "value": "Opisz, kto czyta ten serwer"
           }
         }
       }
@@ -1773,6 +2201,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opisz…"
+          }
+        }
+      }
+    },
+    "Description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opis"
+          }
+        }
+      }
+    },
+    "Description of the changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description of the changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opis zmian"
           }
         }
       }
@@ -1809,6 +2269,22 @@
         }
       }
     },
+    "Each change in the history carries a name and an e-mail address, and everyone who gets your changes sees them. Leyline keeps them for this workspace on this computer only.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each change in the history carries a name and an e-mail address, and everyone who gets your changes sees them. Leyline keeps them for this workspace on this computer only."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każda zmiana w historii ma imię i adres e-mail autora i widzi je każdy, kto dostanie Twoje zmiany. Leyline zapisuje je dla tego obszaru roboczego tylko na tym komputerze."
+          }
+        }
+      }
+    },
     "Each remote gets only the key bound to it in the workspace’s git window. Host keys are kept in Leyline’s own list for git on this computer, never in your ~/.ssh/known_hosts. Your ~/.ssh/config still applies.": {
       "localizations": {
         "en": {
@@ -1841,50 +2317,18 @@
         }
       }
     },
-    "Every commit is on the remote.": {
+    "Every file is saved": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Every commit is on the remote."
+            "value": "Every file is saved"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Każdy commit jest w remote."
-          }
-        }
-      }
-    },
-    "Every commit of this branch is already on the remote.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Every commit of this branch is already on the remote."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Każdy commit tej gałęzi jest już w remote."
-          }
-        }
-      }
-    },
-    "Every file is resolved": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Every file is resolved"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Każdy plik jest rozwiązany"
+            "value": "Każdy plik jest zapisany"
           }
         }
       }
@@ -1905,178 +2349,50 @@
         }
       }
     },
-    "Fetch": {
+    "Everything here is already on the server.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch"
+            "value": "Everything here is already on the server."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch"
+            "value": "Wszystko stąd jest już na serwerze."
           }
         }
       }
     },
-    "Fetch and merge the remote’s commits into this workspace.": {
+    "Everything here is on the server.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch and merge the remote’s commits into this workspace."
+            "value": "Everything here is on the server."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pobierz commity z remote i zrób ich merge do tego obszaru roboczego."
+            "value": "Wszystko stąd jest na serwerze."
           }
         }
       }
     },
-    "Fetch by hand": {
+    "Files that Leyline does not combine": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch by hand"
+            "value": "Files that Leyline does not combine"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch ręcznie"
-          }
-        }
-      }
-    },
-    "Host key unknown": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Host key unknown"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nieznany klucz hosta"
-          }
-        }
-      }
-    },
-    "Key needs a touch": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Key needs a touch"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Klucz wymaga dotknięcia"
-          }
-        }
-      }
-    },
-    "Key not accepted": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Key not accepted"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Klucz nie przyjęty"
-          }
-        }
-      }
-    },
-    "Server not answering": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server not answering"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Serwer nie odpowiada"
-          }
-        }
-      }
-    },
-    "No key chosen": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No key chosen"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nie wybrano klucza"
-          }
-        }
-      }
-    },
-    "Fetched. The list of commits not pulled is up to date.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fetched. The list of commits not pulled is up to date."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fetch zakończony. Lista commitów bez pull jest aktualna."
-          }
-        }
-      }
-    },
-    "Fetching from the remote…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fetching from the remote…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fetch z remote…"
-          }
-        }
-      }
-    },
-    "Fetch…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fetch…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fetch…"
+            "value": "Pliki, których Leyline nie łączy"
           }
         }
       }
@@ -2093,6 +2409,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pliki, które zmieniają (%lld)"
+          }
+        }
+      }
+    },
+    "Files to choose by hand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files to choose by hand"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pliki do wybrania ręcznie"
           }
         }
       }
@@ -2129,34 +2461,34 @@
         }
       }
     },
-    "Finish Merge": {
+    "Finish": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finish Merge"
+            "value": "Finish"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zakończ merge"
+            "value": "Zakończ"
           }
         }
       }
     },
-    "Finish commits the merge. Abort returns to the state before the pull.": {
+    "Finishing then removes this file. You can still stop combining.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finish commits the merge. Abort returns to the state before the pull."
+            "value": "Finishing then removes this file. You can still stop combining."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zakończ tworzy commit merge. Przerwij wraca do stanu sprzed pull."
+            "value": "Zakończenie usunie wtedy ten plik. Nadal możesz przerwać łączenie."
           }
         }
       }
@@ -2229,18 +2561,18 @@
         }
       }
     },
-    "For each file, choose a side for each part or edit the text, then save the resolution. While the merge waits, Leyline saves nothing else in this workspace.": {
+    "For each file, keep a side for each part or edit the text, then save it. Until you finish, Leyline saves nothing else in this workspace.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "For each file, choose a side for each part or edit the text, then save the resolution. While the merge waits, Leyline saves nothing else in this workspace."
+            "value": "For each file, keep a side for each part or edit the text, then save it. Until you finish, Leyline saves nothing else in this workspace."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dla każdego pliku wybierz stronę dla każdej części albo zmień tekst, potem zapisz rozwiązanie. Dopóki merge czeka, Leyline nie zapisuje niczego innego w tym obszarze roboczym."
+            "value": "Dla każdego pliku zostaw stronę dla każdej części albo zmień tekst, potem zapisz. Dopóki nie zakończysz, Leyline nie zapisuje niczego innego w tym obszarze roboczym."
           }
         }
       }
@@ -2273,6 +2605,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Znalezione na tym Macu"
+          }
+        }
+      }
+    },
+    "From others": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From others"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Od innych"
+          }
+        }
+      }
+    },
+    "From others, not here yet (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From others, not here yet (%lld)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Od innych, jeszcze nie tutaj (%lld)"
+          }
+        }
+      }
+    },
+    "Get Changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get Changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pobierz zmiany"
+          }
+        }
+      }
+    },
+    "Get them first, then send yours.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get them first, then send yours."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najpierw je pobierz, potem wyślij swoje."
+          }
+        }
+      }
+    },
+    "Getting changes…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getting changes…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pobieranie zmian…"
           }
         }
       }
@@ -2325,70 +2737,6 @@
         }
       }
     },
-    "Git failed: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git failed: %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git zgłosił błąd: %@"
-          }
-        }
-      }
-    },
-    "Git in %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git in %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git w %@"
-          }
-        }
-      }
-    },
-    "Git in %@: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git in %@: %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git w %@: %@"
-          }
-        }
-      }
-    },
-    "Git operations work only for a workspace folder, not a .leyline file.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git operations work only for a workspace folder, not a .leyline file."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Operacje git działają tylko dla folderu obszaru roboczego, nie dla pliku .leyline."
-          }
-        }
-      }
-    },
     "Git program": {
       "localizations": {
         "en": {
@@ -2401,38 +2749,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Program git"
-          }
-        }
-      }
-    },
-    "Git recorded that the note was renamed to %@.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git recorded that the note was renamed to %@."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git zapisał, że notatka dostała nową nazwę: %@."
-          }
-        }
-      }
-    },
-    "Git records a name and an e-mail address with each commit, and everyone who can read the remote sees them. Leyline keeps them for this workspace on this computer only.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git records a name and an e-mail address with each commit, and everyone who can read the remote sees them. Leyline keeps them for this workspace on this computer only."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git zapisuje imię i nazwisko oraz adres e-mail przy każdym commicie i widzi je każdy, kto może czytać remote. Leyline zapisuje je dla tego obszaru roboczego tylko na tym komputerze."
           }
         }
       }
@@ -2453,86 +2769,66 @@
         }
       }
     },
-    "Git settings of this workspace cannot be read": {
+    "Go back to finish combining.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Git settings of this workspace cannot be read"
+            "value": "Go back to finish combining."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie można odczytać ustawień git tego obszaru roboczego"
+            "value": "Wróć, aby dokończyć łączenie."
           }
         }
       }
     },
-    "Git took longer than %lld seconds and was stopped.": {
+    "Got the changes from others and combined them with yours.": {
       "localizations": {
         "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Git took longer than %lld second and was stopped."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Git took longer than %lld seconds and was stopped."
-                }
-              }
-            }
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got the changes from others and combined them with yours."
           }
         },
         "pl": {
-          "variations": {
-            "plural": {
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Git działał dłużej niż %lld sekundy i został zatrzymany."
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Git działał dłużej niż %lld sekund i został zatrzymany."
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Git działał dłużej niż %lld sekundę i został zatrzymany."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Git działał dłużej niż %lld sekundy i został zatrzymany."
-                }
-              }
-            }
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pobrano zmiany od innych i połączono je z Twoimi."
           }
         }
       }
     },
-    "Git — %@": {
+    "Got the changes from others.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Git — %@"
+            "value": "Got the changes from others."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Git — %@"
+            "value": "Pobrano zmiany od innych."
+          }
+        }
+      }
+    },
+    "Host key unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host key unknown"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieznany klucz hosta"
           }
         }
       }
@@ -2569,6 +2865,54 @@
         }
       }
     },
+    "It changed since the sheet was shown. Leyline shows it again with what would leave now.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It changed since the sheet was shown. Leyline shows it again with what would leave now."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coś się zmieniło od pokazania arkusza. Leyline pokazuje go ponownie z tym, co wyszłoby teraz."
+          }
+        }
+      }
+    },
+    "It did not work: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It did not work: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się: %@"
+          }
+        }
+      }
+    },
+    "It may have expired, been revoked, or lack read and write access to this repository.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It may have expired, been revoked, or lack read and write access to this repository."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mógł wygasnąć, zostać odwołany albo nie ma prawa odczytu i zapisu tego repozytorium."
+          }
+        }
+      }
+    },
     "Keep Both": {
       "localizations": {
         "en": {
@@ -2585,34 +2929,82 @@
         }
       }
     },
-    "Keep This Computer’s": {
+    "Keep From Others": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep This Computer’s"
+            "value": "Keep From Others"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zostaw z tego komputera"
+            "value": "Zostaw od innych"
           }
         }
       }
     },
-    "Keep the Remote’s": {
+    "Keep Yours": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep the Remote’s"
+            "value": "Keep Yours"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zostaw z remote"
+            "value": "Zostaw swoje"
+          }
+        }
+      }
+    },
+    "Keep a side for each part, or edit the text, until no conflict marker is left.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep a side for each part, or edit the text, until no conflict marker is left."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zostaw stronę dla każdej części albo zmień tekst, aż nie zostanie żaden znacznik konfliktu."
+          }
+        }
+      }
+    },
+    "Keep from others": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep from others"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zostaw od innych"
+          }
+        }
+      }
+    },
+    "Keep yours": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep yours"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zostaw swoje"
           }
         }
       }
@@ -2633,6 +3025,38 @@
         }
       }
     },
+    "Key needs a touch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key needs a touch"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz wymaga dotknięcia"
+          }
+        }
+      }
+    },
+    "Key not accepted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key not accepted"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucz nie przyjęty"
+          }
+        }
+      }
+    },
     "Key: %@": {
       "localizations": {
         "en": {
@@ -2645,6 +3069,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klucz: %@"
+          }
+        }
+      }
+    },
+    "Leyline cannot use the remote’s address %@. It reaches SSH remotes, written as ssh://user@host/path or user@host:path, and HTTPS remotes, written as https://host/path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the form with a colon.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline cannot use the remote’s address %@. It reaches SSH remotes, written as ssh://user@host/path or user@host:path, and HTTPS remotes, written as https://host/path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the form with a colon."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie może użyć adresu remote %@. Łączy się z remote przez SSH, zapisanym jako ssh://użytkownik@host/ścieżka lub użytkownik@host:ścieżka, oraz przez HTTPS, zapisanym jako https://host/ścieżka: nazwa użytkownika z liter, cyfr, kropek, myślników i podkreśleń, bez hasła i bez nawiasów w postaci z dwukropkiem."
           }
         }
       }
@@ -2665,6 +3105,22 @@
         }
       }
     },
+    "Leyline could not check for changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline could not check for changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie sprawdził zmian"
+          }
+        }
+      }
+    },
     "Leyline could not keep this setting on this computer: %@": {
       "localizations": {
         "en": {
@@ -2681,18 +3137,18 @@
         }
       }
     },
-    "Leyline could not read the remote’s host key.": {
+    "Leyline could not read the server’s host key.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline could not read the remote’s host key."
+            "value": "Leyline could not read the server’s host key."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline nie odczytał klucza hosta remote."
+            "value": "Leyline nie odczytał klucza hosta serwera."
           }
         }
       }
@@ -2713,18 +3169,34 @@
         }
       }
     },
-    "Leyline does not pull by itself with “%@”: it may lack a security fix. Pull by hand, or install a fixed git.": {
+    "Leyline does not get changes by itself because this git lacks a security fix; install a current git.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline does not pull by itself with “%@”: it may lack a security fix. Pull by hand, or install a fixed git."
+            "value": "Leyline does not get changes by itself because this git lacks a security fix; install a current git."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline nie robi pull samodzielnie z „%@”: ten git może nie mieć poprawki bezpieczeństwa. Zrób pull ręcznie albo zainstaluj poprawiony git."
+            "value": "Leyline nie pobiera zmian sam, bo ten git nie ma poprawki bezpieczeństwa; zainstaluj aktualnego gita."
+          }
+        }
+      }
+    },
+    "Leyline does not get changes by itself with “%@”: it may lack a security fix. Get them by hand, or install a fixed git.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline does not get changes by itself with “%@”: it may lack a security fix. Get them by hand, or install a fixed git."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie pobiera sam zmian z „%@”: ten git może nie mieć poprawki bezpieczeństwa. Pobierz je ręcznie albo zainstaluj poprawiony git."
           }
         }
       }
@@ -2745,34 +3217,34 @@
         }
       }
     },
-    "Leyline found no note with the same file name, and git recorded no rename.": {
+    "Leyline found no note with the same file name, and the history shows no rename.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline found no note with the same file name, and git recorded no rename."
+            "value": "Leyline found no note with the same file name, and the history shows no rename."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline nie znalazł notatki o tej samej nazwie pliku, a git nie zapisał zmiany nazwy."
+            "value": "Leyline nie znalazł notatki o tej samej nazwie pliku, a historia nie pokazuje zmiany nazwy."
           }
         }
       }
     },
-    "Leyline keeps the key in its own list for git on this computer, never in your ~/.ssh/known_hosts.": {
+    "Leyline keeps the key in its own list for sync on this computer, never in your ~/.ssh/known_hosts.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline keeps the key in its own list for git on this computer, never in your ~/.ssh/known_hosts."
+            "value": "Leyline keeps the key in its own list for sync on this computer, never in your ~/.ssh/known_hosts."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline zapisuje klucz w osobnej liście dla git na tym komputerze, nigdy w Twoim ~/.ssh/known_hosts."
+            "value": "Leyline zapisuje klucz w osobnej liście dla synchronizacji na tym komputerze, nigdy w Twoim ~/.ssh/known_hosts."
           }
         }
       }
@@ -2793,18 +3265,18 @@
         }
       }
     },
-    "Leyline offers the remote only the key you choose here. Choose its public key file (.pub): the SSH agent or ssh signs with the private key, which Leyline never reads.": {
+    "Leyline offers the server only the key you choose here. Choose its public key file (.pub): the SSH agent or ssh signs with the private key, which Leyline never reads.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline offers the remote only the key you choose here. Choose its public key file (.pub): the SSH agent or ssh signs with the private key, which Leyline never reads."
+            "value": "Leyline offers the server only the key you choose here. Choose its public key file (.pub): the SSH agent or ssh signs with the private key, which Leyline never reads."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline przedstawia remote tylko klucz wybrany tutaj. Wybierz plik jego klucza publicznego (.pub): agent SSH lub ssh podpisuje kluczem prywatnym, którego Leyline nigdy nie czyta."
+            "value": "Leyline przedstawia serwerowi tylko klucz wybrany tutaj. Wybierz plik jego klucza publicznego (.pub): agent SSH lub ssh podpisuje kluczem prywatnym, którego Leyline nigdy nie czyta."
           }
         }
       }
@@ -2825,146 +3297,34 @@
         }
       }
     },
-    "Leyline runs no git operations here": {
+    "Leyline stopped: %@ shows another key than the one you trusted for sync. Another server may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline runs no git operations here"
+            "value": "Leyline stopped: %@ shows another key than the one you trusted for sync. Another server may be answering at this address. Nothing was sent, and this version offers no way to accept the new key."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline nie wykonuje tu operacji git"
+            "value": "Leyline zatrzymał się: %@ pokazuje inny klucz niż ten, któremu zaufano dla synchronizacji. Pod tym adresem może odpowiadać inny serwer. Nic nie zostało wysłane, a ta wersja nie pozwala przyjąć nowego klucza."
           }
         }
       }
     },
-    "Leyline stopped: %@ shows another key than the one you trusted for git. Another server may be answering at this address. Nothing was sent, and this version offers no way to accept the new key.": {
+    "Make an access token on your git server with read and write access to repositories, only to this one if the server can. Leyline keeps it in your keychain and gives it to %@ only.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline stopped: %@ shows another key than the one you trusted for git. Another server may be answering at this address. Nothing was sent, and this version offers no way to accept the new key."
+            "value": "Make an access token on your git server with read and write access to repositories, only to this one if the server can. Leyline keeps it in your keychain and gives it to %@ only."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline zatrzymał się: %@ pokazuje inny klucz niż ten, któremu zaufano dla git. Pod tym adresem może odpowiadać inny serwer. Nic nie zostało wysłane, a ta wersja nie pozwala przyjąć nowego klucza."
-          }
-        }
-      }
-    },
-    "Merge Conflicts — %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge Conflicts — %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konflikty git — %@"
-          }
-        }
-      }
-    },
-    "Merge conflicts": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge conflicts"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konflikty git"
-          }
-        }
-      }
-    },
-    "Merge conflicts in %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge conflicts in %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konflikty git w %@"
-          }
-        }
-      }
-    },
-    "Merged files do not pass Leyline’s check:": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merged files do not pass Leyline’s check:"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pliki po merge nie przechodzą sprawdzenia Leyline:"
-          }
-        }
-      }
-    },
-    "Merged: %@. Push it to share it.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merged: %@. Push it to share it."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge zakończony: %@. Zrób push, żeby go udostępnić."
-          }
-        }
-      }
-    },
-    "Merge…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge…"
-          }
-        }
-      }
-    },
-    "Message": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Message"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opis"
+            "value": "Utwórz na serwerze git token dostępu z prawem odczytu i zapisu repozytoriów, a jeśli serwer na to pozwala, tylko tego jednego. Leyline przechowuje go w pęku kluczy i podaje wyłącznie serwerowi %@."
           }
         }
       }
@@ -3017,18 +3377,50 @@
         }
       }
     },
-    "New commits on the server wait for files with changes that are not committed: %@.": {
+    "No access token": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New commits on the server wait for files with changes that are not committed: %@."
+            "value": "No access token"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nowe commity na serwerze czekają na pliki ze zmianami bez commita: %@."
+            "value": "Brak tokenu dostępu"
+          }
+        }
+      }
+    },
+    "No access token is kept for %@ on this computer. Add one first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No access token is kept for %@ on this computer. Add one first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na tym komputerze nie ma tokenu dostępu dla %@. Najpierw go dodaj."
+          }
+        }
+      }
+    },
+    "No author yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No author yet"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak autora"
           }
         }
       }
@@ -3045,38 +3437,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Żadna gałąź nie jest wybrana (checkout), więc Leyline nie wykonuje tu operacji git. Wybierz gałąź innym narzędziem."
-          }
-        }
-      }
-    },
-    "No commit took these files yet: %@. Commit… commits them with your message.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No commit took these files yet: %@. Commit… commits them with your message."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Żaden commit nie objął jeszcze tych plików: %@. Commit… zatwierdza je z Twoją wiadomością."
-          }
-        }
-      }
-    },
-    "No commits from the remote wait, as of the last fetch.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No commits from the remote wait, as of the last fetch."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Według ostatniego fetch żadne commity z remote nie czekają."
           }
         }
       }
@@ -3113,18 +3473,18 @@
         }
       }
     },
-    "No git operations": {
+    "No key chosen": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No git operations"
+            "value": "No key chosen"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bez operacji git"
+            "value": "Nie wybrano klucza"
           }
         }
       }
@@ -3161,18 +3521,34 @@
         }
       }
     },
-    "No merge is in progress.": {
+    "No new changes from others.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No merge is in progress."
+            "value": "No new changes from others."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Żaden merge nie trwa."
+            "value": "Nie ma nowych zmian od innych."
+          }
+        }
+      }
+    },
+    "No place was changed by both sides. Look at what was combined, then finish.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No place was changed by both sides. Look at what was combined, then finish."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żadnego miejsca nie zmieniły obie strony. Sprawdź, co połączono, i zakończ."
           }
         }
       }
@@ -3241,6 +3617,38 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak"
+          }
+        }
+      }
+    },
+    "Not Now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Now"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie teraz"
           }
         }
       }
@@ -3325,130 +3733,130 @@
         }
       }
     },
-    "Not pulled, as of the last fetch (%lld)": {
+    "Not sent (%lld)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not pulled, as of the last fetch (%lld)"
+            "value": "Not sent (%lld)"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bez pull, według ostatniego fetch (%lld)"
+            "value": "Niewysłane (%lld)"
           }
         }
       }
     },
-    "Not pushed (%lld)": {
+    "Not set. Leyline asks at the first change.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not pushed (%lld)"
+            "value": "Not set. Leyline asks at the first change."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bez push (%lld)"
+            "value": "Nie ustawiono. Leyline zapyta przy pierwszej zmianie."
           }
         }
       }
     },
-    "Not set. Leyline asks at the first commit.": {
+    "Not there": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not set. Leyline asks at the first commit."
+            "value": "Not there"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie ustawiono. Leyline zapyta przy pierwszym commicie."
+            "value": "Nie było"
           }
         }
       }
     },
-    "Nothing can be pushed now": {
+    "Nothing can be sent now": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing can be pushed now"
+            "value": "Nothing can be sent now"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Teraz nie można zrobić push"
+            "value": "Teraz nie można nic wysłać"
           }
         }
       }
     },
-    "Nothing new on the remote.": {
+    "Nothing from others waits, as of the last check.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing new on the remote."
+            "value": "Nothing from others waits, as of the last check."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "W remote nie ma nic nowego."
+            "value": "Według ostatniego sprawdzenia nic od innych nie czeka."
           }
         }
       }
     },
-    "Nothing to commit": {
+    "Nothing to add to the history": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing to commit"
+            "value": "Nothing to add to the history"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie ma czego commitować"
+            "value": "Nie ma czego dodać do historii"
           }
         }
       }
     },
-    "Nothing to push": {
+    "Nothing to send": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing to push"
+            "value": "Nothing to send"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie ma czego wysłać przez push"
+            "value": "Nie ma czego wysłać"
           }
         }
       }
     },
-    "Nothing was committed": {
+    "Nothing was added to the history": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing was committed"
+            "value": "Nothing was added to the history"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nic nie zostało zacommitowane"
+            "value": "Nic nie dodano do historii"
           }
         }
       }
@@ -3485,18 +3893,34 @@
         }
       }
     },
-    "Offline, fetched %@": {
+    "Offline, checked %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline, fetched %@"
+            "value": "Offline, checked %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline, fetch %@"
+            "value": "Offline, sprawdzono %@"
+          }
+        }
+      }
+    },
+    "One side removed it, the other changed it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One side removed it, the other changed it"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedna strona to usunęła, druga zmieniła"
           }
         }
       }
@@ -3533,310 +3957,114 @@
         }
       }
     },
-    "Part %lld: keep both, this computer’s first": {
+    "Part %lld: keep both, yours first": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Part %lld: keep both, this computer’s first"
+            "value": "Part %lld: keep both, yours first"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Część %lld: zostaw obie, najpierw z tego komputera"
+            "value": "Część %lld: zostaw obie, najpierw swoje"
           }
         }
       }
     },
-    "Part %lld: keep the remote’s lines": {
+    "Part %lld: keep the lines from others": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Part %lld: keep the remote’s lines"
+            "value": "Part %lld: keep the lines from others"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Część %lld: zostaw wiersze z remote"
+            "value": "Część %lld: zostaw wiersze od innych"
           }
         }
       }
     },
-    "Part %lld: keep this computer’s lines": {
+    "Part %lld: keep your lines": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Part %lld: keep this computer’s lines"
+            "value": "Part %lld: keep your lines"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Część %lld: zostaw wiersze z tego komputera"
+            "value": "Część %lld: zostaw swoje wiersze"
           }
         }
       }
     },
-    "Pull": {
+    "Read which changes wait on the server. Nothing in the workspace changes.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pull"
+            "value": "Read which changes wait on the server. Nothing in the workspace changes."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pull"
+            "value": "Odczytaj, które zmiany czekają na serwerze. Nic w obszarze roboczym się nie zmienia."
           }
         }
       }
     },
-    "Pulled and merged: %@.": {
+    "Reading the changes…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pulled and merged: %@."
+            "value": "Reading the changes…"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pull i merge zakończone: %@."
+            "value": "Odczyt zmian…"
           }
         }
       }
     },
-    "Pulled: moved forward to %@.": {
+    "Reading the workspace…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pulled: moved forward to %@."
+            "value": "Reading the workspace…"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pull zakończony: przesunięto do %@."
+            "value": "Odczyt obszaru roboczego…"
           }
         }
       }
     },
-    "Pulling from the remote…": {
+    "Ready to finish": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pulling from the remote…"
+            "value": "Ready to finish"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pull z remote…"
-          }
-        }
-      }
-    },
-    "Pull…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pull…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pull…"
-          }
-        }
-      }
-    },
-    "Push": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push"
-          }
-        }
-      }
-    },
-    "Push to": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push to"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push do"
-          }
-        }
-      }
-    },
-    "Push to %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push to %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push do %@"
-          }
-        }
-      }
-    },
-    "Push to %@ for the first time?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push to %@ for the first time?"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pierwszy push do %@?"
-          }
-        }
-      }
-    },
-    "Pushed %lld commits to %@.": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Pushed %lld commit to %@."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Pushed %lld commits to %@."
-                }
-              }
-            }
-          }
-        },
-        "pl": {
-          "variations": {
-            "plural": {
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Wysłano %lld commity do %@."
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Wysłano %lld commitów do %@."
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Wysłano %lld commit do %@."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Wysłano %lld commitu do %@."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Pushing to the remote…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pushing to the remote…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push do remote…"
-          }
-        }
-      }
-    },
-    "Push…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push…"
-          }
-        }
-      }
-    },
-    "Read which commits wait on the remote. Nothing in the workspace changes.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Read which commits wait on the remote. Nothing in the workspace changes."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odczytaj, które commity czekają w remote. Nic w obszarze roboczym się nie zmienia."
-          }
-        }
-      }
-    },
-    "Reading the repository…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reading the repository…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odczyt repozytorium…"
+            "value": "Można zakończyć"
           }
         }
       }
@@ -3869,6 +4097,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usuń"
+          }
+        }
+      }
+    },
+    "Remove %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunąć %@?"
           }
         }
       }
@@ -3921,6 +4165,22 @@
         }
       }
     },
+    "Removed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunięte"
+          }
+        }
+      }
+    },
     "Rename note %@": {
       "localizations": {
         "en": {
@@ -3953,98 +4213,34 @@
         }
       }
     },
-    "Resolution": {
+    "Replace": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Resolution"
+            "value": "Replace"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rozwiązanie"
+            "value": "Zamień"
           }
         }
       }
     },
-    "Resolution of %@": {
+    "Replace Token…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Resolution of %@"
+            "value": "Replace Token…"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rozwiązanie dla %@"
-          }
-        }
-      }
-    },
-    "Resolve %@ by removing it?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resolve %@ by removing it?"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rozwiązać %@ przez usunięcie?"
-          }
-        }
-      }
-    },
-    "Resolve Conflicts…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resolve Conflicts…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rozwiąż konflikty…"
-          }
-        }
-      }
-    },
-    "Resolve the conflicts and finish the merge first: Finish commits the merge.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resolve the conflicts and finish the merge first: Finish commits the merge."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Najpierw rozwiąż konflikty i zakończ merge: Zakończ tworzy commit merge."
-          }
-        }
-      }
-    },
-    "Resolve…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resolve…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rozwiąż…"
+            "value": "Zamień token…"
           }
         }
       }
@@ -4145,6 +4341,38 @@
         }
       }
     },
+    "Result": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Result"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wynik"
+          }
+        }
+      }
+    },
+    "Result of %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Result of %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wynik dla %@"
+          }
+        }
+      }
+    },
     "SSH remotes": {
       "localizations": {
         "en": {
@@ -4177,50 +4405,146 @@
         }
       }
     },
-    "Save Resolution": {
+    "Save File": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save Resolution"
+            "value": "Save File"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zapisz rozwiązanie"
+            "value": "Zapisz plik"
           }
         }
       }
     },
-    "Saved, not committed": {
+    "Saved for %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved, not committed"
+            "value": "Saved for %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zapisane, bez commita"
+            "value": "Zapisano dla %@"
           }
         }
       }
     },
-    "Saves are committed on this computer. This repository has no server yet to fetch from or send to.": {
+    "Saved, not in history": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saves are committed on this computer. This repository has no server yet to fetch from or send to."
+            "value": "Saved, not in history"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zapisy są commitowane na tym komputerze. To repozytorium nie ma jeszcze serwera, więc nie ma skąd robić fetch ani dokąd wysyłać."
+            "value": "Zapisane, poza historią"
+          }
+        }
+      }
+    },
+    "Section “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Section “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sekcja „%@”"
+          }
+        }
+      }
+    },
+    "Send": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wyślij"
+          }
+        }
+      }
+    },
+    "Send to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wyślij do"
+          }
+        }
+      }
+    },
+    "Send to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wyślij do %@"
+          }
+        }
+      }
+    },
+    "Send to %@ for the first time?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to %@ for the first time?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pierwsze wysłanie do %@?"
+          }
+        }
+      }
+    },
+    "Sending changes…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending changes…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wysyłanie zmian…"
           }
         }
       }
@@ -4241,18 +4565,70 @@
         }
       }
     },
-    "Server changes waiting": {
+    "Sent %lld changes to %@.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sent %lld change to %@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sent %lld changes to %@."
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Wysłano %lld zmianę do %@."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Wysłano %lld zmiany do %@."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Wysłano %lld zmian do %@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Wysłano %lld zmiany do %@."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Server not answering": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server changes waiting"
+            "value": "Server not answering"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zmiany z serwera czekają"
+            "value": "Serwer nie odpowiada"
           }
         }
       }
@@ -4273,18 +4649,242 @@
         }
       }
     },
-    "Show Git Window": {
+    "Some things were changed on both sides. Choose what to keep.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show Git Window"
+            "value": "Some things were changed on both sides. Choose what to keep."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pokaż okno Git"
+            "value": "Niektóre rzeczy zmieniono po obu stronach. Wybierz, co zostawić."
+          }
+        }
+      }
+    },
+    "Something changed since this was shown.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something changed since this was shown."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coś się zmieniło od czasu pokazania."
+          }
+        }
+      }
+    },
+    "Something changed since this was shown. Look again before you finish.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something changed since this was shown. Look again before you finish."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coś się zmieniło od czasu pokazania. Sprawdź jeszcze raz, zanim zakończysz."
+          }
+        }
+      }
+    },
+    "Stop Combining": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Combining"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przerwij łączenie"
+          }
+        }
+      }
+    },
+    "Stop Combining…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Combining…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przerwij łączenie…"
+          }
+        }
+      }
+    },
+    "Stop combining?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop combining?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przerwać łączenie?"
+          }
+        }
+      }
+    },
+    "Sync": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizacja"
+          }
+        }
+      }
+    },
+    "Sync Details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Details"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szczegóły synchronizacji"
+          }
+        }
+      }
+    },
+    "Sync Details — %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Details — %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szczegóły synchronizacji — %@"
+          }
+        }
+      }
+    },
+    "Sync details for %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync details for %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizacja: %@"
+          }
+        }
+      }
+    },
+    "Sync is off for this workspace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync is off for this workspace"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizacja tego obszaru roboczego jest wyłączona"
+          }
+        }
+      }
+    },
+    "Sync settings of this workspace cannot be read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync settings of this workspace cannot be read"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można odczytać ustawień synchronizacji tego obszaru roboczego"
+          }
+        }
+      }
+    },
+    "Sync works only for a workspace folder, not a .leyline file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync works only for a workspace folder, not a .leyline file."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizacja działa tylko dla folderu obszaru roboczego, nie dla pliku .leyline."
+          }
+        }
+      }
+    },
+    "Text before the first heading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text before the first heading"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekst przed pierwszym nagłówkiem"
+          }
+        }
+      }
+    },
+    "The HTTPS address %@ needs an access token on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The HTTPS address %@ needs an access token on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres HTTPS %@ wymaga tokenu dostępu na tym komputerze."
           }
         }
       }
@@ -4305,114 +4905,178 @@
         }
       }
     },
-    "The branch %@ has no server branch to follow yet, so there is nothing to fetch or send. Saves are still committed here.": {
+    "The changes are combined. Send… shares the result.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The branch %@ has no server branch to follow yet, so there is nothing to fetch or send. Saves are still committed here."
+            "value": "The changes are combined. Send… shares the result."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gałąź %@ nie ma jeszcze gałęzi na serwerze, więc Leyline nie robi tu fetch ani nie wysyła zmian. Zapisy są nadal commitowane tutaj."
+            "value": "Zmiany są połączone. Wyślij… udostępnia wynik."
           }
         }
       }
     },
-    "The branch changed": {
+    "The changes are not combined yet": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The branch changed"
+            "value": "The changes are not combined yet"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gałąź się zmieniła"
+            "value": "Zmiany nie są jeszcze połączone"
           }
         }
       }
     },
-    "The branch changed since the sheet was shown.": {
+    "The changes cannot be combined now. %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The branch changed since the sheet was shown."
+            "value": "The changes cannot be combined now. %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gałąź zmieniła się od pokazania arkusza."
+            "value": "Teraz nie można połączyć zmian. %@"
           }
         }
       }
     },
-    "The branch changed since the sheet was shown. Leyline shows it again with what would leave now.": {
+    "The changes were not received": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The branch changed since the sheet was shown. Leyline shows it again with what would leave now."
+            "value": "The changes were not received"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gałąź zmieniła się od pokazania arkusza. Leyline pokazuje go ponownie z tym, co wyszłoby teraz."
+            "value": "Nie pobrano zmian"
           }
         }
       }
     },
-    "The conflicts cannot be read": {
+    "The changes were not sent": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The conflicts cannot be read"
+            "value": "The changes were not sent"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie można odczytać konfliktów"
+            "value": "Nie wysłano zmian"
           }
         }
       }
     },
-    "The fetch did not finish": {
+    "The choices in %@ do not fit together. Choose differently there.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The fetch did not finish"
+            "value": "The choices in %@ do not fit together. Choose differently there."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch się nie zakończył"
+            "value": "Wybory w %@ do siebie nie pasują. Wybierz tam inaczej."
           }
         }
       }
     },
-    "The files are saved. Commit… in the Git menu commits them by hand.": {
+    "The combined files do not pass Leyline’s check:": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The files are saved. Commit… in the Git menu commits them by hand."
+            "value": "The combined files do not pass Leyline’s check:"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pliki są zapisane. Commit… w menu Git zatwierdza je ręcznie."
+            "value": "Połączone pliki nie przechodzą sprawdzenia Leyline:"
+          }
+        }
+      }
+    },
+    "The file is removed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is removed."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik zostanie usunięty."
+          }
+        }
+      }
+    },
+    "The file was not saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file was not saved"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik nie został zapisany"
+          }
+        }
+      }
+    },
+    "The files are saved. Add to History… in the Sync menu records them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The files are saved. Add to History… in the Sync menu records them."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pliki są zapisane. Dodaj do historii… w menu Synchronizacja dodaje je ręcznie."
+          }
+        }
+      }
+    },
+    "The files cannot be read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The files cannot be read"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można odczytać plików"
           }
         }
       }
@@ -4429,6 +5093,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie można użyć programu git lub ssh z Ustawienia › Git. Wybierz go ponownie."
+          }
+        }
+      }
+    },
+    "The history needs an author: your name and e-mail address on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The history needs an author: your name and e-mail address on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historia wymaga autora: Twojego imienia i adresu e-mail na tym komputerze."
+          }
+        }
+      }
+    },
+    "The history shows that the note was renamed to %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The history shows that the note was renamed to %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historia pokazuje, że notatka dostała nową nazwę: %@."
           }
         }
       }
@@ -4465,18 +5161,18 @@
         }
       }
     },
-    "The key for this remote needs a touch, so Leyline does not fetch by itself. Fetch by hand.": {
+    "The key for this server needs a touch, so Leyline does not check for changes by itself. Check by hand.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The key for this remote needs a touch, so Leyline does not fetch by itself. Fetch by hand."
+            "value": "The key for this server needs a touch, so Leyline does not check for changes by itself. Check by hand."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klucz tego remote wymaga dotknięcia, więc Leyline nie robi fetch samodzielnie. Zrób fetch ręcznie."
+            "value": "Klucz tego serwera wymaga dotknięcia, więc Leyline nie sprawdza zmian samodzielnie. Sprawdź ręcznie."
           }
         }
       }
@@ -4513,70 +5209,6 @@
         }
       }
     },
-    "The merge cannot finish yet": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The merge cannot finish yet"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge nie może się jeszcze zakończyć"
-          }
-        }
-      }
-    },
-    "The merge then removes this file. You can still abort the merge.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The merge then removes this file. You can still abort the merge."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge usunie wtedy ten plik. Nadal możesz przerwać merge."
-          }
-        }
-      }
-    },
-    "The merge was aborted. The workspace is as it was before the pull.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The merge was aborted. The workspace is as it was before the pull."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge przerwany. Obszar roboczy jest taki jak przed pull."
-          }
-        }
-      }
-    },
-    "The merge was not aborted": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The merge was not aborted"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge nie został przerwany"
-          }
-        }
-      }
-    },
     "The message is empty or too long.": {
       "localizations": {
         "en": {
@@ -4609,162 +5241,18 @@
         }
       }
     },
-    "The pull did not finish": {
+    "The remote’s address holds a password after the user name. Leyline never takes a password from an address and runs no git operations with it. Remove the password with another tool; Leyline never edits this file.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The pull did not finish"
+            "value": "The remote’s address holds a password after the user name. Leyline never takes a password from an address and runs no git operations with it. Remove the password with another tool; Leyline never edits this file."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pull się nie zakończył"
-          }
-        }
-      }
-    },
-    "The pull stopped at merge conflicts in %@.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The pull stopped at merge conflicts in %@."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pull zatrzymał się na konfliktach git w: %@."
-          }
-        }
-      }
-    },
-    "The push did not finish": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The push did not finish"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push się nie zakończył"
-          }
-        }
-      }
-    },
-    "The remote could not be reached: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The remote could not be reached: %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nie udało się połączyć z remote: %@"
-          }
-        }
-      }
-    },
-    "The remote did not accept the key without you, for example because it needs a passphrase or a confirmation. Fetch by hand. (%@)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The remote did not accept the key without you, for example because it needs a passphrase or a confirmation. Fetch by hand. (%@)"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remote nie przyjął klucza bez ciebie, na przykład bo wymaga hasła albo potwierdzenia. Zrób fetch ręcznie. (%@)"
-          }
-        }
-      }
-    },
-    "The remote has commits that this computer does not have (%@). Pull them first, then push again.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The remote has commits that this computer does not have (%@). Pull them first, then push again."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remote ma commity, których nie ma ten komputer (%@). Najpierw zrób pull, potem ponownie push."
-          }
-        }
-      }
-    },
-    "The remote is not an SSH remote.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The remote is not an SSH remote."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ten remote nie jest przez SSH."
-          }
-        }
-      }
-    },
-    "The remote refused the push": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The remote refused the push"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remote odrzucił push"
-          }
-        }
-      }
-    },
-    "The remote refused the push: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The remote refused the push: %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remote odrzucił push: %@"
-          }
-        }
-      }
-    },
-    "The remote’s version": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The remote’s version"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wersja z remote"
+            "value": "Adres remote zawiera hasło po nazwie użytkownika. Leyline nigdy nie bierze hasła z adresu i nie uruchamia z nim operacji git. Usuń hasło innym narzędziem; Leyline nigdy nie edytuje tego pliku."
           }
         }
       }
@@ -4801,34 +5289,34 @@
         }
       }
     },
-    "The resolution was not saved": {
+    "The result cannot be saved yet": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The resolution was not saved"
+            "value": "The result cannot be saved yet"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rozwiązanie nie zostało zapisane"
+            "value": "Wyniku nie można jeszcze zapisać"
           }
         }
       }
     },
-    "The server and this computer both have new commits. Merge… brings them together.": {
+    "The server and this computer both have new changes. Get Changes brings them together.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The server and this computer both have new commits. Merge… brings them together."
+            "value": "The server and this computer both have new changes. Get Changes brings them together."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Serwer i ten komputer mają nowe commity. Merge… łączy je razem."
+            "value": "Serwer i ten komputer mają nowe zmiany. Pobierz zmiany łączy je razem."
           }
         }
       }
@@ -4849,34 +5337,210 @@
         }
       }
     },
-    "The server has changes": {
+    "The server could not be reached: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The server has changes"
+            "value": "The server could not be reached: %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Serwer ma zmiany"
+            "value": "Nie udało się połączyć z serwerem: %@"
           }
         }
       }
     },
-    "The server has commits that this computer does not have. Bring them in first, then send yours.": {
+    "The server did not accept the key without you, for example because it needs a passphrase or a confirmation. Check by hand. (%@)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The server has commits that this computer does not have. Bring them in first, then send yours."
+            "value": "The server did not accept the key without you, for example because it needs a passphrase or a confirmation. Check by hand. (%@)"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Serwer ma commity, których ten komputer nie ma. Najpierw wykonaj merge, potem wyślij swoje."
+            "value": "Serwer nie przyjął klucza bez Ciebie, na przykład bo wymaga hasła albo potwierdzenia. Sprawdź ręcznie. (%@)"
+          }
+        }
+      }
+    },
+    "The server did not accept the token for %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not accept the token for %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer nie przyjął tokenu dla %@"
+          }
+        }
+      }
+    },
+    "The server did not accept the token for %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not accept the token for %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer nie przyjął tokenu dla %@."
+          }
+        }
+      }
+    },
+    "The server has changes that this computer does not have. Get them first, then send again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server has changes that this computer does not have. Get them first, then send again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer ma zmiany, których nie ma ten komputer. Najpierw je pobierz, potem wyślij ponownie."
+          }
+        }
+      }
+    },
+    "The server is not reached over SSH.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server is not reached over SSH."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z tym serwerem nie łączy się przez SSH."
+          }
+        }
+      }
+    },
+    "The server refused the changes: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the changes: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer odrzucił zmiany: %@"
+          }
+        }
+      }
+    },
+    "The server refused your changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused your changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer odrzucił Twoje zmiany"
+          }
+        }
+      }
+    },
+    "The token cannot be read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token cannot be read"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można odczytać tokenu"
+          }
+        }
+      }
+    },
+    "The token was not removed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token was not removed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie usunięto tokenu"
+          }
+        }
+      }
+    },
+    "The token was not saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token was not saved"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie zapisano tokenu"
+          }
+        }
+      }
+    },
+    "The token was not saved. It has only visible characters, without spaces or line breaks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token was not saved. It has only visible characters, without spaces or line breaks."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie zapisano tokenu. Token składa się tylko z widocznych znaków, bez spacji i końców wierszy."
+          }
+        }
+      }
+    },
+    "The token will be removed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token will be removed."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token zostanie usunięty."
           }
         }
       }
@@ -4913,98 +5577,210 @@
         }
       }
     },
-    "The workspace goes back to how it was before the pull. Text you resolved is lost. No commit is lost: the remote’s commits stay fetched, and you can pull again.": {
+    "The version from others": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The workspace goes back to how it was before the pull. Text you resolved is lost. No commit is lost: the remote’s commits stay fetched, and you can pull again."
+            "value": "The version from others"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Obszar roboczy wraca do stanu sprzed pull. Rozwiązany przez Ciebie tekst przepada. Żaden commit nie przepada: commity z remote zostają pobrane i możesz ponownie zrobić pull."
+            "value": "Wersja od innych"
           }
         }
       }
     },
-    "There is nothing to push yet.": {
+    "The whole file": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There is nothing to push yet."
+            "value": "The whole file"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie ma jeszcze czego wysłać przez push."
+            "value": "Cały plik"
           }
         }
       }
     },
-    "These files are still unmerged: %@.": {
+    "The whole note": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These files are still unmerged: %@."
+            "value": "The whole note"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Te pliki wciąż mają konflikt: %@."
+            "value": "Cała notatka"
           }
         }
       }
     },
-    "These files have changes that are not committed: %@.": {
+    "The whole object": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These files have changes that are not committed: %@."
+            "value": "The whole object"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Te pliki mają zmiany bez commitu: %@."
+            "value": "Cały obiekt"
           }
         }
       }
     },
-    "These files have changes that are not committed: %@. Leyline pulls only into a workspace without them, and never puts changes aside by itself.": {
+    "The workspace goes back to how it was before you got the changes. What you chose here is lost. The changes from others stay on the server, and you can get them again.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These files have changes that are not committed: %@. Leyline pulls only into a workspace without them, and never puts changes aside by itself."
+            "value": "The workspace goes back to how it was before you got the changes. What you chose here is lost. The changes from others stay on the server, and you can get them again."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Te pliki mają zmiany bez commitu: %@. Leyline robi pull tylko do obszaru roboczego bez takich zmian i nigdy sam nie odkłada zmian na bok."
+            "value": "Obszar roboczy wraca do stanu sprzed pobrania zmian. To, co tu wybrano, przepada. Zmiany od innych zostają na serwerze i możesz je pobrać ponownie."
           }
         }
       }
     },
-    "This Computer": {
+    "There is nothing to combine.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This Computer"
+            "value": "There is nothing to combine."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten komputer"
+            "value": "Nie ma czego łączyć."
+          }
+        }
+      }
+    },
+    "There is nothing to send yet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to send yet."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie ma jeszcze czego wysłać."
+          }
+        }
+      }
+    },
+    "These changes stay on this computer until you send them. Leyline adds only the files you check.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These changes stay on this computer until you send them. Leyline adds only the files you check."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te zmiany zostają na tym komputerze, dopóki ich nie wyślesz. Leyline dodaje tylko zaznaczone pliki."
+          }
+        }
+      }
+    },
+    "These choices do not fit together in %@. Choose differently, for example keep the same side for every place there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These choices do not fit together in %@. Choose differently, for example keep the same side for every place there."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te wybory w %@ do siebie nie pasują. Wybierz inaczej, na przykład tę samą stronę dla każdego miejsca."
+          }
+        }
+      }
+    },
+    "These files are not in the history yet: %@. Add to History… records them with your description.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These files are not in the history yet: %@. Add to History… records them with your description."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tych plików nie ma jeszcze w historii: %@. Dodaj do historii… dodaje je z Twoim opisem."
+          }
+        }
+      }
+    },
+    "These files have changes that are not in the history: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These files have changes that are not in the history: %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te pliki mają zmiany, których nie ma w historii: %@."
+          }
+        }
+      }
+    },
+    "These files have changes that are not in the history: %@. Leyline gets changes only into a workspace without them, and never puts changes aside by itself.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These files have changes that are not in the history: %@. Leyline gets changes only into a workspace without them, and never puts changes aside by itself."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te pliki mają zmiany, których nie ma w historii: %@. Leyline pobiera zmiany tylko do obszaru roboczego bez takich zmian i nigdy sam nie odkłada zmian na bok."
+          }
+        }
+      }
+    },
+    "These files still need your choice: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These files still need your choice: %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te pliki wciąż czekają na Twój wybór: %@."
           }
         }
       }
@@ -5025,34 +5801,18 @@
         }
       }
     },
-    "This computer’s version": {
+    "This git (%@) may not have the fix for GHSA-vp2w-7xxj-jvxr. A hostile server can run code on this computer while it gets changes.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This computer’s version"
+            "value": "This git (%@) may not have the fix for GHSA-vp2w-7xxj-jvxr. A hostile server can run code on this computer while it gets changes."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wersja z tego komputera"
-          }
-        }
-      }
-    },
-    "This git (%@) may not have the fix for GHSA-vp2w-7xxj-jvxr. A hostile server can run code on this computer during a pull or checkout.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This git (%@) may not have the fix for GHSA-vp2w-7xxj-jvxr. A hostile server can run code on this computer during a pull or checkout."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ten git (%@) może nie mieć poprawki GHSA-vp2w-7xxj-jvxr. Wrogi serwer może uruchomić kod na tym komputerze podczas pull lub checkout."
+            "value": "Ten git (%@) może nie mieć poprawki GHSA-vp2w-7xxj-jvxr. Wrogi serwer może uruchomić kod na tym komputerze podczas pobierania zmian."
           }
         }
       }
@@ -5089,18 +5849,18 @@
         }
       }
     },
-    "This is the first time this computer reaches %@ for git. Compare the fingerprint with the remote’s owner before you trust it.": {
+    "This is the first time this computer reaches %@ for sync. Compare the fingerprint with the server’s owner before you trust it.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is the first time this computer reaches %@ for git. Compare the fingerprint with the remote’s owner before you trust it."
+            "value": "This is the first time this computer reaches %@ for sync. Compare the fingerprint with the server’s owner before you trust it."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten komputer łączy się z %@ dla git po raz pierwszy. Zanim zaufasz, porównaj odcisk klucza z właścicielem remote."
+            "value": "Ten komputer łączy się z %@ dla synchronizacji po raz pierwszy. Zanim zaufasz, porównaj odcisk klucza z właścicielem serwera."
           }
         }
       }
@@ -5153,6 +5913,90 @@
         }
       }
     },
+    "This took longer than %lld seconds and was stopped.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This took longer than %lld second and was stopped."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This took longer than %lld seconds and was stopped."
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "To trwało dłużej niż %lld sekundę i zostało zatrzymane."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "To trwało dłużej niż %lld sekundy i zostało zatrzymane."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "To trwało dłużej niż %lld sekund i zostało zatrzymane."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "To trwało dłużej niż %lld sekundy i zostało zatrzymane."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This workspace cannot sync: it has no history of its own.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workspace cannot sync: it has no history of its own."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tego obszaru roboczego nie można synchronizować: nie ma własnej historii."
+          }
+        }
+      }
+    },
+    "This workspace has no server to send to or get changes from yet. Saves are still kept here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workspace has no server to send to or get changes from yet. Saves are still kept here."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten obszar roboczy nie ma jeszcze serwera, na który można wysyłać i z którego można pobierać. Zapisy nadal trafiają tutaj."
+          }
+        }
+      }
+    },
     "This workspace has submodules (.gitmodules), so Leyline runs no git operations here.": {
       "localizations": {
         "en": {
@@ -5169,66 +6013,82 @@
         }
       }
     },
-    "This workspace is not a git repository with its .git folder at the top.": {
+    "This workspace keeps no history, so it cannot sync.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This workspace is not a git repository with its .git folder at the top."
+            "value": "This workspace keeps no history, so it cannot sync."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten obszar roboczy nie jest repozytorium git z folderem .git na górze."
+            "value": "Ten obszar roboczy nie ma historii, więc nie można go synchronizować."
           }
         }
       }
     },
-    "This workspace is not a git repository.": {
+    "This workspace never sent to %@ from this computer. Check the host: everyone who can read the repository there may get these changes.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This workspace is not a git repository."
+            "value": "This workspace never sent to %@ from this computer. Check the host: everyone who can read the repository there may get these changes."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten obszar roboczy nie jest repozytorium git."
+            "value": "Ten obszar roboczy nigdy nie był wysyłany do %@ z tego komputera. Sprawdź host: każdy, kto może czytać tam repozytorium, może dostać te zmiany."
           }
         }
       }
     },
-    "This workspace never pushed to %@ from this computer. Check the host: everyone who can read the repository there may get these changes.": {
+    "This workspace never sent to %@ from this computer. Leyline asks once more.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This workspace never pushed to %@ from this computer. Check the host: everyone who can read the repository there may get these changes."
+            "value": "This workspace never sent to %@ from this computer. Leyline asks once more."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten obszar roboczy nigdy nie robił push do %@ z tego komputera. Sprawdź host: każdy, kto może czytać tam repozytorium, może dostać te zmiany."
+            "value": "Ten obszar roboczy nigdy nie był wysyłany do %@ z tego komputera. Leyline zapyta jeszcze raz."
           }
         }
       }
     },
-    "This workspace never pushed to %@ from this computer. Leyline asks once more.": {
+    "Token": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This workspace never pushed to %@ from this computer. Leyline asks once more."
+            "value": "Token"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten obszar roboczy nigdy nie robił push do %@ z tego komputera. Leyline zapyta jeszcze raz."
+            "value": "Token"
+          }
+        }
+      }
+    },
+    "Token not accepted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token not accepted"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token nie został przyjęty"
           }
         }
       }
@@ -5265,6 +6125,22 @@
         }
       }
     },
+    "Type the token first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type the token first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najpierw wpisz token."
+          }
+        }
+      }
+    },
     "URL": {
       "localizations": {
         "en": {
@@ -5277,38 +6153,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "URL"
-          }
-        }
-      }
-    },
-    "Uncommitted files block pull": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uncommitted files block pull"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pliki bez commita blokują pull"
-          }
-        }
-      }
-    },
-    "Unmerged files": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unmerged files"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pliki z konfliktem"
           }
         }
       }
@@ -5329,18 +6173,18 @@
         }
       }
     },
-    "Up to date, fetched %@": {
+    "Up to date, checked %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Up to date, fetched %@"
+            "value": "Up to date, checked %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktualne, fetch %@"
+            "value": "Aktualne, sprawdzono %@"
           }
         }
       }
@@ -5413,6 +6257,22 @@
         }
       }
     },
+    "Update git to get changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update git to get changes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaktualizuj git, by pobierać"
+          }
+        }
+      }
+    },
     "Use %@": {
       "localizations": {
         "en": {
@@ -5445,18 +6305,34 @@
         }
       }
     },
-    "Who is the author of commits?": {
+    "What would be sent changed": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Who is the author of commits?"
+            "value": "What would be sent changed"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kto jest autorem commitów?"
+            "value": "Zmieniło się to, co ma być wysłane"
+          }
+        }
+      }
+    },
+    "Who is the author of your changes?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who is the author of your changes?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kto jest autorem Twoich zmian?"
           }
         }
       }
@@ -5493,34 +6369,18 @@
         }
       }
     },
-    "Who reads this remote": {
+    "Who reads this server": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Who reads this remote"
+            "value": "Who reads this server"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kto czyta ten remote"
-          }
-        }
-      }
-    },
-    "Working on the merge…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Working on the merge…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge w toku…"
+            "value": "Kto czyta ten serwer"
           }
         }
       }
@@ -5541,34 +6401,82 @@
         }
       }
     },
-    "Your own words, shown on the push sheet. Kept on this computer only; Leyline cannot see who reads the remote.": {
+    "Your own words, shown before each send. Kept on this computer only; Leyline cannot see who reads the server.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your own words, shown on the push sheet. Kept on this computer only; Leyline cannot see who reads the remote."
+            "value": "Your own words, shown before each send. Kept on this computer only; Leyline cannot see who reads the server."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Twoje własne słowa, pokazywane na arkuszu push. Zapisane tylko na tym komputerze; Leyline nie widzi, kto czyta remote."
+            "value": "Twoje własne słowa, pokazywane przed każdym wysłaniem. Zapisane tylko na tym komputerze; Leyline nie widzi, kto czyta serwer."
           }
         }
       }
     },
-    "Your saves are written. They are committed once you give a name and an e-mail address.": {
+    "Your saves are kept in this computer’s history. This workspace has no server yet to send to or to get changes from.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your saves are written. They are committed once you give a name and an e-mail address."
+            "value": "Your saves are kept in this computer’s history. This workspace has no server yet to send to or to get changes from."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zapisy są zapisane na dysku. Trafią do commitów, gdy podasz imię i adres e-mail."
+            "value": "Twoje zapisy zostają w historii na tym komputerze. Ten obszar roboczy nie ma jeszcze serwera, na który można wysyłać ani z którego można pobierać."
+          }
+        }
+      }
+    },
+    "Your saves are written. They go into the history once you give a name and an e-mail address.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your saves are written. They go into the history once you give a name and an e-mail address."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisy są na dysku. Trafią do historii, gdy podasz imię i adres e-mail."
+          }
+        }
+      }
+    },
+    "Your version": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your version"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoja wersja"
+          }
+        }
+      }
+    },
+    "Yours": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yours"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoje"
           }
         }
       }
@@ -5637,6 +6545,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "zmieniony"
+          }
+        }
+      }
+    },
+    "changed on both sides": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "changed on both sides"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zmieniony po obu stronach"
           }
         }
       }
@@ -5749,342 +6673,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "zmieniony typ"
-          }
-        }
-      }
-    },
-    "unmerged": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "unmerged"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "z konfliktem"
-          }
-        }
-      }
-    },
-    "The HTTPS address %@ needs an access token on this computer.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The HTTPS address %@ needs an access token on this computer."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adres HTTPS %@ wymaga tokenu dostępu na tym komputerze."
-          }
-        }
-      }
-    },
-    "Leyline cannot use the remote’s address %@. It reaches SSH remotes, written as ssh://user@host/path or user@host:path, and HTTPS remotes, written as https://host/path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the form with a colon.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline cannot use the remote’s address %@. It reaches SSH remotes, written as ssh://user@host/path or user@host:path, and HTTPS remotes, written as https://host/path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the form with a colon."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline nie może użyć adresu remote %@. Łączy się z remote przez SSH, zapisanym jako ssh://użytkownik@host/ścieżka lub użytkownik@host:ścieżka, oraz przez HTTPS, zapisanym jako https://host/ścieżka: nazwa użytkownika z liter, cyfr, kropek, myślników i podkreśleń, bez hasła i bez nawiasów w postaci z dwukropkiem."
-          }
-        }
-      }
-    },
-    "The remote’s address holds a password after the user name. Leyline never takes a password from an address and runs no git operations with it. Remove the password with another tool; Leyline never edits this file.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The remote’s address holds a password after the user name. Leyline never takes a password from an address and runs no git operations with it. Remove the password with another tool; Leyline never edits this file."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adres remote zawiera hasło po nazwie użytkownika. Leyline nigdy nie bierze hasła z adresu i nie uruchamia z nim operacji git. Usuń hasło innym narzędziem; Leyline nigdy nie edytuje tego pliku."
-          }
-        }
-      }
-    },
-    "No access token is kept for %@ on this computer. Add one first.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No access token is kept for %@ on this computer. Add one first."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Na tym komputerze nie ma tokenu dostępu dla %@. Najpierw go dodaj."
-          }
-        }
-      }
-    },
-    "The token cannot be read": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The token cannot be read"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nie można odczytać tokenu"
-          }
-        }
-      }
-    },
-    "Access token for %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Access token for %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Token dostępu dla %@"
-          }
-        }
-      }
-    },
-    "Make an access token on your git server with read and write access to repositories, only to this one if the server can. Leyline keeps it in your keychain and gives it to %@ only.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Make an access token on your git server with read and write access to repositories, only to this one if the server can. Leyline keeps it in your keychain and gives it to %@ only."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Utwórz na serwerze git token dostępu z prawem odczytu i zapisu repozytoriów, a jeśli serwer na to pozwala, tylko tego jednego. Leyline przechowuje go w pęku kluczy i podaje wyłącznie serwerowi %@."
-          }
-        }
-      }
-    },
-    "Continue": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continue"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dalej"
-          }
-        }
-      }
-    },
-    "The token was not removed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The token was not removed"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nie usunięto tokenu"
-          }
-        }
-      }
-    },
-    "Type the token first.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Type the token first."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Najpierw wpisz token."
-          }
-        }
-      }
-    },
-    "The token was not saved. It has only visible characters, without spaces or line breaks.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The token was not saved. It has only visible characters, without spaces or line breaks."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nie zapisano tokenu. Token składa się tylko z widocznych znaków, bez spacji i końców wierszy."
-          }
-        }
-      }
-    },
-    "The token was not saved": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The token was not saved"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nie zapisano tokenu"
-          }
-        }
-      }
-    },
-    "Replace": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replace"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamień"
-          }
-        }
-      }
-    },
-    "Saved for %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved for %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zapisano dla %@"
-          }
-        }
-      }
-    },
-    "Token": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Token"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Token"
-          }
-        }
-      }
-    },
-    "The token will be removed.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The token will be removed."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Token zostanie usunięty."
-          }
-        }
-      }
-    },
-    "The server did not accept the token for %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server did not accept the token for %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Serwer nie przyjął tokenu dla %@"
-          }
-        }
-      }
-    },
-    "The server did not accept the token for %@.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server did not accept the token for %@."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Serwer nie przyjął tokenu dla %@."
-          }
-        }
-      }
-    },
-    "It may have expired, been revoked, or lack read and write access to this repository.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It may have expired, been revoked, or lack read and write access to this repository."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mógł wygasnąć, zostać odwołany albo nie ma prawa odczytu i zapisu tego repozytorium."
-          }
-        }
-      }
-    },
-    "Replace Token…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replace Token…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamień token…"
           }
         }
       }

@@ -406,17 +406,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         bar.addItem(submenu(SessionMenu.make(), LS("Session")))
 
-        // Git (ADR 0025): every command opens the workspace's git window,
-        // where its sheets and questions appear. No shortcuts: Commit, Pull
-        // and Push each ask first anyway.
-        let git = NSMenu(title: LG("Git"))
-        git.add(LG("Show Git Window"), #selector(MainWindowController.showGit(_:)))
-        git.separator()
-        git.add(LG("Commit…"), #selector(MainWindowController.gitCommit(_:)))
-        git.add(LG("Fetch"), #selector(MainWindowController.gitFetch(_:)))
-        git.add(LG("Pull"), #selector(MainWindowController.gitPull(_:)))
-        git.add(LG("Push…"), #selector(MainWindowController.gitPush(_:)))
-        bar.addItem(submenu(git, LG("Git")))
+        // Sync (ADR 0033, section 10): every command opens the workspace's
+        // details window, where its sheets and questions appear. No git
+        // words. HIG, The menu bar: titles are short, items are verbs, and
+        // an ellipsis says that something is asked before it happens.
+        let sync = NSMenu(title: LG("Sync"))
+        sync.add(LG("Send…"), #selector(MainWindowController.gitPush(_:)))
+        sync.add(LG("Get Changes"), #selector(MainWindowController.gitPull(_:)))
+        sync.add(LG("Check for Changes"), #selector(MainWindowController.gitFetch(_:)))
+        sync.separator()
+        sync.add(LG("Add to History…"), #selector(MainWindowController.gitCommit(_:)))
+        sync.separator()
+        sync.add(LG("Sync Details"), #selector(MainWindowController.showGit(_:)))
+        bar.addItem(submenu(sync, LG("Sync")))
 
         let window = NSMenu(title: L("Window"))
         window.add(L("Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m")

@@ -48,8 +48,9 @@ The paths a new person takes through the macOS app, from a fresh profile to the 
 ### 6. A second workspace
 
 1. Join a Team…: clone the first workspace from a remote, into the Leyline folder.
-2. A `.leyline` file workspace with one space, one resource and one note; delete the resource; close and reopen the file.
-3. Rename a workspace. Remove one with Forget on This Computer and one with Move to Trash.
+2. Change the same thing on both copies, send one, then on the other use Sync › Send…, take the offered Get Changes, choose in the merge sheet, Finish and send.
+3. A `.leyline` file workspace with one space, one resource and one note; delete the resource; close and reopen the file.
+4. Rename a workspace. Remove one with Forget on This Computer and one with Move to Trash.
 
 ## Error paths
 
@@ -65,4 +66,4 @@ The paths a new person takes through the macOS app, from a fresh profile to the 
 
 ## Loops that cover them
 
-`ui-workspace.sh` (journeys 1 and 6), `ui-objects.sh` and `ui-tree.sh` (2), `ui-notes.sh` and `ui-procedures.sh` (3), `ui-sidebar.sh`, `ui-ssh.sh` and `ui-ssh-login.sh` (4), `ui-look.sh` (the look of 2 and 4), `ui-delete.sh` (5), `ui-git.sh` (commits), `ui-leyline.sh` (`.leyline` files). The loops check each step on its own; only a walk from a fresh profile shows the way between them.
+`ui-workspace.sh` (journeys 1 and 6), `ui-objects.sh` and `ui-tree.sh` (2), `ui-notes.sh` and `ui-procedures.sh` (3), `ui-sidebar.sh`, `ui-ssh.sh` and `ui-ssh-login.sh` (4), `ui-look.sh` (the look of 2 and 4), `ui-delete.sh` (5), `ui-git.sh` (6: the Sync menu, sending and the merge sheet), `ui-leyline.sh` (`.leyline` files). The loops check each step on its own; only a walk from a fresh profile shows the way between them.

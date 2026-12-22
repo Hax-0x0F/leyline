@@ -158,7 +158,7 @@ struct LinksToFixView: View {
                         .fixedSize()
                     }
                     if let renamed = suggestions.fromGit {
-                        Text(LGf("Git recorded that the note was renamed to %@.", D(renamed)))
+                        Text(LGf("The history shows that the note was renamed to %@.", D(renamed)))
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 }

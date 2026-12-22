@@ -205,8 +205,8 @@ final class GitAutoWorkspace {
                 waitingForAuthor = true
                 return
             case let .failure(failure):
-                // The files stay written; the Commit… of the Git menu
-                // still commits them by hand.
+                // The files stay written; Add to History… in the Sync menu
+                // still records them by hand.
                 queue.removeAll()
                 commitStop = failure
                 return

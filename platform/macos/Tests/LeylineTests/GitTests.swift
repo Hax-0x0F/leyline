@@ -97,6 +97,7 @@ struct GitLab {
         return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    @discardableResult
     func run(_ dir: URL, _ args: String...) throws -> String { try Self.run(git, dir, args) }
 
     init(version: String = "2.56.1") throws {
@@ -307,6 +308,7 @@ extension NoteEditingTests {
         #expect(try lab.run(lab.workspace, "log", "-1", "--format=%an <%ae>") == "Alice <alice@example.com>")
         #expect(try lab.run(lab.workspace, "show", "--name-only", "--format=", "HEAD") == GitLab.note)
         #expect(model.status?.notPushedCount == 1)
+        #expect(model.counts?.notSent == 1 && model.counts?.changesWaiting == false)
         #expect(model.status?.changes.map(\.path) == ["notes.txt"])
 
         // Push: no key bound, so Leyline asks for one, then the host key.
@@ -318,7 +320,7 @@ extension NoteEditingTests {
                 return 0
             }
             if alert.messageText == LGf("Trust the host key of %@?", "example.com") { return 1 }
-            if alert.messageText == LGf("Push to %@ for the first time?", "example.com") { return 1 }
+            if alert.messageText == LGf("Send to %@ for the first time?", "example.com") { return 1 }
             return 0
         }
         let fetching = Task { await model.fetch() }
@@ -337,7 +339,7 @@ extension NoteEditingTests {
         #expect(!push.sheet.pushedBefore)
         push.push()
         await pushing.value
-        #expect(asked == [LGf("Push to %@ for the first time?", "example.com")])
+        #expect(asked == [LGf("Send to %@ for the first time?", "example.com")])
         let head = try lab.run(lab.workspace, "rev-parse", "HEAD")
         #expect(try lab.run(lab.remote, "rev-parse", "main") == head)
         #expect(model.status?.notPushedCount == 0)
@@ -367,23 +369,23 @@ extension NoteEditingTests {
         await model.refresh()
         _ = await model.chooseKey(for: try #require(model.remote?.url))
         // The other person changes the note and pushes.
-        let theirs = lab.text(GitLab.note, in: lab.other).replacingOccurrences(of: "# ", with: "# Theirs: ", options: [], range: nil)
+        let theirs = lab.text(GitLab.note, in: lab.other).replacingOccurrences(of: "14 daily", with: "30 daily", options: [], range: nil)
         try lab.write(GitLab.note, theirs, in: lab.other)
         try lab.run(lab.other, "commit", "-q", "-am", "Theirs")
         try lab.run(lab.other, "push", "-q", "origin", "main")
         // This computer changes the same line and does not commit yet.
-        let ours = lab.text(GitLab.note).replacingOccurrences(of: "# ", with: "# Ours: ", options: [], range: nil)
+        let ours = lab.text(GitLab.note).replacingOccurrences(of: "14 daily", with: "7 daily", options: [], range: nil)
         try lab.write(GitLab.note, ours)
 
         var asked: [String] = []
         Alerts.answer = { alert in
             asked.append(alert.messageText)
             if alert.messageText == LGf("Trust the host key of %@?", "example.com") { return 1 }
-            // "Commit your changes first": Cancel.
+            // "Add your changes to the history first": Cancel.
             return 1
         }
         await model.pull()
-        #expect(asked.last == LG("Commit your changes first"))
+        #expect(asked.last == LG("Add your changes to the history first"))
         #expect(lab.text(GitLab.note) == ours)
 
         let committing = Task { await model.commit() }
@@ -392,28 +394,20 @@ extension NoteEditingTests {
         asked = []
         await model.pull()
         #expect(model.status?.merging == true)
-        let merge = try #require(GitMergeWindows.shared.model(workspace.id))
-        #expect(merge.files.map(\.path) == [GitLab.note])
-        #expect(merge.file?.ours?.text == ours)
-        #expect(merge.file?.theirs?.text == theirs)
-        #expect(merge.conflictCount >= 1)
-
-        // Finish is refused while the file is unmerged.
-        Alerts.answer = { asked.append($0.messageText); return 0 }
-        await merge.finish()
-        #expect(asked.last == LG("The merge cannot finish yet"))
-
-        while merge.conflictCount > 0 { merge.choose(0, .both) }
-        #expect(!merge.markersRemain)
-        await merge.save()
-        #expect(merge.files.isEmpty)
+        // The sheet: the note's one section differs on both sides.
+        let merge = try #require(GitMergeSheets.shared.model(workspace.id))
+        #expect(merge.state?.choices.map(\.path) == [GitLab.note])
+        #expect(merge.state?.choices.first?.choice.mine?.contains("7 daily") == true)
+        #expect(merge.state?.choices.first?.choice.theirs?.contains("30 daily") == true)
+        #expect(merge.state?.canFinish == false)
+        for row in merge.state?.choices ?? [] { merge.pick(row.id, .theirs) }
+        await merge.preview()
+        #expect(merge.state?.canFinish == true)
         await merge.finish()
         #expect(model.status?.merging == false)
-        let merged = lab.text(GitLab.note)
-        #expect(merged.contains("# Ours: ") && merged.contains("# Theirs: "))
-        #expect(!ConflictMarkers.hasMarkers(merged))
-        #expect(try lab.run(lab.workspace, "rev-list", "--count", "HEAD^@").isEmpty == false)
+        #expect(lab.text(GitLab.note) == theirs)
         #expect(model.status?.notPushedCount == 2)
+        #expect(model.counts?.notSent == 2 && model.counts?.changesWaiting == false)
     }
 
     @Test func aChangedHostKeyStopsWithBothFingerprintsAndIsNeverKept() async throws {
@@ -500,7 +494,7 @@ extension NoteEditingTests {
         #expect(try lab.run(lab.workspace, "rev-parse", "HEAD") != lab.run(lab.workspace, "rev-parse", "origin/main"))
         #expect(try lab.run(lab.workspace, "rev-list", "--merges", "--count", "HEAD") == "0")
         #expect(try lab.run(lab.workspace, "rev-list", "--count", "HEAD") == heads)
-        #expect(GitDebug.lineState(workspace.id).contains("state=diverged action=merge"))
+        #expect(GitDebug.lineState(workspace.id).contains("state=diverged action=get"))
         #expect(lab.text(other) == lab.text(other, in: lab.other).replacingOccurrences(of: "\nTheirs.\n", with: ""))
 
         // Merge by hand, push, and the next commit of the other person is
@@ -531,7 +525,7 @@ extension NoteEditingTests {
         #expect(try lab.run(lab.workspace, "rev-parse", "HEAD") == waitingHead)
         #expect(lab.text(other) == mine)
         #expect(auto.waitingPaths == [other])
-        #expect(GitDebug.lineState(workspace.id).contains("state=waitingForFiles action=pull"))
+        #expect(GitDebug.lineState(workspace.id).contains("state=waitingForFiles action=get"))
     }
 
     @Test func aFetchByItselfThatWaitsNeverHoldsASaveAndAFetchByHandEndsIt() async throws {
@@ -581,7 +575,7 @@ extension NoteEditingTests {
         #expect(Date().timeIntervalSince(started) < 20)
         #expect(!auto.syncing)
         #expect(!auto.paused)
-        #expect(model.notice == LG("Fetched. The list of commits not pulled is up to date."))
+        #expect(model.notice == LG("Checked. The list of changes from others is up to date."))
     }
 
     @Test func aBrokenLinkOffersTheRenameGitRecordedMarkedAsFromGit() async throws {
@@ -605,6 +599,6 @@ extension NoteEditingTests {
         #expect(found.paths == ["spaces/lab/notes/backup-plan.md"])
         #expect(found.fromGit == "spaces/lab/notes/backup-plan.md")
         #expect(GitRenames.title("spaces/lab/notes/backup-plan.md", in: found)
-            == LGf("%@ (renamed, as git recorded)", "spaces/lab/notes/backup-plan.md"))
+            == LGf("%@ (renamed, as the history shows)", "spaces/lab/notes/backup-plan.md"))
     }
 }

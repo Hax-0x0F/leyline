@@ -122,8 +122,8 @@ struct CommitSheetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(LGf("Commit Changes in %@", model.workspaceName)).font(.headline)
-            Text(LG("A commit stays on this computer until you push it. Leyline commits only the files you check."))
+            Text(LGf("Add Changes to the History of %@", model.workspaceName)).font(.headline)
+            Text(LG("These changes stay on this computer until you send them. Leyline adds only the files you check."))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             List {
@@ -150,15 +150,15 @@ struct CommitSheetView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("git.commit.othersWarning")
             }
-            Text(LG("Message")).font(.subheadline)
+            Text(LG("Description")).font(.subheadline)
             TextEditor(text: $model.message)
                 .font(.body)
                 .frame(minHeight: 70)
                 .border(Color(nsColor: .separatorColor))
-                .accessibilityLabel(LG("Commit message"))
+                .accessibilityLabel(LG("Description of the changes"))
                 .accessibilityIdentifier("git.commit.message")
             if model.needsAuthor {
-                Text(LG("Author, kept for this workspace on this computer. Everyone who can read the remote sees it."))
+                Text(LG("Author, kept for this workspace on this computer. Everyone who gets these changes sees it."))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     TextField(LG("Name"), text: $model.name)
@@ -176,7 +176,7 @@ struct CommitSheetView: View {
                 Button(LG("Cancel")) { model.cancel() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("git.commit.cancel")
-                Button(LG("Commit")) { model.commit() }
+                Button(LG("Add")) { model.commit() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!model.canCommit)
                     .accessibilityIdentifier("git.commit.confirm")
@@ -230,7 +230,7 @@ struct PushSheetView: View {
     var body: some View {
         let sheet = model.sheet
         VStack(alignment: .leading, spacing: 10) {
-            Text(LG("Push to")).font(.headline)
+            Text(LG("Send to")).font(.headline)
             Text(model.hostLine)
                 .font(.system(size: 28, weight: .semibold))
                 .textSelection(.enabled)
@@ -266,12 +266,12 @@ struct PushSheetView: View {
                     .accessibilityIdentifier("git.push.audience")
             }
             if !sheet.pushedBefore {
-                Label(LGf("This workspace never pushed to %@ from this computer. Leyline asks once more.", model.hostLine), systemImage: "exclamationmark.triangle")
+                Label(LGf("This workspace never sent to %@ from this computer. Leyline asks once more.", model.hostLine), systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
             List {
-                Section(LGf("Commits that leave (%lld)", Int64(sheet.commitCount))) {
+                Section(LGf("Changes that leave (%lld)", Int64(sheet.commitCount))) {
                     ForEach(sheet.commits, id: \.id) { commit in
                         Text(GitText.commitLine(commit)).textSelection(.enabled)
                     }
@@ -291,7 +291,7 @@ struct PushSheetView: View {
                 Button(LG("Cancel")) { model.cancel() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("git.push.cancel")
-                Button(LG("Push")) { model.push() }
+                Button(LG("Send")) { model.push() }
                     .accessibilityIdentifier("git.push.confirm")
             }
         }

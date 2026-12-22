@@ -3,23 +3,30 @@ import LeylineFFI
 import LeylineKit
 import SwiftUI
 
-/// A merge that waits for its conflicts (ADR 0025, section 6): each unmerged
-/// file with the common base, this computer's and the remote's version,
-/// read from the index, and the person's resolution. Saving a resolution is
-/// the only write allowed during the merge. Finish commits the merge; Abort
-/// returns to the state before the pull, after a confirmation.
+/// The old side by side view, for files of a merge that Leyline does not
+/// combine (ADR 0025, section 6; ADR 0033, section 10): each with the common
+/// base, this computer's and the server's version, read from the index, and
+/// the person's text. It is shown inside the merge sheet, which finishes or
+/// stops the merge.
 @MainActor
 @Observable
 final class GitMergeModel {
     let git: GitWorkspaceModel
+    /// The files the plan left to resolve by hand.
+    let paths: Set<String>
     private(set) var files: [ConflictFileInfo] = []
     var selected: String?
     /// The resolution being edited, by path.
     var texts: [String: String] = [:]
     private(set) var loaded = false
     weak var window: NSWindow?
+    /// The merge sheet reads its plan again after a file is saved.
+    var saved: () async -> Void = {}
 
-    init(git: GitWorkspaceModel) { self.git = git }
+    init(git: GitWorkspaceModel, paths: Set<String>) {
+        self.git = git
+        self.paths = paths
+    }
 
     var file: ConflictFileInfo? { files.first { $0.path == selected } }
 
@@ -37,18 +44,18 @@ final class GitMergeModel {
         let result = await git.perform(.merge, warn: false, in: window) { repo, _ in try repo.conflicts() }
         loaded = true
         switch result {
-        case let .success(found):
+        case let .success(all):
+            let found = all.filter { paths.contains($0.path) }
             files = found
             for file in found where texts[file.path] == nil {
                 texts[file.path] = file.working?.text ?? ""
             }
             if selected == nil || !found.contains(where: { $0.path == selected }) { selected = found.first?.path }
-            DebugBridge.log("git merge files=\(found.map(\.path))")
+            DebugBridge.log("git merge by hand files=\(found.map(\.path))")
         case .failure(.NotMerging):
             files = []
-            DebugBridge.log("git merge none")
         case let .failure(failure):
-            await git.tell(LG("The conflicts cannot be read"), GitText.failure(failure), in: window)
+            await git.tell(LG("The files cannot be read"), GitText.failure(failure), in: window)
         case nil:
             break
         }
@@ -66,13 +73,13 @@ final class GitMergeModel {
         let version = file.workingVersion
         let text: String? = delete ? nil : self.text
         if let text, ConflictMarkers.hasMarkers(text) {
-            await git.tell(LG("Conflict markers remain"), LG("Choose a side for each part, or edit the text, until no conflict marker is left."), in: window)
+            await git.tell(LG("Conflict markers remain"), LG("Keep a side for each part, or edit the text, until no conflict marker is left."), in: window)
             return
         }
         if delete {
             let alert = NSAlert()
-            alert.messageText = LGf("Resolve %@ by removing it?", D(path))
-            alert.informativeText = LG("The merge then removes this file. You can still abort the merge.")
+            alert.messageText = LGf("Remove %@?", D(path))
+            alert.informativeText = LG("Finishing then removes this file. You can still stop combining.")
             alert.addButton(withTitle: LG("Cancel"))
             alert.addButton(withTitle: LG("Remove File")).keyEquivalent = ""
             guard Alerts.index(await Alerts.run(alert, in: window)) == 1 else { return }
@@ -87,60 +94,9 @@ final class GitMergeModel {
             _ = await WorkspaceStore.shared.reload(git.workspaceID)
             await load()
             await git.refresh()
+            await saved()
         case let .failure(failure):
-            await git.tell(LG("The resolution was not saved"), GitText.failure(failure), in: window)
-        case nil:
-            break
-        }
-    }
-
-    /// Commits the merge when every file is resolved and every merged
-    /// object passes Leyline's check.
-    func finish() async {
-        let result = await git.perform(.merge, warn: true, in: window) { repo, logins -> (String, ReadWorkspace) in
-            let done = try repo.finishMerge(logins: logins)
-            return (done.commit, ReadWorkspace(done.workspace))
-        }
-        switch result {
-        case let .success((commit, read)):
-            git.replace(with: read)
-            git.setNotice(LGf("Merged: %@. Push it to share it.", String(commit.prefix(10))))
-            DebugBridge.log("git merge finished \(commit)")
-            await git.refresh()
-            GitMergeWindows.shared.close(git.workspaceID)
-        case let .failure(.CheckFailed(problems)):
-            DebugBridge.log("git merge check failed count=\(problems.count)")
-            await git.tell(LG("The merge cannot finish yet"), GitText.failure(.CheckFailed(problems: problems)), in: window)
-        case let .failure(failure):
-            await git.tell(LG("The merge cannot finish yet"), GitText.failure(failure), in: window)
-            await load()
-        case nil:
-            break
-        }
-    }
-
-    /// `git merge --abort` after a confirmation: resolved text is lost, no
-    /// commit is. Abort is destructive and never the default.
-    func abort() async {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = LG("Abort the merge?")
-        alert.informativeText = LG("The workspace goes back to how it was before the pull. Text you resolved is lost. No commit is lost: the remote’s commits stay fetched, and you can pull again.")
-        alert.addButton(withTitle: LG("Cancel")).keyEquivalent = "\u{1b}"
-        let abort = alert.addButton(withTitle: LG("Abort Merge"))
-        abort.keyEquivalent = ""
-        abort.hasDestructiveAction = true
-        guard Alerts.index(await Alerts.run(alert, in: window)) == 1 else { return }
-        let result = await git.perform(.merge, warn: true, in: window) { repo, _ in ReadWorkspace(try repo.abortMerge()) }
-        switch result {
-        case let .success(read):
-            git.replace(with: read)
-            git.setNotice(LG("The merge was aborted. The workspace is as it was before the pull."))
-            DebugBridge.log("git merge aborted")
-            await git.refresh()
-            GitMergeWindows.shared.close(git.workspaceID)
-        case let .failure(failure):
-            await git.tell(LG("The merge was not aborted"), GitText.failure(failure), in: window)
+            await git.tell(LG("The file was not saved"), GitText.failure(failure), in: window)
         case nil:
             break
         }
@@ -154,13 +110,15 @@ final class GitMergeModel {
 
 struct GitMergeView: View {
     @Bindable var model: GitMergeModel
+    /// Back to the merge sheet.
+    var back: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(LGf("Merge conflicts in %@", model.git.workspaceName)).font(.headline)
-                    Text(LG("For each file, choose a side for each part or edit the text, then save the resolution. While the merge waits, Leyline saves nothing else in this workspace."))
+                    Text(LGf("Choose by Hand in %@", model.git.workspaceName)).font(.headline)
+                    Text(LG("For each file, keep a side for each part or edit the text, then save it. Until you finish, Leyline saves nothing else in this workspace."))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -169,8 +127,8 @@ struct GitMergeView: View {
             .padding(16)
             Divider()
             if model.loaded && model.files.isEmpty {
-                ContentUnavailableView(LG("Every file is resolved"), systemImage: "checkmark.circle",
-                                       description: Text(LG("Finish commits the merge. Abort returns to the state before the pull.")))
+                ContentUnavailableView(LG("Every file is saved"), systemImage: "checkmark.circle",
+                                       description: Text(LG("Go back to finish combining.")))
                     .frame(maxHeight: .infinity)
             } else {
                 HSplitView {
@@ -181,27 +139,22 @@ struct GitMergeView: View {
                         }
                         .tag(file.path)
                     }
-                    .frame(minWidth: 200, idealWidth: 240)
-                    .accessibilityLabel(LG("Unmerged files"))
+                    .frame(minWidth: 200, idealWidth: 220)
+                    .accessibilityLabel(LG("Files to choose by hand"))
                     .accessibilityIdentifier("git.merge.files")
                     detail.frame(minWidth: 520)
                 }
             }
             Divider()
             HStack {
-                Button(LG("Abort Merge…")) { Task { await model.abort() } }
-                    .accessibilityIdentifier("git.merge.abort")
                 Spacer()
-                if !model.files.isEmpty {
-                    Text(LGf("%lld files are unmerged", Int64(model.files.count))).foregroundStyle(.secondary)
-                }
-                Button(LG("Finish Merge")) { Task { await model.finish() } }
-                    .disabled(!model.files.isEmpty || model.git.busy != nil)
-                    .accessibilityIdentifier("git.merge.finish")
+                Button(LG("Back to Combining")) { back() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("git.merge.back")
             }
             .padding(12)
         }
-        .frame(minWidth: 820, minHeight: 560)
+        .frame(minWidth: 760, minHeight: 540)
     }
 
     @ViewBuilder
@@ -209,26 +162,26 @@ struct GitMergeView: View {
         if let file = model.file {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 8) {
-                    side(LG("Base"), LG("The version both sides started from"), file.base)
-                    side(LG("This Computer"), LG("This computer’s version"), file.ours)
-                    side(LG("Remote"), LG("The remote’s version"), file.theirs)
+                    side(LG("Before"), LG("The version both sides started from"), file.base)
+                    side(LG("Yours"), LG("Your version"), file.ours)
+                    side(LG("From others"), LG("The version from others"), file.theirs)
                 }
                 .frame(minHeight: 160)
                 if !file.leyline {
                     Text(LG("Not a Leyline file: Leyline does not check it for secrets or errors."))
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                Text(LG("Resolution")).font(.subheadline)
+                Text(LG("Result")).font(.subheadline)
                 TextEditor(text: $model.text)
                     .font(.body.monospaced())
                     .frame(minHeight: 140)
                     .border(Color(nsColor: .separatorColor))
-                    .accessibilityLabel(LGf("Resolution of %@", D(file.path)))
+                    .accessibilityLabel(LGf("Result of %@", D(file.path)))
                     .accessibilityIdentifier("git.merge.text")
                 parts
                 HStack {
                     if model.markersRemain {
-                        Label(LGf("%lld conflicts remain", Int64(model.conflictCount)), systemImage: "exclamationmark.triangle")
+                        Label(LGf("%lld parts to choose", Int64(model.conflictCount)), systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.orange)
                             .accessibilityIdentifier("git.merge.remaining")
                     }
@@ -237,7 +190,7 @@ struct GitMergeView: View {
                         Button(LG("Remove File…")) { Task { await model.save(delete: true) } }
                             .accessibilityIdentifier("git.merge.delete")
                     }
-                    Button(LG("Save Resolution")) { Task { await model.save() } }
+                    Button(LG("Save File")) { Task { await model.save() } }
                         .disabled(model.markersRemain || model.git.busy != nil || file.working?.text == nil && model.text.isEmpty)
                         .accessibilityIdentifier("git.merge.save")
                 }
@@ -257,12 +210,12 @@ struct GitMergeView: View {
             ForEach(Array(conflicts.indices), id: \.self) { index in
                 HStack {
                     Text(LGf("Part %lld", Int64(index + 1)))
-                    Button(LG("Keep This Computer’s")) { model.choose(index, .ours) }
-                        .accessibilityLabel(LGf("Part %lld: keep this computer’s lines", Int64(index + 1)))
-                    Button(LG("Keep the Remote’s")) { model.choose(index, .theirs) }
-                        .accessibilityLabel(LGf("Part %lld: keep the remote’s lines", Int64(index + 1)))
+                    Button(LG("Keep Yours")) { model.choose(index, .ours) }
+                        .accessibilityLabel(LGf("Part %lld: keep your lines", Int64(index + 1)))
+                    Button(LG("Keep From Others")) { model.choose(index, .theirs) }
+                        .accessibilityLabel(LGf("Part %lld: keep the lines from others", Int64(index + 1)))
                     Button(LG("Keep Both")) { model.choose(index, .both) }
-                        .accessibilityLabel(LGf("Part %lld: keep both, this computer’s first", Int64(index + 1)))
+                        .accessibilityLabel(LGf("Part %lld: keep both, yours first", Int64(index + 1)))
                 }
             }
         }
@@ -291,45 +244,5 @@ struct GitMergeView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(label)
-    }
-}
-
-/// One merge window per workspace.
-@MainActor
-final class GitMergeWindows {
-    static let shared = GitMergeWindows()
-    private var windows: [UUID: NSWindow] = [:]
-    private(set) var models: [UUID: GitMergeModel] = [:]
-
-    func show(_ git: GitWorkspaceModel) async {
-        let id = git.workspaceID
-        if let window = windows[id], let model = models[id] {
-            AppActivation.show(window)
-            await model.load()
-            return
-        }
-        let model = GitMergeModel(git: git)
-        let host = NSHostingController(rootView: GitMergeView(model: model))
-        host.sizingOptions = []
-        let window = NSWindow(contentViewController: host)
-        window.title = LGf("Merge Conflicts — %@", git.workspaceName)
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-        window.setContentSize(NSSize(width: 980, height: 640))
-        window.isReleasedWhenClosed = false
-        window.setFrameAutosaveName("GitMerge")
-        window.identifier = NSUserInterfaceItemIdentifier("git.merge.window")
-        model.window = window
-        windows[id] = window
-        models[id] = model
-        AppActivation.show(window)
-        await model.load()
-    }
-
-    func model(_ id: UUID) -> GitMergeModel? { models[id] }
-
-    func close(_ id: UUID) {
-        windows[id]?.close()
-        windows[id] = nil
-        models[id] = nil
     }
 }

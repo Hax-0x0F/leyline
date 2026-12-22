@@ -18,15 +18,15 @@ extension GitWorkspaceModel {
     func commit() async {
         await refresh()
         guard availability == .ready, let status else {
-            await tell(LG("Leyline runs no git operations here"), refusal ?? notice ?? "")
+            await tell(LG("Sync is off for this workspace"), refusal ?? notice ?? "")
             return
         }
         if status.merging {
-            await tell(LG("A merge waits for its conflicts"), LG("Resolve the conflicts and finish the merge first: Finish commits the merge."))
+            await tell(LG("Changes are waiting to be combined"), LG("Combine them first: Finish adds the result to the history."))
             return
         }
         guard status.changes.contains(where: { $0.kind != .unmerged }) else {
-            await tell(LG("Nothing to commit"), LG("No file in this workspace has a change."))
+            await tell(LG("Nothing to add to the history"), LG("No file in this workspace has a change."))
             return
         }
         let model = CommitSheetModel(status: status, local: local, workspaceName: workspaceName)
@@ -35,7 +35,7 @@ extension GitWorkspaceModel {
         await GitSheet.run({ close in
             model.close = close
             return CommitSheetView(model: model)
-        }, title: LG("Commit"), identifier: "git.commit", size: NSSize(width: 580, height: 560), on: sheetWindow)
+        }, title: LG("Add to History"), identifier: "git.commit", size: NSSize(width: 580, height: 560), on: sheetWindow)
         GitOpenSheets.commit = nil
         guard model.committed else {
             DebugBridge.log("git commit cancelled")
@@ -54,12 +54,12 @@ extension GitWorkspaceModel {
         switch result {
         case let .success((commit, read)):
             replace(with: read)
-            setNotice(LGf("Committed %@. It stays on this computer until you push it.", String(commit.prefix(10))))
+            setNotice(LG("Added to the history. It stays on this computer until you send it."))
             GitAutos.shared.existing(workspaceID)?.manualCommitted()
             DebugBridge.log("git committed \(commit) paths=\(paths)")
             await refresh()
         case let .failure(failure):
-            await tell(LG("Nothing was committed"), GitText.failure(failure))
+            await tell(LG("Nothing was added to the history"), GitText.failure(failure))
             await refresh()
         case nil:
             break
@@ -74,11 +74,11 @@ extension GitWorkspaceModel {
         let result = await perform(.fetch, warn: true) { repo, logins in try repo.fetch(logins: logins) }
         switch result {
         case .success:
-            setNotice(LG("Fetched. The list of commits not pulled is up to date."))
+            setNotice(LG("Checked. The list of changes from others is up to date."))
             GitAutos.shared.existing(workspaceID)?.manualSucceeded(fetched: true)
             DebugBridge.log("git fetched")
         case let .failure(failure):
-            await tell(LG("The fetch did not finish"), GitText.failure(failure))
+            await tell(LG("Leyline could not check for changes"), GitText.failure(failure))
         case nil:
             break
         }
@@ -99,20 +99,20 @@ extension GitWorkspaceModel {
             replace(with: read)
             GitAutos.shared.existing(workspaceID)?.manualSucceeded(fetched: true)
             switch outcome {
-            case .nothingNew: setNotice(LG("Nothing new on the remote."))
-            case let .fastForward(head): setNotice(LGf("Pulled: moved forward to %@.", String(head.prefix(10))))
-            case let .merged(head): setNotice(LGf("Pulled and merged: %@.", String(head.prefix(10))))
-            case let .conflicts(paths):
-                setNotice(LGf("The pull stopped at merge conflicts in %@.", GitText.list(paths)))
+            case .nothingNew: setNotice(LG("No new changes from others."))
+            case .fastForward: setNotice(LG("Got the changes from others."))
+            case .merged: setNotice(LG("Got the changes from others and combined them with yours."))
+            case .conflicts:
+                setNotice(LG("Some things were changed on both sides. Choose what to keep."))
             }
             DebugBridge.log("git pulled \(Self.outcomeCode(outcome))")
             await refresh()
-            if case .conflicts = outcome { await GitMergeWindows.shared.show(self) }
+            if case .conflicts = outcome { await GitMergeSheets.shared.show(self) }
         case let .failure(.Uncommitted(paths)):
             await refresh()
             await offerCommitFirst(paths)
         case let .failure(failure):
-            await tell(LG("The pull did not finish"), GitText.failure(failure))
+            await tell(LG("The changes were not received"), GitText.failure(failure))
             await refresh()
         case nil:
             await refresh()
@@ -121,9 +121,9 @@ extension GitWorkspaceModel {
 
     private func offerCommitFirst(_ paths: [String]) async {
         let alert = NSAlert()
-        alert.messageText = LG("Commit your changes first")
-        alert.informativeText = LGf("These files have changes that are not committed: %@. Leyline pulls only into a workspace without them, and never puts changes aside by itself.", GitText.list(paths))
-        alert.addButton(withTitle: LG("Commit…"))
+        alert.messageText = LG("Add your changes to the history first")
+        alert.informativeText = LGf("These files have changes that are not in the history: %@. Leyline gets changes only into a workspace without them, and never puts changes aside by itself.", GitText.list(paths))
+        alert.addButton(withTitle: LG("Add to History…"))
         alert.addButton(withTitle: LG("Cancel")).keyEquivalent = "\u{1b}"
         if Alerts.index(await Alerts.run(alert, in: sheetWindow)) == 0 { await commit() }
     }
@@ -149,7 +149,7 @@ extension GitWorkspaceModel {
         case .success:
             GitAutos.shared.existing(workspaceID)?.manualSucceeded(fetched: true)
         case let .failure(failure):
-            await tell(LG("The fetch did not finish"), GitText.failure(failure))
+            await tell(LG("Leyline could not check for changes"), GitText.failure(failure))
             await refresh()
             return
         case nil:
@@ -170,11 +170,11 @@ extension GitWorkspaceModel {
             switch info {
             case let .success(value): sheet = value
             case let .failure(failure):
-                await tell(LG("Nothing can be pushed now"), GitText.failure(failure))
+                await tell(LG("Nothing can be sent now"), GitText.failure(failure))
                 return
             }
             guard sheet.commitCount > 0 else {
-                await tell(LG("Nothing to push"), LG("Every commit of this branch is already on the remote."))
+                await tell(LG("Nothing to send"), LG("Everything here is already on the server."))
                 return
             }
             let model = PushSheetModel(sheet: sheet, remoteName: sheet.remote)
@@ -183,7 +183,7 @@ extension GitWorkspaceModel {
             await GitSheet.run({ close in
                 model.close = close
                 return PushSheetView(model: model)
-            }, title: LG("Push"), identifier: "git.push", size: NSSize(width: 600, height: 620), on: sheetWindow)
+            }, title: LG("Send"), identifier: "git.push", size: NSSize(width: 600, height: 620), on: sheetWindow)
             GitOpenSheets.push = nil
             guard model.approved else {
                 DebugBridge.log("git push cancelled")
@@ -203,19 +203,19 @@ extension GitWorkspaceModel {
             switch result {
             case .success:
                 GitAutos.shared.existing(workspaceID)?.manualSucceeded(fetched: false)
-                setNotice(LGf("Pushed %lld commits to %@.", Int64(sheet.commitCount), model.hostLine))
+                setNotice(LGf("Sent %lld changes to %@.", Int64(sheet.commitCount), model.hostLine))
                 DebugBridge.log("git pushed \(sheet.head) host=\(sheet.host)")
                 await refresh()
                 return
             case .failure(.SheetOutOfDate):
-                await tell(LG("The branch changed"), LG("The branch changed since the sheet was shown. Leyline shows it again with what would leave now."))
+                await tell(LG("What would be sent changed"), LG("It changed since the sheet was shown. Leyline shows it again with what would leave now."))
                 continue
-            case let .failure(.PushRejected(reason)):
+            case .failure(.PushRejected):
                 await refresh()
-                await offerPull(reason)
+                await offerPull()
                 return
             case let .failure(failure):
-                await tell(LG("The push did not finish"), GitText.failure(failure))
+                await tell(LG("The changes were not sent"), GitText.failure(failure))
                 await refresh()
                 return
             case nil:
@@ -230,29 +230,30 @@ extension GitWorkspaceModel {
         let host = sheet.port.map { "\(D(sheet.host)):\($0)" } ?? D(sheet.host)
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = LGf("Push to %@ for the first time?", host)
-        alert.informativeText = LGf("This workspace never pushed to %@ from this computer. Check the host: everyone who can read the repository there may get these changes.", D(sheet.shownUrl))
+        alert.messageText = LGf("Send to %@ for the first time?", host)
+        alert.informativeText = LGf("This workspace never sent to %@ from this computer. Check the host: everyone who can read the repository there may get these changes.", D(sheet.shownUrl))
         alert.addButton(withTitle: LG("Cancel"))
-        alert.addButton(withTitle: LGf("Push to %@", host)).keyEquivalent = ""
+        alert.addButton(withTitle: LGf("Send to %@", host)).keyEquivalent = ""
         return Alerts.index(await Alerts.run(alert, in: sheetWindow)) == 1
     }
 
     /// The server has commits that this computer lacks: they come first.
     private func offerMergeFirst() async {
         let alert = NSAlert()
-        alert.messageText = LG("The server has changes")
-        alert.informativeText = LG("The server has commits that this computer does not have. Bring them in first, then send yours.")
-        alert.addButton(withTitle: LG("Merge…"))
+        alert.messageText = LG("Changes from others are waiting")
+        alert.informativeText = LG("Get them first, then send yours.")
+        alert.addButton(withTitle: LG("Get Changes"))
         alert.addButton(withTitle: LG("Cancel")).keyEquivalent = "\u{1b}"
         if Alerts.index(await Alerts.run(alert, in: sheetWindow)) == 0 { await pull() }
     }
 
     /// After a rejected push, the only offer is a pull (ADR 0025, section 7).
-    private func offerPull(_ reason: String) async {
+    /// Git's reason is in the log: it says the same in git's words.
+    private func offerPull() async {
         let alert = NSAlert()
-        alert.messageText = LG("The remote refused the push")
-        alert.informativeText = LGf("The remote has commits that this computer does not have (%@). Pull them first, then push again.", D(reason))
-        alert.addButton(withTitle: LG("Pull"))
+        alert.messageText = LG("The server refused your changes")
+        alert.informativeText = LG("The server has changes that this computer does not have. Get them first, then send again.")
+        alert.addButton(withTitle: LG("Get Changes"))
         alert.addButton(withTitle: LG("Cancel")).keyEquivalent = "\u{1b}"
         if Alerts.index(await Alerts.run(alert, in: sheetWindow)) == 0 { await pull() }
     }

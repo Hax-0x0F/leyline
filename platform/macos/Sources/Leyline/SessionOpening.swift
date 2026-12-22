@@ -259,6 +259,7 @@ enum SessionOpening {
         func stateChanged(connected: Bool) {
             defer { wasConnected = connected }
             guard connected, !wasConnected else { return }
+            LastConnected.shared.record(workspace.dataID, resource: resourceID)
             SessionOpening.remember(access, workspace: workspace, resourceID: resourceID)
         }
     }
@@ -635,6 +636,7 @@ extension MainWindowController {
                 }
                 // Leyline cannot see whether Screen Sharing connects: the
                 // person's yes, and the link handed over, is the last it knows.
+                LastConnected.shared.record(workspace.dataID, resource: target.resourceId)
                 SessionOpening.remember(accessID, workspace: workspace, resourceID: target.resourceId)
                 let record = SessionRecord(start: Date(), workspaceID: workspaceDataID, resourceID: target.resourceId,
                                            accessID: target.accessId, account: "", method: .external, keyFingerprint: nil,

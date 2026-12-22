@@ -332,6 +332,11 @@ enum Format {
         return dateWriter.string(from: date)
     }
 
+    /// A moment on this computer, such as the last connection.
+    static func dateAndTime(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(date: .numeric, time: .shortened).locale(L10n.locale))
+    }
+
     /// The last part of a path, without `.yml` or `.md`.
     static func stem(_ path: String) -> String {
         let name = (path as NSString).lastPathComponent

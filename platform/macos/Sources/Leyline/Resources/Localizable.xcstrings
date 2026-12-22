@@ -901,6 +901,22 @@
         }
       }
     },
+    "Connect to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połącz z %@"
+          }
+        }
+      }
+    },
     "Connector": {
       "localizations": {
         "en": {
@@ -1733,6 +1749,22 @@
         }
       }
     },
+    "Last Connected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last Connected"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostatnie połączenie"
+          }
+        }
+      }
+    },
     "Leyline": {
       "localizations": {
         "en": {
@@ -2113,6 +2145,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sieć"
+          }
+        }
+      }
+    },
+    "Never": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nigdy"
           }
         }
       }
@@ -3377,6 +3425,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "SFTP"
+          }
+        }
+      }
+    },
+    "Slot “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slot “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miejsce logowania „%@”"
           }
         }
       }

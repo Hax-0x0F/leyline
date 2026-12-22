@@ -50,6 +50,8 @@ struct ViewActions {
     /// does.
     var openAccess: (_ file: String, _ access: String, _ newTab: Bool) -> Void = { _, _, _ in }
     var openOverview: (_ space: String, _ locationFile: String?) -> Void = { _, _ in }
+    /// Connect in an overview's table: the entry that Return opens.
+    var connectResource: (_ file: String) -> Void = { _ in }
     var showReport: () -> Void = {}
     /// The core's links of a saved note, for reading it. Memory only.
     var noteLinks: (String) -> [NoteLink] = { _ in [] }

@@ -1,10 +1,161 @@
 import LeylineFFI
+import LeylineKit
+import Observation
+import SwiftUI
 
-/// The table of resources that leads a space's or location's overview.
-enum OverviewTable {
+/// When a session to a resource last connected on this computer. Local
+/// state, never workspace data.
+@MainActor
+@Observable
+final class LastConnected {
+    static let shared = LastConnected()
+    static let key = "LastConnected"
+    private(set) var times: [String: Double] = LocalDefaults.store.dictionary(forKey: LastConnected.key) as? [String: Double] ?? [:]
+
+    static func name(_ workspaceDataID: String, _ resource: String) -> String { "\(workspaceDataID)\n\(resource)" }
+
+    func date(_ workspaceDataID: String, resource: String?) -> Date? {
+        resource.flatMap { times[Self.name(workspaceDataID, $0)] }.map(Date.init(timeIntervalSince1970:))
+    }
+
+    func record(_ workspaceDataID: String, resource: String, at date: Date = Date()) {
+        times[Self.name(workspaceDataID, resource)] = date.timeIntervalSince1970
+        LocalDefaults.store.set(times, forKey: Self.key)
+    }
+}
+
+/// The table of resources that leads a space's or location's overview (ADR
+/// 0033, section 8; HIG, Lists and tables: descriptive headings, columns
+/// that sort and resize).
+struct OverviewTable: View {
+    /// What the workspace says about one resource.
+    struct Resource: Identifiable {
+        /// The resource's file.
+        var id: String
+        var resourceID: String?
+        var name: String
+        var symbol: String
+        var colour: Colour?
+        var address: String
+        /// A user name or a slot, never a secret.
+        var login: String
+        /// What the check found in the resource's file, in words.
+        var warning: String?
+        /// Whether an access entry opens.
+        var canConnect: Bool
+    }
+
+    /// A row with what this computer knows now, which the table sorts by.
+    struct Row: Identifiable {
+        var resource: Resource
+        var state: ReachabilityCenter.State
+        var last: Date?
+        var id: String { resource.id }
+        var name: String { resource.name }
+        var address: String { resource.address }
+        var login: String { resource.login }
+        var reachability: String { ReachabilityText.text(state) }
+        var lastSort: Date { last ?? .distantPast }
+    }
+
+    let workspaceID: UUID
+    let workspaceDataID: String
+    let resources: [Resource]
+    let open: (String) -> Void
+    let connect: (String) -> Void
+
+    @State private var order = [KeyPathComparator(\Row.name, comparator: .localizedStandard)]
+    @State private var selection: String?
+    private static let rowHeight: CGFloat = 28
+
+    private var rows: [Row] {
+        resources.map { r in
+            Row(resource: r, state: ReachabilityCenter.shared.state(workspaceID, resource: r.resourceID),
+                last: LastConnected.shared.date(workspaceDataID, resource: r.resourceID))
+        }
+        .sorted(using: order)
+    }
+
+    var body: some View {
+        DetailSection(title: L("Resources")) {
+            Table(rows, selection: $selection, sortOrder: $order) {
+                TableColumn(L("Name"), value: \.name, comparator: .localizedStandard) { row in
+                    HStack(spacing: 5) {
+                        Image(systemName: row.resource.symbol)
+                            .foregroundStyle(row.resource.colour.map { Color(nsColor: $0.system) } ?? .secondary)
+                            .accessibilityHidden(true)
+                        Text(row.name).help(row.name)
+                        if let warning = row.resource.warning {
+                            Label(warning, systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.secondary).font(.callout).help(warning)
+                        }
+                    }
+                    .lineLimit(1)
+                }
+                .width(min: 120, ideal: 200)
+                TableColumn(L("Address"), value: \.address, comparator: .localizedStandard) { row in
+                    Text(row.address).lineLimit(1).help(row.address)
+                }
+                .width(min: 80, ideal: 110)
+                TableColumn(L("Login"), value: \.login, comparator: .localizedStandard) { row in
+                    Text(row.login).lineLimit(1).help(row.login)
+                }
+                .width(min: 60, ideal: 100)
+                TableColumn(L("Reachability"), value: \.reachability) { row in
+                    ReachabilityLabel(state: row.state).lineLimit(1).help(row.reachability)
+                }
+                .width(min: 90, ideal: 170)
+                TableColumn(L("Last Connected"), value: \.lastSort) { row in
+                    Text(row.last.map(Format.dateAndTime) ?? L("Never"))
+                        .foregroundStyle(row.last == nil ? .secondary : .primary).lineLimit(1)
+                }
+                .width(min: 80, ideal: 120)
+                TableColumn(L("Connect")) { row in
+                    Button(L("Connect")) { connect(row.id) }
+                        .controlSize(.small)
+                        .disabled(!row.resource.canConnect)
+                        .accessibilityLabel(Lf("Connect to %@", row.name))
+                        .accessibilityIdentifier("overview.connect.\(row.id)")
+                }
+                .width(min: 80, ideal: 90)
+            }
+            .contextMenu(forSelectionType: String.self) { _ in } primaryAction: { ids in
+                if let file = ids.first { open(file) }
+            }
+            // As high as its rows: the page scrolls, not the table.
+            .frame(height: CGFloat(resources.count) * Self.rowHeight + 36)
+            .scrollDisabled(true)
+            .accessibilityIdentifier("overview.table")
+        }
+    }
+
     /// A location's resources, or every resource of the space.
     static func resources(_ space: SpaceNode, locationFile: String?) -> [ResourceNode] {
         if let locationFile { return space.locations.first { $0.file == locationFile }?.resources ?? [] }
         return space.resources + space.locations.flatMap(\.resources)
+    }
+
+    /// The rows of an overview. The login is that of the first entry that
+    /// opens, or of the first entry.
+    @MainActor
+    static func build(_ workspace: LoadedWorkspace, space: String, locationFile: String?) -> [Resource] {
+        guard let node = workspace.space(space) else { return [] }
+        return resources(node, locationFile: locationFile).map { r in
+            let entries = SessionOpening.entries(workspace, r.file) ?? []
+            let entry = entries.first { SessionOpening.opens($0.protocol) } ?? entries.first
+            let count = r.problems.errors + r.problems.warnings
+            return Resource(id: r.file, resourceID: r.id, name: D(r.name), symbol: Format.resourceSymbol(r, in: workspace),
+                            colour: r.colour, address: r.address.map(D) ?? "", login: entry.map { login($0.login) } ?? "",
+                            warning: count > 0 ? Format.counts(r.problems) : nil,
+                            canConnect: entries.contains { SessionOpening.opens($0.protocol) })
+        }
+    }
+
+    static func login(_ login: ResolvedLogin) -> String {
+        guard case let .set(value, _) = login else { return "" }
+        return switch value {
+        case let .personal(slot, _): Lf("Slot “%@”", D(slot))
+        case let .shared(user, _, _): user.map(D) ?? L("Shared account")
+        }
     }
 }

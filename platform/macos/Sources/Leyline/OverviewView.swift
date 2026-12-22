@@ -8,6 +8,8 @@ import SwiftUI
 struct OverviewView: View {
     let overview: SpaceOverview
     let actions: ViewActions
+    /// The resources, first (ADR 0033, section 8).
+    var table: OverviewTable?
     /// What the space (or the location) sets for access entries, by protocol.
     var defaults: [DefaultsRow] = []
     /// Asks for more events than the first few.
@@ -28,6 +30,7 @@ struct OverviewView: View {
                     LinkNoticeBar(notice: notice) { dismissedNotice = notice.id }
                 }
                 header
+                if let table, !table.resources.isEmpty { table }
                 if !overview.problems.isEmpty { warnings }
                 if let front = overview.frontPage {
                     VStack(alignment: .leading, spacing: 6) {

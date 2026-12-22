@@ -649,6 +649,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                 self.openResource(w, node, access: access, newTab: newTab)
             },
             openOverview: { [weak self] space, locationFile in self?.show(.overview(workspace: id, space: space, locationFile: locationFile)) },
+            connectResource: { [weak self] file in
+                guard let self, let w = WorkspaceStore.shared.workspace(id), let node = w.resourceNode(file) else { return }
+                self.openResource(w, node, access: nil)
+            },
             showReport: { [weak self] in
                 guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
                 CheckReportWindows.shared.show(w, main: self)
@@ -719,7 +723,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                 defaults = (try? core.editSpace(space: space).form.defaults) ?? []
             }
             let routeName = ObjectTabController.routeNames(core, space: space)
-            let view = OverviewView(overview: overview, actions: actions, defaults: DefaultsRow.rows(defaults, routeName: routeName)) {
+            let table = OverviewTable(workspaceID: workspace.id, workspaceDataID: workspace.dataID,
+                                      resources: OverviewTable.build(workspace, space: space, locationFile: locationFile),
+                                      open: actions.openResource, connect: actions.connectResource)
+            let view = OverviewView(overview: overview, actions: actions, table: table,
+                                    defaults: DefaultsRow.rows(defaults, routeName: routeName)) {
                 core.overview(space: space, locationFile: locationFile, eventLimit: 10_000)?.events ?? []
             }
             let title = D(overview.location?.name ?? overview.name)

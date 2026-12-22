@@ -39,6 +39,8 @@ struct OverviewTable: View {
         var address: String
         /// A user name or a slot, never a secret.
         var login: String
+        /// What a slot's name is, in words; `nil` for a user name.
+        var loginWords: String?
         /// What the check found in the resource's file, in words.
         var warning: String?
         /// Whether an access entry opens.
@@ -92,24 +94,34 @@ struct OverviewTable: View {
                     }
                     .lineLimit(1)
                 }
-                .width(min: 120, ideal: 200)
+                .width(min: 100, ideal: 170)
                 TableColumn(L("Address"), value: \.address, comparator: .localizedStandard) { row in
                     Text(row.address).lineLimit(1).help(row.address)
                 }
-                .width(min: 80, ideal: 110)
+                .width(min: 80, ideal: 95)
                 TableColumn(L("Login"), value: \.login, comparator: .localizedStandard) { row in
-                    Text(row.login).lineLimit(1).help(row.login)
+                    HStack(spacing: 4) {
+                        // A symbol and the name alone, so it fits in every
+                        // language; the words are its help and label.
+                        if row.resource.loginWords != nil {
+                            Image(systemName: "person.badge.key").foregroundStyle(.secondary)
+                        }
+                        Text(row.login).lineLimit(1)
+                    }
+                    .help(row.resource.loginWords ?? row.login)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(row.resource.loginWords ?? row.login)
                 }
-                .width(min: 60, ideal: 100)
+                .width(min: 60, ideal: 90)
                 TableColumn(L("Reachability"), value: \.reachability) { row in
                     ReachabilityLabel(state: row.state).lineLimit(1).help(row.reachability)
                 }
-                .width(min: 90, ideal: 170)
+                .width(min: 90, ideal: 190)
                 TableColumn(L("Last Connected"), value: \.lastSort) { row in
                     Text(row.last.map(Format.dateAndTime) ?? L("Never"))
                         .foregroundStyle(row.last == nil ? .secondary : .primary).lineLimit(1)
                 }
-                .width(min: 80, ideal: 120)
+                .width(min: 80, ideal: 105)
                 TableColumn(L("Connect")) { row in
                     Button(L("Connect")) { connect(row.id) }
                         .controlSize(.small)
@@ -117,14 +129,14 @@ struct OverviewTable: View {
                         .accessibilityLabel(Lf("Connect to %@", row.name))
                         .accessibilityIdentifier("overview.connect.\(row.id)")
                 }
-                .width(min: 80, ideal: 90)
+                .width(min: 64, ideal: 70)
             }
             .contextMenu(forSelectionType: String.self) { _ in } primaryAction: { ids in
                 if let file = ids.first { open(file) }
             }
-            // As high as its rows: the page scrolls, not the table.
+            // As high as its rows, so the page scrolls and the table does so
+            // only sideways, in a narrow tab.
             .frame(height: CGFloat(resources.count) * Self.rowHeight + 36)
-            .scrollDisabled(true)
             .accessibilityIdentifier("overview.table")
         }
     }
@@ -143,19 +155,20 @@ struct OverviewTable: View {
         return resources(node, locationFile: locationFile).map { r in
             let entries = SessionOpening.entries(workspace, r.file) ?? []
             let entry = entries.first { SessionOpening.opens($0.protocol) } ?? entries.first
+            let login = entry.map { Self.login($0.login) } ?? (name: "", words: nil)
             let count = r.problems.errors + r.problems.warnings
             return Resource(id: r.file, resourceID: r.id, name: D(r.name), symbol: Format.resourceSymbol(r, in: workspace),
-                            colour: r.colour, address: r.address.map(D) ?? "", login: entry.map { login($0.login) } ?? "",
+                            colour: r.colour, address: r.address.map(D) ?? "", login: login.name, loginWords: login.words,
                             warning: count > 0 ? Format.counts(r.problems) : nil,
                             canConnect: entries.contains { SessionOpening.opens($0.protocol) })
         }
     }
 
-    static func login(_ login: ResolvedLogin) -> String {
-        guard case let .set(value, _) = login else { return "" }
-        return switch value {
-        case let .personal(slot, _): Lf("Slot “%@”", D(slot))
-        case let .shared(user, _, _): user.map(D) ?? L("Shared account")
+    static func login(_ login: ResolvedLogin) -> (name: String, words: String?) {
+        guard case let .set(value, _) = login else { return ("", nil) }
+        switch value {
+        case let .personal(slot, _): return (D(slot), Lf("Slot “%@”", D(slot)))
+        case let .shared(user, _, _): return (user.map(D) ?? L("Shared account"), nil)
         }
     }
 }

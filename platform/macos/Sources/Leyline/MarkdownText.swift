@@ -173,9 +173,20 @@ enum MarkdownText {
                 table.collapsesBorders = true
                 table.hidesEmptyCells = false
                 let all = [header] + rows
+                // Each column's share follows its widest cell, so a column
+                // of long text gets the room that short ones do not need.
+                var widest = [CGFloat](repeating: 24, count: header.count)
+                for row in all {
+                    for (c, cell) in row.prefix(header.count).enumerated() {
+                        let width = (String(cell.prefix(200)) as NSString).size(withAttributes: [.font: bold]).width
+                        widest[c] = max(widest[c], min(width, 360) + 24)
+                    }
+                }
+                let total = max(widest.reduce(0, +), 1)
                 for (r, row) in all.enumerated() {
                     for c in 0..<header.count {
                         let block = NSTextTableBlock(table: table, startingRow: r, rowSpan: 1, startingColumn: c, columnSpan: 1)
+                        block.setContentWidth(min(100, widest[c] / max(total, readingWidth) * 100), type: .percentageValueType)
                         block.setWidth(c == 0 ? 0 : 10, type: .absoluteValueType, for: .padding, edge: .minX)
                         block.setWidth(10, type: .absoluteValueType, for: .padding, edge: .maxX)
                         block.setWidth(3, type: .absoluteValueType, for: .padding, edge: .minY)

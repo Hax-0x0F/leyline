@@ -2129,6 +2129,22 @@
         }
       }
     },
+    "Combined with changes from the server": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combined with changes from the server"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scalenie ze zmianami z serwera"
+          }
+        }
+      }
+    },
     "Combine…": {
       "localizations": {
         "en": {

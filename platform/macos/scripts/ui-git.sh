@@ -918,6 +918,10 @@ wait_log "$n" "git push sheet shown"
 post git-push-state | grep -qF "branch=first commits=$(g "$ws2" rev-list --count HEAD) files=[$(printf '%s\n' "$sent" | sed 's/.*/"&"/' | paste -sd, - | sed 's/,/, /g')]" \
   || fail "the first send does not list every file: $(post git-push-state)"
 count="$(printf '%s\n' "$sent" | wc -l | tr -d ' ')"
+# A merge with the server's branch is said in words; the commit keeps git's.
+g "$ws2" log --format=%s | grep -q "^Merge remote-tracking branch 'refs/remotes/" || fail "no merge to show"
+"$ui" ax tree 40 | grep -qF "$(t 'Combined with changes from the server')" || fail "the merge is not said in words"
+"$ui" ax tree 40 | grep -q "Merge remote-tracking" && fail "git's words for the merge are on the sheet"
 "$ui" ax tree 40 | grep -qF "$(t 'Files they change (%lld)' "$count")" || fail "the sheet's heading lacks $count files"
 shot git-first-send
 post git-push-cancel >/dev/null

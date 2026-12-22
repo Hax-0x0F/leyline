@@ -82,7 +82,8 @@ The one call outside that queue is the fetch of the fetch by itself.
 - **Send…** fetches first. If the server has commits that this computer
   lacks, it offers **Get Changes** instead of a push that the server would
   refuse; otherwise it opens the push sheet as before. A push is never
-  automatic.
+  automatic. The sheet lists a merge with the server's branch as "Combined
+  with changes from the server"; the commit keeps git's message.
 
 - **Choosing git:** Settings › Git shows the chosen program's path and what
   `git --version` said, and offers the places where git is often installed

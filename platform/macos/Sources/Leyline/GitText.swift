@@ -113,7 +113,16 @@ enum GitText {
 
     /// A commit's line in a list: its first line, author and date.
     static func commitLine(_ commit: GitCommitSummary) -> String {
-        LGf("%@ — %@, %@", D(commit.message), D(commit.author), date(commit.date))
+        LGf("%@ — %@, %@", subject(commit.message), D(commit.author), date(commit.date))
+    }
+
+    /// The first line of a commit's message as the lists show it. Git's own
+    /// words for a merge with the server's branch are said in the person's
+    /// language; the commit keeps them. Only a line that is exactly those
+    /// words and names is replaced, so no text that someone wrote is hidden.
+    static func subject(_ message: String) -> String {
+        let serverMerge = /Merge remote-tracking branch 'refs\/remotes\/[A-Za-z0-9._\/-]+'( into [A-Za-z0-9._\/-]+)?/
+        return message.wholeMatch(of: serverMerge) != nil ? LG("Combined with changes from the server") : D(message)
     }
 
     /// An ISO 8601 date as the person's locale shows it, or the text as it

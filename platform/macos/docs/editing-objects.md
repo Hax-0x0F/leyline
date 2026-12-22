@@ -206,26 +206,26 @@ narrow. **Copy Identifier** is in the same pull-down: the page shows no
 identifier of its own. It has no shortcut, because ⌘⌫ is Move to Trash for a note.
 
 - **One confirmation** (HIG, *Alerts*). The core plans the deletion first.
-  The alert then lists what changes besides the object, one label and count
-  per line, so that Polish needs no plural forms. For a space it counts its
-  locations, resources, access entries, notes, procedures and other files.
-  A jump route of another space that goes through the space goes with it.
-  It is not in the space, so one more line names it and its space instead
-  of counting it with the space's routes.
-  For any object it counts the resources that move to the top level, the
-  references that are cleared (a location, links, evidence, the resources a
-  procedure applies to, routes), the events and jump routes that go with a
-  resource, and the other files that change. Each changed file is counted
-  once: the files of the objects named in "Objects that change" are not
-  counted again as other files. Notes that link to what goes are named, up
-  to five and a count of the rest, because the deletion does not change
-  text and their links will need fixing; they are found by the ids that
-  object links carry. For a location, or when a
-  route or a default loses its route, one more line says that resources
-  which inherit defaults from it use their own settings or the space's
-  afterwards. The core's plan does not count those resources, so the line
-  gives no number. **Cancel** answers Escape. **Delete** is destructive and
-  not the default.
+  The alert says what goes with the object ("Also deleted:", or "It goes with
+  everything in it:" for a space) and what changes elsewhere ("What
+  changes:"), one bulleted line each, then one sentence about Undo. What goes
+  is counted, one label and count per line, so that Polish needs no plural
+  forms: for a space its locations, resources, access entries, notes,
+  procedures and other files, and for a resource its access entries, events
+  and jump routes. A jump route of another space that goes through a deleted
+  space goes with it; one more line names it and its space instead of
+  counting it with the space's routes. What changes is named, up to five and
+  a count of the rest: the resources that move to the top level or lose their
+  location, the objects whose links, evidence, procedure targets or routes
+  are cleared, and the notes that link to what goes. The deletion does not
+  change note text, so those links will need fixing; they are found by the
+  ids that object links carry. Other files that change are counted, and a
+  file that a line names is not counted again. For a location, or when a
+  route or a default loses its route, one more line says that resources which
+  inherit defaults from it use their own settings or the space's afterwards.
+  The core's plan does not count those resources, so the line gives no
+  number. **Cancel** answers Escape. **Delete** is destructive and not the
+  default.
 - **In a folder** the files go to the Trash, the space's whole folder for a
   space, and the cleared references are written first. **In a `.leyline`
   file** the alert says that the file has no Trash, so only Undo brings them back,

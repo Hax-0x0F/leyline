@@ -177,8 +177,9 @@ router_before="$(cat "$ws/$router")"
 n=$(lines)
 "$ui" object-menu-run "$rack_id" "$(T 'Delete Location…')" >/dev/null
 wait_log "$n" "alert shown title=\"$(T 'Delete the location “%@”?' Rack)\""
-alert_has "$(T 'Resources and networks that lose their location: %lld' --prefix)"
-alert_has "$(T 'The files are moved to the Trash. Undo puts them back.')"
+alert_has "$(T 'What changes:')"
+alert_has "$(T 'Resources and networks that lose their location: %@' --prefix)"
+alert_has "$(T 'The files go to the Trash, and Undo puts them back.')"
 "$ui" snapshot delete-location >/dev/null
 "$ui" alert | grep -qF "buttons=[\"$(T 'Cancel')\", \"$(T 'Delete')\"]" || fail "the alert's buttons are not Cancel and Delete"
 "$ui" alert-press 1 >/dev/null

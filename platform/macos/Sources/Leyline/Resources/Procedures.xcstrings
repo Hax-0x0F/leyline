@@ -609,18 +609,18 @@
         }
       }
     },
-    "Procedures that no longer extend it: %lld": {
+    "Procedures that no longer extend it: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Procedures that no longer extend it: %lld"
+            "value": "Procedures that no longer extend it: %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Procedury, które przestają ją rozszerzać: %lld"
+            "value": "Procedury, które przestają ją rozszerzać: %@"
           }
         }
       }

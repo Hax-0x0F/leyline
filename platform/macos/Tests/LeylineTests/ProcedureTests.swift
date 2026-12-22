@@ -242,7 +242,7 @@ extension NoteEditingTests {
             return alert.buttons.firstIndex { $0.title == LO("Delete") } ?? 0
         }
         await main.deleteProcedure(Self.sharedFile, in: workspace)
-        #expect(infos.first?.contains(LPf("Procedures that no longer extend it: %lld", 1)) == true)
+        #expect(infos.first?.contains(LPf("Procedures that no longer extend it: %@", "")) == true)
         #expect(file(dir, Self.sharedFile) == nil)
         #expect(file(dir, Self.rotateFile)?.contains("extends") == false)
     }

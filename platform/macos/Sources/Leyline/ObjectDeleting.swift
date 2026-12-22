@@ -215,11 +215,13 @@ enum DeletionText {
         }
     }
 
-    /// What the plan changes besides the object, one line each. `sessions`
-    /// is how many session tabs of the removed resources are open.
-    /// `spaceName` gives the name of a space by its folder.
-    static func lines(_ s: DeletionSummary, sessions: Int, linkedNotes: [String] = [], spaceName: (String) -> String = { $0 }) -> [String] {
-        var lines: [String] = []
+    /// What the plan does besides removing the object, one line each:
+    /// what goes with it, then what changes elsewhere. `sessions` is how
+    /// many session tabs of the removed resources are open. `spaceName`
+    /// gives the name of a space by its folder.
+    static func sections(_ s: DeletionSummary, sessions: Int, linkedNotes: [String] = [],
+                         spaceName: (String) -> String = { $0 }) -> (goes: [String], changes: [String]) {
+        var goes: [String] = []
         if s.kind == .space {
             // A jump route of another space goes with the space it goes
             // through. It is not in the space, so it is listed apart.
@@ -228,79 +230,84 @@ enum DeletionText {
             let own = s.removed.filter { !elsewhere.contains($0) }
             // Everything of the space goes, so each kind is counted.
             func all(_ kind: FoundKind) -> Int { own.filter { $0.kind == kind }.count }
-            if all(.location) > 0 { lines.append(LOf("Locations: %lld", all(.location))) }
+            if all(.location) > 0 { goes.append(LOf("Locations: %lld", all(.location))) }
             let resources = own.filter { $0.kind == .resource }
             if !resources.isEmpty {
-                lines.append(LOf("Resources: %lld", resources.count))
+                goes.append(LOf("Resources: %lld", resources.count))
                 let entries = resources.reduce(0) { $0 + Int($1.accessEntries) }
-                if entries > 0 { lines.append(LOf("Access entries: %lld", entries)) }
+                if entries > 0 { goes.append(LOf("Access entries: %lld", entries)) }
             }
-            if all(.note) > 0 { lines.append(LOf("Notes: %lld", all(.note))) }
-            if all(.procedure) > 0 { lines.append(LOf("Procedures: %lld", all(.procedure))) }
-            if all(.event) > 0 { lines.append(LOf("Events: %lld", all(.event))) }
-            if all(.network) > 0 { lines.append(LOf("Networks: %lld", all(.network))) }
-            if all(.route) > 0 { lines.append(LOf("Routes: %lld", all(.route))) }
-            if !s.otherFiles.isEmpty { lines.append(LOf("Other files in its folder: %lld", s.otherFiles.count)) }
+            if all(.note) > 0 { goes.append(LOf("Notes: %lld", all(.note))) }
+            if all(.procedure) > 0 { goes.append(LOf("Procedures: %lld", all(.procedure))) }
+            if all(.event) > 0 { goes.append(LOf("Events: %lld", all(.event))) }
+            if all(.network) > 0 { goes.append(LOf("Networks: %lld", all(.network))) }
+            if all(.route) > 0 { goes.append(LOf("Routes: %lld", all(.route))) }
+            if !s.otherFiles.isEmpty { goes.append(LOf("Other files in its folder: %lld", s.otherFiles.count)) }
             if !elsewhere.isEmpty {
                 let names = elsewhere.map { route in
                     let folder = route.path.split(separator: "/").dropFirst().first.map(String.init) ?? ""
                     return LOf("%1$@ in the space %2$@", D(route.name ?? route.path), spaceName(folder))
                 }
-                lines.append(LOf("Jump routes of other spaces that go with it: %@", named(names)))
+                goes.append(LOf("Jump routes of other spaces that go with it: %@", named(names)))
             }
         } else {
             if s.kind == .resource, let target = s.removed.first, target.accessEntries > 0 {
-                lines.append(LOf("Its access entries: %lld", Int(target.accessEntries)))
+                goes.append(LOf("Its access entries: %lld", Int(target.accessEntries)))
             }
             let events = s.removed.filter { $0.reason == .eventOfResource }.count
-            if events > 0 { lines.append(LOf("Events of this resource that go with it: %lld", events)) }
+            if events > 0 { goes.append(LOf("Events of this resource that go with it: %lld", events)) }
             let undos = s.removed.filter { $0.reason == .undoOfEvent }.count
-            if undos > 0 { lines.append(LOf("Events that undo them: %lld", undos)) }
+            if undos > 0 { goes.append(LOf("Events that undo them: %lld", undos)) }
             let jumps = s.removed.filter { $0.reason == .jumpRoute }
             if !jumps.isEmpty {
-                lines.append(LOf("Routes through it that go with it: %@", named(jumps.map { $0.name ?? $0.path })))
+                goes.append(LOf("Routes through it that go with it: %@", named(jumps.map { $0.name ?? $0.path })))
             }
         }
-        func cleared(_ fields: ClearedFieldKind...) -> Int { s.cleared.filter { fields.contains($0.field) }.count }
+        var changes: [String] = []
+        // Each object that changes is named where its change is said, once
+        // for each file, so that two objects of one name stay two.
+        func cleared(_ fields: ClearedFieldKind...) -> [String] {
+            var seen = Set<String>()
+            return s.cleared.filter { fields.contains($0.field) && seen.insert($0.path).inserted }.map { $0.name ?? $0.path }
+        }
         let parents = cleared(.parent)
-        if parents > 0 { lines.append(LOf("Resources that move to the top level: %lld", parents)) }
+        if !parents.isEmpty { changes.append(LOf("Resources that move to the top level: %@", named(parents))) }
         let locations = cleared(.location)
-        if locations > 0 { lines.append(LOf("Resources and networks that lose their location: %lld", locations)) }
+        if !locations.isEmpty { changes.append(LOf("Resources and networks that lose their location: %@", named(locations))) }
         let links = cleared(.link)
-        if links > 0 { lines.append(LOf("Links to it that are removed: %lld", links)) }
+        if !links.isEmpty { changes.append(LOf("Links to it that are removed, in: %@", named(links))) }
         // Links in notes are text: the deletion does not change them, so
         // they break, and the person fixes them (the links to fix list).
-        if !linkedNotes.isEmpty { lines.append(LOf("Notes with a link to it, which will need fixing: %@", named(linkedNotes))) }
+        if !linkedNotes.isEmpty { changes.append(LOf("Notes with a link to it, which will need fixing: %@", named(linkedNotes))) }
         let evidence = cleared(.evidence)
-        if evidence > 0 { lines.append(LOf("Evidence items that lose their resource: %lld", evidence)) }
+        if !evidence.isEmpty { changes.append(LOf("Evidence that loses its resource, in: %@", named(evidence))) }
         let applies = cleared(.appliesTo)
-        if applies > 0 { lines.append(LOf("Procedures that no longer apply to it: %lld", applies)) }
+        if !applies.isEmpty { changes.append(LOf("Procedures that no longer apply to it: %@", named(applies))) }
         let extends = cleared(.extends)
-        if extends > 0 { lines.append(LPf("Procedures that no longer extend it: %lld", extends)) }
+        if !extends.isEmpty { changes.append(LPf("Procedures that no longer extend it: %@", named(extends))) }
         let routes = cleared(.route, .routeOption)
-        if routes > 0 { lines.append(LOf("Routes and defaults that lose a route: %lld", routes)) }
+        if !routes.isEmpty { changes.append(LOf("Routes and defaults that lose a route: %@", named(routes))) }
         // The core's plan does not say which resources inherit a route, login or
         // port from a default that goes or loses its route, so the alert says
         // that they exist. A location's defaults are not readable either.
-        if s.kind == .location || routes > 0 || (s.kind != .space && s.removed.contains { $0.kind == .route }) {
-            lines.append(LO("Resources that inherit defaults from this location or route use their own settings or the space’s after it."))
-        }
-        // For one object the names are few and say what the person is about to change.
-        var namedFiles = Set<String>()
-        if s.kind != .space {
-            var seen = Set<String>()
-            let names = s.cleared.map { $0.name ?? $0.path }.filter { seen.insert($0).inserted }
-            if !names.isEmpty { lines.append(LOf("Objects that change: %@", named(names))) }
-            namedFiles = Set(s.cleared.map(\.path))
+        if s.kind == .location || !routes.isEmpty || (s.kind != .space && s.removed.contains { $0.kind == .route }) {
+            changes.append(LO("Resources that inherit defaults from this location or route use their own settings or the space’s after it."))
         }
         // Each file that changes is counted once: a file of an object named
         // above is not "other" (walk of v0.5.0, row 7).
+        let namedFiles = Set(s.cleared.map(\.path))
         let other = s.changedFiles.filter { !namedFiles.contains($0) }.count
-        if other > 0 { lines.append(LOf("Other files that change: %lld", other)) }
+        if other > 0 { changes.append(LOf("Other files that change: %lld", other)) }
         if sessions > 0 {
-            lines.append(LOf("Open sessions: %lld. They keep running until you close them.", sessions))
+            changes.append(LOf("Open sessions: %lld. They keep running until you close them.", sessions))
         }
-        return lines
+        return (goes, changes)
+    }
+
+    /// Every line of `sections`, in order.
+    static func lines(_ s: DeletionSummary, sessions: Int, linkedNotes: [String] = [], spaceName: (String) -> String = { $0 }) -> [String] {
+        let all = sections(s, sessions: sessions, linkedNotes: linkedNotes, spaceName: spaceName)
+        return all.goes + all.changes
     }
 
     /// Whether two plans change the same things: the files that go, the
@@ -321,16 +328,20 @@ enum DeletionText {
         return names.count > listed ? LOf("%1$@ and %2$lld more", shown, names.count - listed) : shown
     }
 
-    /// The alert's text under its title.
+    /// The alert's text under its title: what goes, what changes, and one
+    /// sentence about what can be undone. A bullet starts each line, so
+    /// that a wrapped line is not read as a new one.
     static func info(_ s: DeletionSummary, sessions: Int, linkedNotes: [String] = [], spaceName: (String) -> String = { $0 }) -> String {
         var parts: [String] = []
-        let lines = lines(s, sessions: sessions, linkedNotes: linkedNotes, spaceName: spaceName)
-        if !lines.isEmpty {
-            parts.append((s.kind == .space ? LO("It goes with everything in it:") : LO("This changes with it:")) + "\n" + lines.joined(separator: "\n"))
+        let all = sections(s, sessions: sessions, linkedNotes: linkedNotes, spaceName: spaceName)
+        func part(_ heading: String, _ lines: [String]) {
+            if !lines.isEmpty { parts.append(([heading] + lines.map { "• " + $0 }).joined(separator: "\n")) }
         }
+        part(s.kind == .space ? LO("It goes with everything in it:") : LO("Also deleted:"), all.goes)
+        part(LO("What changes:"), all.changes)
         parts.append(s.goneForGood
             ? LO("A .leyline file has no Trash: only Undo brings this back, and only while Leyline stays open.")
-            : LO("The files are moved to the Trash. Undo puts them back."))
+            : LO("The files go to the Trash, and Undo puts them back."))
         return parts.joined(separator: "\n\n")
     }
 

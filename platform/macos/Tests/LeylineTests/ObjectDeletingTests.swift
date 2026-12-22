@@ -86,7 +86,11 @@ extension NoteEditingTests {
         await main.delete(.object(path: Self.nasFile), in: workspace)
 
         #expect(said.titles == [LOf("Delete the resource “%@”?", "nas01")])
-        #expect(said.infos.first?.contains(LO("The files are moved to the Trash. Undo puts them back.")) == true)
+        #expect(said.infos.first?.contains(LO("The files go to the Trash, and Undo puts them back.")) == true)
+        // What goes and what changes are told apart, one line each.
+        #expect(said.infos.first?.contains(LO("Also deleted:") + "\n• " + LOf("Its access entries: %lld", 2)) == true,
+                "\(said.infos.first ?? "")")
+        #expect(said.infos.first?.contains(LO("What changes:") + "\n• ") == true)
         // The notes whose links break are named, and their text is not changed.
         let linking = NoteMention.naming(id: "eeeeeeee-0000-4000-8000-000000000024", in: workspace.core).map(\.title)
         #expect(linking.count == 2)
@@ -114,8 +118,9 @@ extension NoteEditingTests {
         #expect(said.titles.count == 1)
     }
 
-    /// A file that the plan changes is counted once: the objects named in
-    /// "Objects that change" are not "other files" again (walk of v0.5.0).
+    /// A file that the plan changes is counted once: an object that the list
+    /// names is not an "other file" too (walk of v0.5.0). Each change names
+    /// its objects, so that no separate list of "objects" is needed.
     @Test func aChangedFileIsCountedOnceInTheConfirmation() async throws {
         let (dir, _, workspace, main) = try await deletionFixture()
         defer { finish(dir, workspace, main) }
@@ -128,7 +133,12 @@ extension NoteEditingTests {
         // Every changed file here is one of the cleared references' files.
         #expect(Set(summary.changedFiles).isSubset(of: Set(summary.cleared.map(\.path))))
         let lines = DeletionText.lines(summary, sessions: 0)
-        #expect(lines.contains { $0.hasPrefix(LOf("Objects that change: %@", "")) })
+        let located = summary.cleared.filter { $0.field == .location }
+        #expect(!located.isEmpty)
+        let line = try #require(lines.first { $0.hasPrefix(LOf("Resources and networks that lose their location: %@", "")) })
+        for name in located.prefix(DeletionText.listed).map({ $0.name ?? $0.path }) {
+            #expect(line.contains(name), "\(line)")
+        }
         #expect(!lines.contains { $0.hasPrefix(LOf("Other files that change: %lld", 0).dropLast()) })
         // A file that no object of the list stands for is still counted.
         var other = summary
@@ -145,7 +155,7 @@ extension NoteEditingTests {
         await main.delete(.object(path: Self.rackFile), in: workspace)
         #expect(read(dir, Self.rackFile) == nil)
         #expect(read(dir, Self.routerFile)?.contains(Self.rackID) == false)
-        #expect(said.infos.first?.contains(LOf("Resources and networks that lose their location: %lld", 4)) == true)
+        #expect(said.infos.first?.contains(LOf("Resources and networks that lose their location: %@", "")) == true)
         main.window?.undoManager?.undo()
         #expect(await main.deleteUndoTarget.running?.value == true)
         #expect(read(dir, Self.routerFile) == router)
@@ -329,7 +339,7 @@ extension NoteEditingTests {
         #expect(await main.deleteUndoTarget.running?.value == false)
         // It asked a second time, named the new count, and Cancel deleted nothing.
         #expect(said.titles.count == 2)
-        #expect(said.infos.last?.contains(LOf("Resources and networks that lose their location: %lld", 5)) == true)
+        #expect(said.infos.last?.contains(LOf("Resources and networks that lose their location: %@", "")) == true)
         #expect(read(dir, Self.rackFile) != nil)
         #expect(read(dir, late)?.contains(Self.rackID) == true)
     }
@@ -491,7 +501,7 @@ extension NoteEditingTests {
         let before = try #require(Self.entry(url, "spaces/office/space.yml"))
         await main.delete(.space(folder: "office"), in: workspace)
         #expect(said.infos.first?.contains(LO("A .leyline file has no Trash: only Undo brings this back, and only while Leyline stays open.")) == true)
-        #expect(said.infos.first?.contains(LO("The files are moved to the Trash. Undo puts them back.")) == false)
+        #expect(said.infos.first?.contains(LO("The files go to the Trash, and Undo puts them back.")) == false)
         #expect(Self.entry(url, "spaces/office/space.yml") == nil)
         main.window?.undoManager?.undo()
         #expect(await main.deleteUndoTarget.running?.value == true)
@@ -563,7 +573,7 @@ extension NoteEditingTests {
         }
         let summary = deletion.summary()
         let lines = DeletionText.lines(summary, sessions: 0)
-        #expect(lines.contains { $0.hasPrefix(LOf("Resources that move to the top level: %lld", 0).replacingOccurrences(of: "0", with: "")) })
+        #expect(lines.contains { $0.hasPrefix(LOf("Resources that move to the top level: %@", "")) })
         #expect(lines.contains { $0.hasPrefix(LOf("Routes through it that go with it: %@", "").trimmingCharacters(in: .whitespaces)) })
         #expect(DeletionText.title(summary) == LOf("Delete the resource “%@”?", "router01"))
         #expect(DeletionText.named((1 ... 8).map { "r\($0)" }) == LOf("%1$@ and %2$lld more", "r1, r2, r3, r4, r5", 3))

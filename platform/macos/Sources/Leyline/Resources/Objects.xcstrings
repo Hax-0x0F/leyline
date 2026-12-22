@@ -705,6 +705,22 @@
         }
       }
     },
+    "Also deleted:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also deleted:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunięte zostaną też:"
+          }
+        }
+      }
+    },
     "An access entry is one way to connect to the resource, such as SSH or a web page.": {
       "localizations": {
         "en": {
@@ -1745,18 +1761,18 @@
         }
       }
     },
-    "Evidence items that lose their resource: %lld": {
+    "Evidence that loses its resource, in: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Evidence items that lose their resource: %lld"
+            "value": "Evidence that loses its resource, in: %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dowody tracące zasób: %lld"
+            "value": "Dowody stracą zasób w: %@"
           }
         }
       }
@@ -2369,18 +2385,18 @@
         }
       }
     },
-    "Links to it that are removed: %lld": {
+    "Links to it that are removed, in: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Links to it that are removed: %lld"
+            "value": "Links to it that are removed, in: %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usuwane odnośniki: %lld"
+            "value": "Odnośniki do niego zostaną usunięte w: %@"
           }
         }
       }
@@ -3105,22 +3121,6 @@
         }
       }
     },
-    "Objects that change: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Objects that change: %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zmieniane obiekty: %@"
-          }
-        }
-      }
-    },
     "Only for emergencies": {
       "localizations": {
         "en": {
@@ -3361,18 +3361,18 @@
         }
       }
     },
-    "Procedures that no longer apply to it: %lld": {
+    "Procedures that no longer apply to it: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Procedures that no longer apply to it: %lld"
+            "value": "Procedures that no longer apply to it: %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Procedury przestające go dotyczyć: %lld"
+            "value": "Procedury przestające go dotyczyć: %@"
           }
         }
       }
@@ -3569,18 +3569,18 @@
         }
       }
     },
-    "Resources and networks that lose their location: %lld": {
+    "Resources and networks that lose their location: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Resources and networks that lose their location: %lld"
+            "value": "Resources and networks that lose their location: %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zasoby i sieci tracące lokalizację: %lld"
+            "value": "Zasoby i sieci tracące lokalizację: %@"
           }
         }
       }
@@ -3601,18 +3601,18 @@
         }
       }
     },
-    "Resources that move to the top level: %lld": {
+    "Resources that move to the top level: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Resources that move to the top level: %lld"
+            "value": "Resources that move to the top level: %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zasoby przenoszone na najwyższy poziom: %lld"
+            "value": "Zasoby przenoszone na najwyższy poziom: %@"
           }
         }
       }
@@ -3649,18 +3649,18 @@
         }
       }
     },
-    "Routes and defaults that lose a route: %lld": {
+    "Routes and defaults that lose a route: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Routes and defaults that lose a route: %lld"
+            "value": "Routes and defaults that lose a route: %@"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trasy i wartości domyślne tracące trasę: %lld"
+            "value": "Trasy i wartości domyślne tracące trasę: %@"
           }
         }
       }
@@ -4321,18 +4321,18 @@
         }
       }
     },
-    "The files are moved to the Trash. Undo puts them back.": {
+    "The files go to the Trash, and Undo puts them back.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The files are moved to the Trash. Undo puts them back."
+            "value": "The files go to the Trash, and Undo puts them back."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pliki trafią do Kosza. Polecenie Cofnij je przywróci."
+            "value": "Pliki trafią do Kosza, a polecenie Cofnij je przywróci."
           }
         }
       }
@@ -4673,22 +4673,6 @@
         }
       }
     },
-    "This changes with it:": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This changes with it:"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Razem z tym zmieni się:"
-          }
-        }
-      }
-    },
     "This looks like a secret. Refer to a vault item instead.": {
       "localizations": {
         "en": {
@@ -4861,6 +4845,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wersja"
+          }
+        }
+      }
+    },
+    "What changes:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What changes:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Co się zmieni:"
           }
         }
       }

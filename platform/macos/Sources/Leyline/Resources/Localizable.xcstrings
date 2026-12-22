@@ -2741,22 +2741,6 @@
         }
       }
     },
-    "No workspace is open": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No workspace is open"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nie otwarto obszaru roboczego"
-          }
-        }
-      }
-    },
     "Not checked": {
       "localizations": {
         "en": {
@@ -3185,22 +3169,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Najpierw otwórz obszar roboczy."
-          }
-        }
-      }
-    },
-    "Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its spaces, resources and notes.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its spaces, resources and notes."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otwórz folder obszaru roboczego, aby przeglądać jego przestrzenie, zasoby, notatki i procedury oraz edytować przestrzenie, zasoby i notatki."
           }
         }
       }

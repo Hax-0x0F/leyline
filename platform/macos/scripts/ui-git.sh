@@ -31,8 +31,8 @@
 #  11. a broken link to a note that git recorded as renamed offers the new
 #      note, marked as from git (#54);
 #  12. a config key outside the allow list turns git operations off, with
-#      the key and the file named; an HTTPS remote gets the "not yet"
-#      reason;
+#      the key and the file named; an HTTPS remote takes a token in a secure
+#      field, given to its host only, kept, replaced and removed;
 #  13. Settings › Git shows the path, the version and the warning;
 #  14. (ADR 0029, a second run with a fresh local state) with the git that
 #      says 2.54.0 nothing is fetched by itself, and the sidebar's line says
@@ -264,9 +264,24 @@ EOF
 chmod 755 "$test_dir/fake-ssh"
 
 # The chosen git: says 2.54.0, which lacks the fix, and runs the real one.
+# Over HTTPS nothing reaches a network: the server refuses every login.
 cat >"$test_dir/git" <<EOF
 #!/bin/sh
 if [ "\$1" = --version ]; then echo 'git version 2.54.0'; exit 0; fi
+url=''
+net=''
+for a in "\$@"; do
+  case "\$a" in
+    https://example.com/*) url="\$a" ;;
+    fetch|push|ls-remote) net=1 ;;
+  esac
+done
+if [ -n "\$net" ] && [ -n "\$url" ]; then
+  "\$GIT_ASKPASS" "Password for 'https://example.com': " >'$test_dir/https-answer' 2>/dev/null
+  "\$GIT_ASKPASS" "Password for 'https://example.net': " >'$test_dir/https-other' 2>/dev/null
+  echo "fatal: Authentication failed for '\$url'" >&2
+  exit 128
+fi
 exec '$git' "\$@"
 EOF
 chmod 755 "$test_dir/git"
@@ -504,11 +519,55 @@ wait_log "$n" 'alert shown title="Leyline runs no git operations here"'
 "$ui" alert | grep -q "filter.evil.clean" || fail "the alert does not name the key"
 "$ui" alert-press 0 >/dev/null
 g "$ws" config --unset filter.evil.clean
+echo "== 12a. an HTTPS remote: the token, kept, replaced and removed"
+token="synthetic-https-token-9f3b"
 g "$ws" remote set-url origin "https://example.com/lab.git"
 post git-refresh >/dev/null
 sleep 1
 state_has "availability=ready"
-"$ui" ax tree 40 | grep -q "cannot reach HTTPS remotes yet" || fail "the HTTPS reason is not shown"
+n=$(lines)
+post git-fetch >/dev/null
+go_on "$n"
+wait_log "$n" 'alert shown title="Access token for example.com"'
+"$ui" ax tree 40 | grep -q "gitToken.field" || fail "no secure field for the token"
+"$ui" alert-field "$token" >/dev/null
+"$ui" alert | grep -qF "$token" && fail "the bridge reads the token from the alert"
+"$ui" snapshot git-token --window >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "git token saved host=example.com"
+# The fetch runs again with the token; this server refuses it.
+answer "$n" "The fetch did not finish" 0
+[ "$(cat "$test_dir/https-answer")" = "$token" ] || fail "git did not get the token"
+[ ! -s "$test_dir/https-other" ] || fail "another host got an answer"
+# The git window's button for the key leads to the kept token.
+n=$(lines)
+"$ui" ax press git.key.choose >/dev/null
+wait_log "$n" "git token step shown host=example.com kept=true"
+sleep 0.3
+"$ui" ax tree 40 | grep -q "Saved for example.com" || fail "the kept token is not said"
+"$ui" snapshot git-token-kept --window >/dev/null
+"$ui" ax press gitToken.replace >/dev/null
+wait_log "$n" "git token replace chosen"
+"$ui" alert-field "$token-2" >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "git token saved host=example.com"
+sleep 0.5
+n=$(lines)
+"$ui" ax press git.key.choose >/dev/null
+wait_log "$n" "git token step shown host=example.com kept=true"
+sleep 0.3
+"$ui" ax press gitToken.remove >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "git token removed host=example.com"
+sleep 0.5
+n=$(lines)
+"$ui" ax press git.key.choose >/dev/null
+wait_log "$n" "git token step shown host=example.com kept=false"
+sleep 0.3
+"$ui" alert-press 1 >/dev/null
+wait_log "$n" "git token step cancelled"
+grep -qF "$token" "$log" && fail "the bridge's log holds the token"
+grep -rqF "$token" "$ws/.git" && fail "the repository holds the token"
 g "$ws" remote set-url origin "$url"
 
 echo "== 13. Settings › Git"

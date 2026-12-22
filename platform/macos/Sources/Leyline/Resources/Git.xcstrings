@@ -2649,22 +2649,6 @@
         }
       }
     },
-    "Leyline cannot reach HTTPS remotes yet (%@): it waits for Leyline’s own credential helper. Use an SSH remote, or another tool.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline cannot reach HTTPS remotes yet (%@): it waits for Leyline’s own credential helper. Use an SSH remote, or another tool."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline nie łączy się jeszcze z remote przez HTTPS (%@): czeka to na własny pomocnik poświadczeń Leyline. Użyj remote przez SSH albo innego narzędzia."
-          }
-        }
-      }
-    },
     "Leyline commits, pulls and pushes git workspaces with this program, with every way for a repository to start other programs turned off. It runs git --version before each operation, so an update of git needs no new choice.": {
       "localizations": {
         "en": {
@@ -2821,38 +2805,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline przedstawia remote tylko klucz wybrany tutaj. Wybierz plik jego klucza publicznego (.pub): agent SSH lub ssh podpisuje kluczem prywatnym, którego Leyline nigdy nie czyta."
-          }
-        }
-      }
-    },
-    "Leyline cannot use the remote’s address %@. It reaches SSH remotes only, written as ssh://user@host/path or user@host:path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the second form.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline cannot use the remote’s address %@. It reaches SSH remotes only, written as ssh://user@host/path or user@host:path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the second form."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline nie może użyć adresu remote %@. Łączy się tylko z remote przez SSH, zapisanym jako ssh://użytkownik@host/ścieżka lub użytkownik@host:ścieżka: nazwa użytkownika z liter, cyfr, kropek, myślników i podkreśleń, bez hasła i bez nawiasów w drugiej postaci."
-          }
-        }
-      }
-    },
-    "The remote’s address holds a password after the user name, which SSH never takes from an address. Leyline runs no git operations with it. Remove the password from the address with another tool; Leyline never edits this file.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The remote’s address holds a password after the user name, which SSH never takes from an address. Leyline runs no git operations with it. Remove the password from the address with another tool; Leyline never edits this file."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adres remote zawiera hasło po nazwie użytkownika, a SSH nigdy nie bierze hasła z adresu. Leyline nie uruchamia z nim operacji git. Usuń hasło z adresu innym narzędziem; Leyline nigdy nie edytuje tego pliku."
           }
         }
       }
@@ -5813,6 +5765,262 @@
           "stringUnit": {
             "state": "translated",
             "value": "z konfliktem"
+          }
+        }
+      }
+    },
+    "The HTTPS address %@ needs an access token on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The HTTPS address %@ needs an access token on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres HTTPS %@ wymaga tokenu dostępu na tym komputerze."
+          }
+        }
+      }
+    },
+    "Leyline cannot use the remote’s address %@. It reaches SSH remotes, written as ssh://user@host/path or user@host:path, and HTTPS remotes, written as https://host/path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the form with a colon.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline cannot use the remote’s address %@. It reaches SSH remotes, written as ssh://user@host/path or user@host:path, and HTTPS remotes, written as https://host/path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the form with a colon."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline nie może użyć adresu remote %@. Łączy się z remote przez SSH, zapisanym jako ssh://użytkownik@host/ścieżka lub użytkownik@host:ścieżka, oraz przez HTTPS, zapisanym jako https://host/ścieżka: nazwa użytkownika z liter, cyfr, kropek, myślników i podkreśleń, bez hasła i bez nawiasów w postaci z dwukropkiem."
+          }
+        }
+      }
+    },
+    "The remote’s address holds a password after the user name. Leyline never takes a password from an address and runs no git operations with it. Remove the password with another tool; Leyline never edits this file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The remote’s address holds a password after the user name. Leyline never takes a password from an address and runs no git operations with it. Remove the password with another tool; Leyline never edits this file."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres remote zawiera hasło po nazwie użytkownika. Leyline nigdy nie bierze hasła z adresu i nie uruchamia z nim operacji git. Usuń hasło innym narzędziem; Leyline nigdy nie edytuje tego pliku."
+          }
+        }
+      }
+    },
+    "No access token is kept for %@ on this computer. Add one first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No access token is kept for %@ on this computer. Add one first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na tym komputerze nie ma tokenu dostępu dla %@. Najpierw go dodaj."
+          }
+        }
+      }
+    },
+    "The token cannot be read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token cannot be read"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można odczytać tokenu"
+          }
+        }
+      }
+    },
+    "Access token for %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access token for %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token dostępu dla %@"
+          }
+        }
+      }
+    },
+    "Make an access token on your git server with read and write access to repositories, only to this one if the server can. Leyline keeps it in your keychain and gives it to %@ only.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make an access token on your git server with read and write access to repositories, only to this one if the server can. Leyline keeps it in your keychain and gives it to %@ only."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utwórz na serwerze git token dostępu z prawem odczytu i zapisu repozytoriów, a jeśli serwer na to pozwala, tylko tego jednego. Leyline przechowuje go w pęku kluczy i podaje wyłącznie serwerowi %@."
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dalej"
+          }
+        }
+      }
+    },
+    "The token was not removed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token was not removed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie usunięto tokenu"
+          }
+        }
+      }
+    },
+    "Type the token first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type the token first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najpierw wpisz token."
+          }
+        }
+      }
+    },
+    "The token was not saved. It has only visible characters, without spaces or line breaks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token was not saved. It has only visible characters, without spaces or line breaks."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie zapisano tokenu. Token składa się tylko z widocznych znaków, bez spacji i końców wierszy."
+          }
+        }
+      }
+    },
+    "The token was not saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token was not saved"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie zapisano tokenu"
+          }
+        }
+      }
+    },
+    "Replace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamień"
+          }
+        }
+      }
+    },
+    "Saved for %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved for %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisano dla %@"
+          }
+        }
+      }
+    },
+    "Token": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token"
+          }
+        }
+      }
+    },
+    "The token will be removed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token will be removed."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token zostanie usunięty."
           }
         }
       }

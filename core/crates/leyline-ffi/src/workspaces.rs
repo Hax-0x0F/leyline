@@ -242,15 +242,63 @@ pub fn git_clone_start(
     parent: String,
     name: String,
 ) -> Result<Arc<GitClone>, NewRepoFailure> {
-    let folder = core::FolderSource::open(std::path::Path::new(&parent))
+    Ok(GitClone::new(new_folder(&paths, &parent, &name)?))
+}
+
+/// As [`git_clone_start`], for a remote over HTTPS: the clone reaches it
+/// with the token that the keychain holds for its host
+/// ([`crate::git_token::git_token_set`]), given to git through the askpass
+/// program and only for that host, as
+/// [`OpenWorkspace::open_git_https`] does. An SSH address still works, with
+/// its key. Worker-only.
+///
+/// # Errors
+///
+/// As [`git_clone_start`], and `Git` with `BadSetting` for a path that is
+/// not absolute. No folder is left then.
+#[uniffi::export]
+#[allow(clippy::needless_pass_by_value)]
+pub fn git_clone_start_https(
+    paths: GitPaths,
+    parent: String,
+    name: String,
+    askpass: String,
+    socket_folder: String,
+    keychain: Arc<dyn KeychainStore>,
+) -> Result<Arc<GitClone>, NewRepoFailure> {
+    // Checked before the folder is made, so a refusal leaves nothing.
+    let access = core::HttpsAccess::new(
+        std::path::PathBuf::from(askpass),
+        std::path::PathBuf::from(socket_folder),
+        crate::git_token::keeper(keychain),
+    )?;
+    let inner = new_folder(&paths, &parent, &name)?;
+    Ok(GitClone::new(inner.with_https(access)))
+}
+
+fn new_folder(
+    paths: &GitPaths,
+    parent: &str,
+    name: &str,
+) -> Result<core::NewRepository, NewRepoFailure> {
+    let folder = core::FolderSource::open(std::path::Path::new(parent))
         .map_err(|e| program(e.to_string()))?;
-    let inner = core::NewRepository::init_in_new_folder(&(&paths).into(), &folder, &name)?;
-    Ok(Arc::new(GitClone {
-        inner,
-        questions: Mutex::new(BTreeMap::new()),
-        next_token: Mutex::new(1),
-        running: Mutex::new(None),
-    }))
+    Ok(core::NewRepository::init_in_new_folder(
+        &paths.into(),
+        &folder,
+        name,
+    )?)
+}
+
+impl GitClone {
+    fn new(inner: core::NewRepository) -> Arc<GitClone> {
+        Arc::new(GitClone {
+            inner,
+            questions: Mutex::new(BTreeMap::new()),
+            next_token: Mutex::new(1),
+            running: Mutex::new(None),
+        })
+    }
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -268,10 +316,12 @@ impl GitClone {
         self.inner.path().to_string_lossy().into_owned()
     }
 
-    /// Fetches the remote at `url` with the public key in `key_file`,
-    /// checks the tree and checks it out. Worker-only. Runs again after a
-    /// host key question, from where it stopped. The shell binds the key
-    /// to the URL in the workspace's local state once it opens.
+    /// Fetches the remote at `url`, checks the tree and checks it out: an
+    /// SSH remote with the public key in `key_file`, an HTTPS remote of a
+    /// [`git_clone_start_https`] clone with its token (`key_file` is not
+    /// read then, and may be `None`). Worker-only. Runs again after a host
+    /// key question, from where it stopped. The shell binds an SSH key to
+    /// the URL in the workspace's local state once it opens.
     ///
     /// # Errors
     ///
@@ -281,18 +331,23 @@ impl GitClone {
     pub fn run(
         &self,
         url: String,
-        key_file: String,
+        key_file: Option<String>,
         limits: WorkspaceLimits,
     ) -> Result<ClonedInfo, NewRepoFailure> {
         let url = url.trim().to_owned();
         let mut local = core::GitLocal::default();
-        local
-            .bind_key(&url, &key_file)
-            .map_err(|e| NewRepoFailure::Git {
-                failure: GitFailure::LocalState {
-                    message: e.to_string(),
-                },
-            })?;
+        // An HTTPS remote has a token and no key.
+        if core::TokenHost::of_url(&url).is_none()
+            && let Some(key_file) = &key_file
+        {
+            local
+                .bind_key(&url, key_file)
+                .map_err(|e| NewRepoFailure::Git {
+                    failure: GitFailure::LocalState {
+                        message: e.to_string(),
+                    },
+                })?;
+        }
         let cancel = core::GitCancel::new();
         *locked(&self.running) = Some(cancel.clone());
         let limits: core::Limits = (&limits).into();

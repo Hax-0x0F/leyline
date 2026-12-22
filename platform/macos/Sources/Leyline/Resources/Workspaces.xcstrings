@@ -17,38 +17,6 @@
         }
       }
     },
-    "A git repository from a remote": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A git repository from a remote"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Repozytorium git z remote"
-          }
-        }
-      }
-    },
-    "A git repository on this computer": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A git repository on this computer"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Repozytorium git na tym komputerze"
-          }
-        }
-      }
-    },
     "A new workspace is a git repository, and Leyline runs git only with the program you choose in Settings › Git.": {
       "localizations": {
         "en": {
@@ -225,38 +193,6 @@
         }
       }
     },
-    "Choose what the new workspace is.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose what the new workspace is."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wybierz, czym ma być nowy obszar roboczy."
-          }
-        }
-      }
-    },
-    "Clone": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clone"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Klonuj"
-          }
-        }
-      }
-    },
     "Clone a workspace from a remote": {
       "localizations": {
         "en": {
@@ -317,38 +253,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fetch obszaru roboczego z %@ i sprawdzanie jego plików…"
-          }
-        }
-      }
-    },
-    "For joining a team’s workspace. You need the address of its remote.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For joining a team’s workspace. You need the address of its remote."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aby dołączyć do obszaru roboczego zespołu. Potrzebny jest adres jego remote."
-          }
-        }
-      }
-    },
-    "For one person or a team. Leyline keeps the history of every change, and a remote can come later.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For one person or a team. Leyline keeps the history of every change, and a remote can come later."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dla jednej osoby lub zespołu. Leyline przechowuje historię każdej zmiany, a remote można dodać później."
           }
         }
       }
@@ -557,38 +461,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline utworzy plik .leyline o tej nazwie, z plikiem obszaru roboczego leyline.yml w środku."
-          }
-        }
-      }
-    },
-    "Leyline makes a folder with this name and fetches the workspace into it.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline makes a folder with this name and fetches the workspace into it."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline utworzy folder o tej nazwie i zrobi do niego fetch obszaru roboczego."
-          }
-        }
-      }
-    },
-    "Leyline makes a folder with this name, with the workspace file leyline.yml in it, and makes it a git repository.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline makes a folder with this name, with the workspace file leyline.yml in it, and makes it a git repository."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leyline utworzy folder o tej nazwie, z plikiem obszaru roboczego leyline.yml, i zrobi z niego repozytorium git."
           }
         }
       }
@@ -929,22 +801,6 @@
         }
       }
     },
-    "The URL holds a password after the user name. SSH never takes a password from a URL: remove it and type the URL again.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The URL holds a password after the user name. SSH never takes a password from a URL: remove it and type the URL again."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adres URL zawiera hasło po nazwie użytkownika. SSH nigdy nie bierze hasła z adresu URL: usuń je i wpisz adres ponownie."
-          }
-        }
-      }
-    },
     "The copy on the remote stays.": {
       "localizations": {
         "en": {
@@ -1277,22 +1133,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ten obszar roboczy jest już otwarty z „%1$@”. Leyline otwiera obszar roboczy tylko raz, więc nie otworzył kopii w „%2$@”. Nic nie zostało usunięte ani przeniesione: ta kopia zostaje tam, gdzie jest."
-          }
-        }
-      }
-    },
-    "Type the remote’s address, as the team gave it to you. This version reaches SSH remotes only.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Type the remote’s address, as the team gave it to you. This version reaches SSH remotes only."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wpisz adres remote, tak jak podał go zespół. Ta wersja łączy się tylko z remote przez SSH."
           }
         }
       }
@@ -1981,6 +1821,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie udało się zapisać pliku."
+          }
+        }
+      }
+    },
+    "Type the remote’s address, as the team gave it to you: an SSH or HTTPS address.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type the remote’s address, as the team gave it to you: an SSH or HTTPS address."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz adres remote, tak jak podał go zespół: adres SSH lub HTTPS."
+          }
+        }
+      }
+    },
+    "The URL holds a password after the user name. Leyline never takes a password from a URL: remove it and type the URL again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The URL holds a password after the user name. Leyline never takes a password from a URL: remove it and type the URL again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres zawiera hasło po nazwie użytkownika. Leyline nigdy nie bierze hasła z adresu: usuń je i wpisz adres ponownie."
           }
         }
       }

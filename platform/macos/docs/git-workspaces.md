@@ -104,8 +104,16 @@ The one call outside that queue is the fetch of the fetch by itself.
   to git, named with the file. Leyline never edits that file.
 - **The remote's key:** Choose Key… binds a public key file (`.pub`) to the
   remote's URL, in local state. An operation that finds no binding asks for
-  it first. Remove takes the binding away. An HTTPS remote shows the core's
-  reason: it waits for Leyline's own credential helper.
+  it first. Remove takes the binding away.
+- **An HTTPS remote takes a token** (`GitToken.swift`, [ADR 0033, section
+  10](../../../docs/adr/0033-main-window-layout-and-look.md#10-storage-stays-git-the-interface-stops-saying-git)).
+  Where an SSH remote would ask for a key (Join a Team, Add Remote…, an
+  operation without one, Choose Key… in the git window), a step says what
+  token to make on the server and takes it in a secure field. The core keeps
+  it in the keychain under the host and port and gives it to git for that
+  host only. For a kept token the step says `Saved for <host>`, with
+  **Replace** and **Remove**. A removed token leaves an empty keychain item.
+  The token is never logged, shown again or written to a file.
 - **Host keys:** an unknown host key stops the operation and shows its
   type and fingerprint; **Trust and Continue** keeps it in Leyline's own
   known hosts file for git and runs the operation again, and Cancel is the

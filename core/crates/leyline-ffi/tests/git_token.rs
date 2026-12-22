@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use leyline_ffi::git::{GitFailure, GitPaths};
 use leyline_ffi::git_token::{GIT_TOKEN_SERVICE, git_token_clear, git_token_kept, git_token_set};
 use leyline_ffi::logins::{KeychainError, KeychainStore};
+use leyline_ffi::workspaces::{NewRepoFailure, git_clone_start_https};
 use leyline_ffi::{default_limits, open_workspace};
 
 const TOKEN: &str = "synthetic-token-for-com-5e10";
@@ -373,4 +374,96 @@ fn a_fetch_over_https_gives_the_token_to_its_host_only_and_returns_none_of_it() 
             }
         }
     }
+}
+
+/// Join a Team over HTTPS: the clone gives git the token of the remote's
+/// host only, needs no SSH key, and keeps the token out of its errors and
+/// of the folder it made. Without a token git is not started.
+#[test]
+fn a_clone_over_https_gives_the_token_to_its_host_only() {
+    let real = system_git();
+    let temp = tempfile::tempdir().expect("temp");
+    let base = fs::canonicalize(temp.path()).expect("canonical");
+    let out = base.join("out");
+    let sockets = base.join("sockets");
+    let parent = base.join("parent");
+    for dir in [&out, &sockets, &parent] {
+        fs::create_dir_all(dir).expect("dir");
+    }
+    fs::set_permissions(&sockets, fs::Permissions::from_mode(0o700)).expect("mode");
+    let git = fake_git(&out, &real).display().to_string();
+    let start = |keychain: Arc<Memory>, name: &str| {
+        git_clone_start_https(
+            GitPaths {
+                git: git.clone(),
+                ssh: "/usr/bin/ssh".to_owned(),
+                known_hosts: base.join("state/known_hosts").display().to_string(),
+            },
+            parent.display().to_string(),
+            name.to_owned(),
+            askpass_binary().display().to_string(),
+            sockets.display().to_string(),
+            keychain,
+        )
+        .expect("start")
+    };
+    let url = "https://example.com/team/ws.git";
+
+    let empty = Arc::new(Memory::default());
+    let refused = start(empty, "none").run(url.to_owned(), None, default_limits());
+    assert!(
+        matches!(
+            refused,
+            Err(NewRepoFailure::Git {
+                failure: GitFailure::NotBound { .. }
+            })
+        ),
+        "{refused:?}"
+    );
+    assert!(!out.join("seen").exists(), "git ran without a token");
+
+    let keychain = Arc::new(Memory::default());
+    git_token_set(keychain.clone(), url.to_owned(), TOKEN.to_owned()).expect("set");
+    git_token_set(
+        keychain.clone(),
+        "https://example.org/x.git".to_owned(),
+        OTHER.to_owned(),
+    )
+    .expect("set");
+    keychain.read.lock().expect("lock").clear();
+
+    let clone = start(Arc::clone(&keychain), "team");
+    let failure = clone
+        .run(url.to_owned(), None, default_limits())
+        .expect_err("the stand-in refuses the login");
+    let seen = |name: &str| fs::read_to_string(out.join("seen").join(name)).unwrap_or_default();
+    assert_eq!(seen("pass-example.com").trim(), TOKEN);
+    assert_eq!(seen("pass-redirect"), "", "another host got an answer");
+    assert_eq!(
+        *keychain.read.lock().expect("lock"),
+        vec!["https://example.com:443".to_owned()]
+    );
+    let text = format!("{failure:?}{failure}");
+    assert!(!text.contains(TOKEN) && !text.contains(OTHER), "{text}");
+    for file in walk(Path::new(&clone.path())) {
+        let bytes = fs::read(&file).expect("read");
+        assert!(
+            !bytes.windows(TOKEN.len()).any(|w| w == TOKEN.as_bytes()),
+            "{} holds the token",
+            file.display()
+        );
+    }
+}
+
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir).expect("dir") {
+        let path = entry.expect("entry").path();
+        if path.is_dir() {
+            files.extend(walk(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
 }

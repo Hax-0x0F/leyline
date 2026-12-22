@@ -52,14 +52,14 @@ text in `Resources/Workspaces.xcstrings`.
   Remote**, the core writes the remote and the upstream, the key is chosen,
   and the push sheet opens.
 - **Join a Team…** (the welcome window and the File menu): the address, its
-  confirmation and the public key file the remote knows. The clone goes into
+  confirmation, and the public key file the remote knows or, for HTTPS, the
+  [token step](git-workspaces.md#git-workspaces). The clone goes into
   a new folder of `~/Leyline` named after the address. A sheet with a spinner
   and Cancel shows while the core fetches and checks; an unknown host key
   asks as for a pull. A refusal says what was found and where, for example
   that `docs/link` is a symbolic link, and the folder goes to the Trash (HIG,
   *File management*). The key is bound to the address before the clone opens,
-  so the first fetch by itself finds it. An HTTPS remote cannot be cloned
-  yet.
+  so the first fetch by itself finds it.
 - **A single `.leyline` file:** a save panel for the file; the core writes an
   archive with only `leyline.yml`, which opens. Encryption waits for ADR
   0024.
@@ -144,7 +144,9 @@ file. Identifiers: `welcome.addDevice`, `.join`, `.recent.<n>`, `.open` and
 `.cancel`, `newWorkspace.title`, `.more`, `.taken`, `.kind.*`, `.continue`
 and `.cancel`, `newWorkspace.name` (a folder without `leyline.yml`),
 `workspace.newSpace`, `workspace.openQuickly`, `remote.url`, `remote.host`,
-`clone.cancel`, `renameWorkspace.name`, `sidebar.renameWorkspace` and
+`clone.cancel`, `gitToken.field`, `.status`, `.replace` and `.remove` (the
+token is typed with `alert-field`, which the bridge never logs),
+`renameWorkspace.name`, `sidebar.renameWorkspace` and
 `sidebar.removeWorkspace`.
 
 ### Debug and tests

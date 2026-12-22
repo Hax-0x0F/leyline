@@ -169,7 +169,7 @@ extension AppDelegate {
         guard let paths = await WorkspaceCreation.gitPaths(in: window) else { return }
         guard let picked = await WorkspaceCreation.askURL(
             title: LWS("Clone a workspace from a remote"),
-            text: LWS("Type the remote’s address, as the team gave it to you. This version reaches SSH remotes only."),
+            text: LWS("Type the remote’s address, as the team gave it to you: an SSH or HTTPS address."),
             skip: LWS("Cancel"), in: window)
         else { return }
         guard await WorkspaceCreation.confirmServer(
@@ -182,7 +182,15 @@ extension AppDelegate {
             return
         }
         guard await acceptOldGit(paths, in: window) else { return }
-        guard let keyFile = await choosePublicKey(host: picked.view.host, in: window) else { return }
+        // An HTTPS remote takes a token, an SSH one a key.
+        let https = GitHTTPS.isHTTPS(picked.url)
+        var keyFile: String?
+        if https {
+            guard await GitHTTPS.tokenStep(for: picked.url, in: window) else { return }
+        } else {
+            guard let chosen = await choosePublicKey(host: picked.view.host, in: window) else { return }
+            keyFile = chosen
+        }
         // Into the Leyline folder, under the remote's name: joining asks
         // for nothing more (ADR 0033, section 9).
         let leyline = LeylineFolder.url
@@ -192,8 +200,15 @@ extension AppDelegate {
         }
         let parent = leyline.path
         let name = LeylineFolder.freeName(Self.suggestedName(picked.view.shown), in: leyline)
+        let askpass = GitHTTPS.askpass
+        let sockets = GitHTTPS.socketFolder
+        let keychain = LoginsHub.keychain
         let started = await offMain { () -> Result<GitClone, NewRepoFailure> in
-            do { return .success(try gitCloneStart(paths: paths, parent: parent, name: name)) } catch let f as NewRepoFailure { return .failure(f) } catch {
+            do {
+                return .success(https
+                    ? try gitCloneStartHttps(paths: paths, parent: parent, name: name, askpass: askpass, socketFolder: sockets, keychain: keychain)
+                    : try gitCloneStart(paths: paths, parent: parent, name: name))
+            } catch let f as NewRepoFailure { return .failure(f) } catch {
                 return .failure(.Git(failure: .Failed(message: error.localizedDescription)))
             }
         }
@@ -209,8 +224,9 @@ extension AppDelegate {
         let progress = CloneProgressSheet(host: picked.view.host) { Task.detached { clone.cancel() } }
         progress.show(in: window)
         while true {
+            let key = keyFile
             let result = await offMain { () -> Result<ClonedInfo, NewRepoFailure> in
-                do { return .success(try clone.run(url: url, keyFile: keyFile, limits: defaultLimits())) } catch let f as NewRepoFailure { return .failure(f) } catch {
+                do { return .success(try clone.run(url: url, keyFile: key, limits: defaultLimits())) } catch let f as NewRepoFailure { return .failure(f) } catch {
                     return .failure(.Git(failure: .Failed(message: error.localizedDescription)))
                 }
             }
@@ -278,7 +294,12 @@ extension AppDelegate {
     /// Opens a clone. The key is bound to its address in the workspace's
     /// local state before the workspace opens, so the first fetch by
     /// itself finds it.
-    private func openClone(_ folder: URL, url: String, keyFile: String) async {
+    private func openClone(_ folder: URL, url: String, keyFile: String?) async {
+        // Nothing to bind for HTTPS: the token is kept under the host.
+        guard let keyFile else {
+            await open(folder)
+            return
+        }
         let path = folder.path
         let keychain = LoginsHub.keychain
         let helpers = LoginsHub.helperPaths

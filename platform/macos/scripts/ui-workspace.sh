@@ -30,6 +30,8 @@
 #      the URL) says why, with no password in the text, and asks again;
 #   8. Join a Team… clones into the Leyline folder a bare remote whose default
 #      branch is trunk, with the upstream set, and binds the key;
+#   8b. Join a Team over HTTPS asks for a token in a secure field, git gets
+#      it for that host only, and it is in no log, alert listing or file;
 #   9. a clone of a remote with a symbolic link is refused, names the path,
 #      and the folder goes to the Trash;
 #  10. a .leyline file is made and opens;
@@ -213,6 +215,13 @@ printf 'example.com %s\n' "$(cut -d' ' -f1-2 "$test_dir/host.pub")" >"$test_dir/
 plain_url="$(printf 'ssh://example.com%s' "$test_dir/plain.git")"
 tgit init -q --bare -b main "$test_dir/plain.git"
 team_url="$(seed_remote team trunk fill_fixture)"
+# The same files with an id of their own, for Join a Team over HTTPS.
+fill_secure() {
+  fill_fixture
+  sed -i '' 's/^id: .*/id: aaaaaaaa-0000-4000-8000-0000000000c6/' leyline.yml
+}
+seed_remote secure main fill_secure >/dev/null
+token="synthetic-https-token-7c1a"
 linked_url="$(seed_remote linked main fill_link)"
 exec_path="$(tgit --exec-path)"
 cat >"$test_dir/fake-ssh" <<EOF
@@ -248,6 +257,27 @@ chmod 755 "$test_dir/fake-ssh"
 cat >"$test_dir/git" <<EOF
 #!/bin/sh
 if [ "\$1" = --version ]; then echo 'git version 2.57.0'; exit 0; fi
+url=''
+net=''
+for a in "\$@"; do
+  case "\$a" in
+    https://example.com/*) url="\$a" ;;
+    fetch|push|ls-remote) net=1 ;;
+  esac
+done
+if [ -n "\$net" ] && [ -n "\$url" ]; then
+  "\$GIT_ASKPASS" "Password for 'https://example.com': " >'$test_dir/https-answer' 2>/dev/null
+  "\$GIT_ASKPASS" "Password for 'https://example.net': " >'$test_dir/https-other' 2>/dev/null
+  n=\$#
+  while [ \$n -gt 0 ]; do
+    a="\$1"
+    shift
+    [ "\$a" = "\$url" ] && a='$test_dir/secure.git'
+    set -- "\$@" "\$a"
+    n=\$((n - 1))
+  done
+  GIT_ALLOW_PROTOCOL=file exec '$real_git' "\$@"
+fi
 exec '$real_git' "\$@"
 EOF
 chmod 755 "$test_dir/git"
@@ -534,6 +564,32 @@ wait_log "$n" 'workspace opened .* file=false writable=true git=true'
 [ "$(tgit -C "$leyline/team" config --local branch.trunk.merge)" = refs/heads/trunk ] || fail "the clone has no upstream"
 [ -z "$(tgit -C "$leyline/team" status --porcelain)" ] || fail "the clone has changes"
 "$ui" snapshot "workspace-$lang-cloned" | tail -n 2
+
+echo "== 8b. Join a Team over HTTPS: the token, then the clone"
+n=$(lines)
+post workspace-command join >/dev/null
+wait_alerts "$n" 1
+"$ui" alert-field "https://example.com/team/secure.git"
+"$ui" alert-press 0
+wait_alerts "$n" 2
+"$ui" alert-press 1
+wait_log "$n" "git token step shown host=example.com kept=false"
+wait_alerts "$n" 3
+"$ui" snapshot "workspace-$lang-token" --window | tail -n 2 || true
+"$ui" alert-field "$token" >/dev/null
+"$ui" alert >"$test_dir/token-alert.txt"
+grep -qF "$token" "$test_dir/token-alert.txt" && fail "the bridge reads the token from the alert"
+"$ui" snapshot "workspace-$lang-token-typed" --window | tail -n 2 || true
+"$ui" alert-press 0
+wait_log "$n" "git token saved host=example.com"
+wait_log "$n" "clone done branch=main"
+wait_log "$n" 'workspace opened .* file=false writable=true git=true'
+[ "$(cat "$test_dir/https-answer")" = "$token" ] || fail "git did not get the token"
+[ ! -s "$test_dir/https-other" ] || fail "another host got an answer"
+[ "$(tgit -C "$leyline/secure" config --local remote.origin.url)" = "https://example.com/team/secure.git" ] ||
+  fail "the HTTPS clone has no remote"
+grep -rqF "$token" "$leyline/secure" && fail "the clone holds the token"
+grep -qF "$token" "$log" && fail "the bridge's log holds the token"
 
 echo "== 9. a clone with a symbolic link is refused"
 post git-key-next "$test_dir/lab.pub" >/dev/null

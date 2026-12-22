@@ -162,7 +162,7 @@ final class GitWorkspaceModel {
         guard let paths = GitPlace.paths() else { availability = .noProgram; DebugBridge.log("git no program"); return nil }
         let core = workspace.core
         if let repo, repoCore === core { return repo }
-        let opened = await NoteWrites.shared.git { try core.openGit(paths: paths) }
+        let opened = await GitHTTPS.open(core, paths: paths)
         switch opened {
         case let .success(repo):
             self.repo = repo
@@ -411,6 +411,8 @@ final class GitWorkspaceModel {
     /// `asked`: an operation needed it, so first say why.
     @discardableResult
     func chooseKey(for url: String, logins: Logins? = nil, asked: Bool = false) async -> Bool {
+        // An HTTPS remote has a token and no key.
+        if GitHTTPS.isHTTPS(url) { return await GitHTTPS.tokenStep(for: url, in: sheetWindow) }
         if asked {
             let alert = NSAlert()
             alert.messageText = LGf("Choose the key for %@", D(GitRules.shownURL(url)))

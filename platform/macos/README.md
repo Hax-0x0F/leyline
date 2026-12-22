@@ -109,7 +109,7 @@ Keychain and Local Network. CI keeps the ad hoc signature.
 - **Settings** (⌘,) sets up the open workspace's vaults on this computer,
   the `bw` program and the automatic lock time ([Settings](docs/ssh-tab.md#settings)).
 - **Reasons:** no access entry and "Not checked" say why, also in the overview
-  table (with **Add**).
+  table (with **Add**). A tab that is down has a mark and a dashed colour bar.
 - Every string is in English and Polish
   ([Localizable.xcstrings](Sources/Leyline/Resources/Localizable.xcstrings)).
   Check problems: [Problems.xcstrings](Sources/Leyline/Resources/Problems.xcstrings), keyed by the core's text ids.

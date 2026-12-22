@@ -53,6 +53,52 @@ enum TabContent: Hashable {
     }
 }
 
+/// What a session tab says about its link, beside its title and on its
+/// colour bar.
+enum TabLink: Equatable {
+    /// Not a session.
+    case none
+    case connected
+    case connecting
+    /// Never connected, or the session ended.
+    case notConnected
+    /// The connection or the login failed, or Leyline stopped it.
+    case failed
+
+    /// Whether the tab says that it is not connected. A tab that is still
+    /// connecting shows that itself, with its step and Cancel.
+    var isDown: Bool { self == .notConnected || self == .failed }
+
+    /// The mark beside the title, a shape of its own in each state; `failed`
+    /// is the status line's symbol (HIG, Color: not by colour alone).
+    @MainActor var mark: (symbol: String, colour: NSColor)? {
+        switch self {
+        case .notConnected: ("bolt.slash", .secondaryLabelColor)
+        case .failed: (SSHTabController.failedSymbol, .systemRed)
+        case .none, .connected, .connecting: nil
+        }
+    }
+}
+
+/// The thin bar in an object's colour under its tab. It is dashed while the
+/// tab's session is not up, so it does not read as a running connection and
+/// the colour stays the object's.
+final class TabColourBar: NSView {
+    var colour: NSColor = .clear { didSet { needsDisplay = true } }
+    var dashed = false { didSet { needsDisplay = true } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        colour.set()
+        guard dashed else { return NSBezierPath(roundedRect: bounds, xRadius: 1, yRadius: 1).fill() }
+        let line = NSBezierPath()
+        line.move(to: NSPoint(x: bounds.minX, y: bounds.midY))
+        line.line(to: NSPoint(x: bounds.maxX, y: bounds.midY))
+        line.lineWidth = bounds.height
+        line.setLineDash([3, 3], count: 2, phase: 0)
+        line.stroke()
+    }
+}
+
 /// One tab.
 @MainActor
 final class Tab {
@@ -66,6 +112,8 @@ final class Tab {
     var symbol: String
     /// The colour of what the tab shows, drawn as a thin bar.
     var colour: NSColor?
+    /// Whether its session is up.
+    var link = TabLink.none
     var controller: NSViewController
     /// Whether the tab has changes that are not saved.
     var edited = false
@@ -329,7 +377,8 @@ final class TabItemView: NSButton, NSDraggingSource {
     private let closeButton = NSButton()
     private let iconView = NSImageView()
     private let label = NSTextField(labelWithString: "")
-    private let colourBar = NSBox()
+    private let linkView = NSImageView()
+    private let colourBar = TabColourBar()
     private var hovering = false { didSet { update() } }
     private var downPoint: NSPoint?
 
@@ -366,16 +415,17 @@ final class TabItemView: NSButton, NSDraggingSource {
         closeButton.toolTip = L("Close Tab")
         closeButton.setAccessibilityLabel(L("Close Tab"))
         closeButton.refusesFirstResponder = true
-        let row = NSStackView(views: [closeButton, iconView, label])
+        linkView.imageScaling = .scaleNone
+        linkView.setAccessibilityElement(false)
+        linkView.setContentHuggingPriority(.required, for: .horizontal)
+        linkView.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let row = NSStackView(views: [closeButton, iconView, label, linkView])
         row.orientation = .horizontal
         row.alignment = .centerY
         row.spacing = 4
         row.edgeInsets = NSEdgeInsets(top: 0, left: 5, bottom: 0, right: 9)
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
-        colourBar.boxType = .custom
-        colourBar.borderWidth = 0
-        colourBar.cornerRadius = 1
         colourBar.setAccessibilityElement(false)
         colourBar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(colourBar)
@@ -399,6 +449,7 @@ final class TabItemView: NSButton, NSDraggingSource {
     func refresh() {
         var help = tab.subtitle.isEmpty ? tab.title : "\(tab.title)\n\(tab.subtitle)"
         if tab.edited { help += "\n" + LN("Edited") }
+        if tab.link.isDown { help += "\n" + LS("Not connected") }
         if toolTip != help { toolTip = help }
         setAccessibilityLabel(accessibilityName)
         setAccessibilityHelp(tab.subtitle)
@@ -429,7 +480,8 @@ final class TabItemView: NSButton, NSDraggingSource {
     }
 
     private var accessibilityName: String {
-        let name = Self.shownTitle(tab)
+        var name = Self.shownTitle(tab)
+        if tab.link.isDown { name = Lf("%@, not connected", name) }
         return tab.edited ? LNf("%@, edited", name) : name
     }
 
@@ -460,7 +512,15 @@ final class TabItemView: NSButton, NSDraggingSource {
         iconView.contentTintColor = isSelectedTab ? nil : color
         label.attributedStringValue = Self.title(tab, selected: isSelectedTab)
         colourBar.isHidden = tab.colour == nil
-        colourBar.fillColor = tab.colour ?? .clear
+        colourBar.colour = tab.colour ?? .clear
+        colourBar.dashed = tab.link.isDown
+        let link = tab.link.mark
+        linkView.isHidden = link == nil
+        linkView.image = link.flatMap {
+            NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
+        }
+        linkView.contentTintColor = link?.colour
 
         let mark = Self.closeMark(selected: isSelectedTab, hovering: hovering, edited: tab.edited)
         let symbol = mark == .edited ? "circle.fill" : "xmark"

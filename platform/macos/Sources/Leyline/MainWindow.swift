@@ -896,7 +896,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             }
         }
         qualifySharedTitles()
-        for tab in tabs { tab.colour = colour(of: tab.content)?.system }
+        for tab in tabs {
+            tab.colour = colour(of: tab.content)?.system
+            tab.link = SessionOpening.link(tab.controller)
+        }
         for (index, group) in layout.groups.enumerated() {
             // Under an empty state no tab is selected and none has its view
             // in the window, so the keyboard cannot reach a hidden session.

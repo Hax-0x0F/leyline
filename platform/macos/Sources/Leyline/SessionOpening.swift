@@ -238,6 +238,48 @@ enum SessionOpening {
         }
     }
 
+    /// What a session tab's mark says now.
+    static func link(_ controller: NSViewController?) -> TabLink {
+        switch controller {
+        case let ssh as SSHTabController: link(ssh.state, kind: ssh.kind)
+        case let web as WebTabController: link(web.state, notStarted: web.notStarted)
+        case let rdp as RDPTabController: link(rdp.state)
+        default: .none
+        }
+    }
+
+    /// A failure is what the status line shows in red.
+    static func link(_ state: SSHState, kind: TerminalKind) -> TabLink {
+        switch state {
+        case .connected: .connected
+        case .checkingHostKey, .choosingLogin, .connecting: .connecting
+        case .idle: .notConnected
+        case let .ended(outcome): SSHTabController.describe(outcome, kind: kind).2 == .systemRed ? .failed : .notConnected
+        case .stopped, .unreachable: .failed
+        }
+    }
+
+    static func link(_ state: RDPState) -> TabLink {
+        switch state {
+        case .connected: .connected
+        case .checkingIdentity, .choosingLogin, .connecting: .connecting
+        case .idle, .connectionLost, .reconnecting: .notConnected
+        case let .ended(outcome): RDPTabController.describe(outcome).2 == .systemRed ? .failed : .notConnected
+        case .stopped: .failed
+        }
+    }
+
+    /// `notStarted`: a tab restored at launch, which loads nothing until
+    /// Connect.
+    static func link(_ state: WebState, notStarted: Bool) -> TabLink {
+        switch state {
+        case .loaded: .connected
+        case .preparing, .loading: notStarted ? .notConnected : .connecting
+        case .waitingForConsent: .notConnected
+        case .stopped: .failed
+        }
+    }
+
     /// Keeps an entry as the one opened last, when its tab connects and not
     /// before: a refused or unreachable attempt must not become the entry
     /// that the next double click repeats. The tab's state changes report
@@ -546,7 +588,7 @@ extension MainWindowController {
             controller.onStateChange = { [weak self, weak tab, weak controller] in
                 guard let self, let tab, let controller else { return }
                 memory.stateChanged(connected: controller.state == .loaded)
-                if tab.symbol != controller.symbol {
+                if tab.symbol != controller.symbol || tab.link != SessionOpening.link(controller) {
                     tab.symbol = controller.symbol
                     self.tabChanged()
                 }
@@ -595,7 +637,7 @@ extension MainWindowController {
         controller.onStateChange = { [weak self, weak tab, weak controller] in
             guard let self, let tab, let controller else { return }
             memory.stateChanged(connected: controller.state == .connected)
-            if tab.symbol != controller.symbol {
+            if tab.symbol != controller.symbol || tab.link != SessionOpening.link(controller) {
                 tab.symbol = controller.symbol
                 self.tabChanged()
             }

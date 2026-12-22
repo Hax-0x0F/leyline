@@ -81,6 +81,22 @@
         }
       }
     },
+    "%@, not connected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, not connected"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, bez połączenia"
+          }
+        }
+      }
+    },
     "%@, the %@ default": {
       "localizations": {
         "en": {

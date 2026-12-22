@@ -284,11 +284,14 @@ final class GitStatusCell: NSTableCellView {
         button.setContentHuggingPriority(.required, for: .horizontal)
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
         button.setAccessibilityIdentifier("sidebar.gitline.action")
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let stack = NSStackView(views: [label, spacer, button])
+        // The step sits at the trailing edge. Gravity areas, not a spacer
+        // view, so no width is lost twice to spacing and the text clips
+        // later.
+        let stack = NSStackView()
         stack.orientation = .horizontal
         stack.spacing = 5
+        stack.addView(label, in: .leading)
+        stack.addView(button, in: .trailing)
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.setClippingResistancePriority(.defaultLow, for: .horizontal)
         addSubview(stack)

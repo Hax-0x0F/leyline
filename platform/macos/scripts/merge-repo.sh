@@ -1,7 +1,7 @@
 #!/bin/sh
 # Makes a synthetic workspace folder a git repository in which a merge waits:
 #
-#   ui-merge-repo.sh <workspace folder>
+#   merge-repo.sh <workspace folder>
 #
 # The conflict is in a file that is not Leyline's (tool.txt), so every note
 # and object stays readable. The remote is an address that is never reached:
@@ -27,6 +27,6 @@ git config branch.main.remote origin
 git config branch.main.merge refs/heads/main
 git update-ref refs/remotes/origin/main other
 if git merge -q other >/dev/null 2>&1; then
-  echo "ui-merge-repo.sh: the merge did not stop at a conflict" >&2
+  echo "merge-repo.sh: the merge did not stop at a conflict" >&2
   exit 1
 fi

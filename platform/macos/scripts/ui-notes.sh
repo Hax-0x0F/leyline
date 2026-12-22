@@ -405,7 +405,7 @@ echo "== 12. changes waiting to be combined"
 conflict="$here/.build/ui/notes-test/conflict"
 mkdir -p "$conflict"
 cp -R "$here/fixtures/example-workspace/." "$conflict/"
-"$here/scripts/ui-merge-repo.sh" "$conflict"
+"$here/scripts/merge-repo.sh" "$conflict"
 # The chosen git says 2.54.0, which lacks the fix, and runs the real one; the
 # ssh reaches nothing.
 # shellcheck disable=SC2016 # the wrapper's own variables, not this script's

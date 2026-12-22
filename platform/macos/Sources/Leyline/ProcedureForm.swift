@@ -111,6 +111,14 @@ final class ProcedureFormModel {
             : LP("Choose an effect to save it. Leyline does not assume one.")
     }
 
+    /// The note under the resources: platforms are mentioned only when there
+    /// are some to choose.
+    var resourcesNote: String {
+        if isShared { return LP("A shared procedure can name resources of any space.") }
+        return allPlatforms.isEmpty ? LP("A procedure of a space can name only that space’s resources.")
+            : LP("A procedure of a space can name only that space’s resources. It also applies to every resource of the platforms above.")
+    }
+
     /// The form to save: the lists in the order they were read, new items
     /// after, and text the person did not change as it was read.
     var form: ProcedureForm {
@@ -218,13 +226,13 @@ struct ProcedureFormView: View {
                 } header: {
                     Text(LP("Applies to resources"))
                 } footer: {
-                    Text(model.isShared
-                        ? LP("A shared procedure can name resources of any space.")
-                        : LP("A procedure of a space can name only that space’s resources. It also applies to every resource of the platforms above."))
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text(model.resourcesNote).font(.caption).foregroundStyle(.secondary)
                 }
             }
             .formStyle(.grouped)
+            // Every field looks like one that can be typed in, as in the
+            // forms of spaces and resources (HIG, Text fields).
+            .textFieldStyle(.roundedBorder)
             // One background for the heading and the form.
             .scrollContentBackground(.hidden)
             .disabled(model.saving)

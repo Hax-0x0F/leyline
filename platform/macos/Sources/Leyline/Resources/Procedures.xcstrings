@@ -33,6 +33,22 @@
         }
       }
     },
+    "A procedure of a space can name only that space’s resources.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A procedure of a space can name only that space’s resources."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procedura przestrzeni może wskazywać tylko zasoby tej przestrzeni."
+          }
+        }
+      }
+    },
     "A procedure of a space can name only that space’s resources. It also applies to every resource of the platforms above.": {
       "localizations": {
         "en": {

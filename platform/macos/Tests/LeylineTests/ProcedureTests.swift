@@ -282,4 +282,25 @@ extension NoteEditingTests {
         #expect(new.resources.isEmpty)
         #expect(new.effect == nil)
     }
+
+    /// The note under the resources names platforms only when there are some.
+    @Test func thePlatformsAreMentionedOnlyWhenThereAreAny() async throws {
+        let (dir, _, workspace, main) = try await procedureFixture()
+        defer { finishProcedures(dir, workspace, main) }
+        let form = ProcedureForm(title: "", effect: .read, owner: "", platforms: [], resources: [])
+        let some = ProcedureFormModel(workspace: workspace, path: nil, version: nil, form: form, space: "lab")
+        #expect(!some.allPlatforms.isEmpty)
+        #expect(some.resourcesNote == LP("A procedure of a space can name only that space’s resources. It also applies to every resource of the platforms above."))
+        // No resource of an empty workspace has a platform.
+        let empty = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: empty) }
+        let folder = try await NewWorkspace.create(in: empty, newFolder: "Empty", name: "Empty").get()
+        guard case let .success(other) = await WorkspaceStore.shared.open(folder) else { throw CocoaError(.fileReadUnknown) }
+        defer { WorkspaceStore.shared.close(other.id) }
+        let none = ProcedureFormModel(workspace: other, path: nil, version: nil, form: form, space: nil)
+        #expect(none.allPlatforms.isEmpty)
+        none.space = "lab"
+        #expect(none.resourcesNote == LP("A procedure of a space can name only that space’s resources."))
+    }
 }

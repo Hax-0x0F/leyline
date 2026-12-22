@@ -417,6 +417,22 @@
         }
       }
     },
+    "A resource is a device or a service that you keep in Leyline.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A resource is a device or a service that you keep in Leyline."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zasób to urządzenie lub usługa, którą trzymasz w Leyline."
+          }
+        }
+      }
+    },
     "A short line under the name that says what it is for.": {
       "localizations": {
         "en": {
@@ -685,6 +701,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Adres"
+          }
+        }
+      }
+    },
+    "An access entry is one way to connect to the resource, such as SSH or a web page.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An access entry is one way to connect to the resource, such as SSH or a web page."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp to jeden ze sposobów dotarcia do zasobu, na przykład SSH lub strona internetowa."
           }
         }
       }

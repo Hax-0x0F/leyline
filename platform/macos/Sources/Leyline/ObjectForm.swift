@@ -567,6 +567,17 @@ struct ObjectFormView: View {
         .onChange(of: model.name) { model.localProblems["/name"] = nil }
     }
 
+    /// What an access entry is, shown where the form first names one.
+    private static var accessEntryHelp: String {
+        LO("An access entry is one way to connect to the resource, such as SSH or a web page.")
+    }
+
+    private func help(_ text: String, _ identifier: String) -> some View {
+        Text(text).font(.callout).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier(identifier)
+    }
+
     // MARK: Resource
 
     /// The access entries come right after the address they use; what says
@@ -574,6 +585,7 @@ struct ObjectFormView: View {
     @ViewBuilder
     private var resourceSections: some View {
         Section(LO("Resource")) {
+            help(LO("A resource is a device or a service that you keep in Leyline."), "object.resourceHelp")
             field("name") { TextField(LO("Name"), text: $model.name).focused($nameFocused) }
             spaceField
             field("type", help: LO("A device is a machine, physical or virtual. A service is something that runs on one, such as a website.")) {
@@ -593,9 +605,11 @@ struct ObjectFormView: View {
         }
         ForEach($model.access) { $row in
             let index = model.access.firstIndex { $0.uid == row.uid } ?? 0
-            AccessRowSection(model: model, row: $row, index: index, unlock: unlock, search: search)
+            AccessRowSection(model: model, row: $row, index: index, unlock: unlock, search: search,
+                             explanation: index == 0 ? Self.accessEntryHelp : nil)
         }
         Section {
+            if model.access.isEmpty { help(Self.accessEntryHelp, "object.access.help") }
             Menu(LO("Add Access Entry")) {
                 ForEach(AccessProtocol.allForms, id: \.self) { p in
                     Button(Format.accessProtocol(p)) { model.access.append(AccessRow(new: p)) }
@@ -847,9 +861,16 @@ struct AccessRowSection: View {
     let index: Int
     let unlock: (String) -> Void
     let search: (String) -> Void
+    /// What an access entry is, on the first one.
+    var explanation: String?
 
     var body: some View {
         Section {
+            if let explanation {
+                Text(explanation).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("object.access.help")
+            }
             EntryProblems(model: model, pointer: FieldPointer.access(index))
             field("protocol") {
                 Picker(LO("Protocol"), selection: $row.proto) {

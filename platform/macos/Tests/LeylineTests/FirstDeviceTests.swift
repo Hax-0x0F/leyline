@@ -58,3 +58,12 @@ import Testing
         #expect(!why.words.contains("Sup3rSecret99"))
     }
 }
+
+/// The first-run sheet names the space that it makes and says what one is.
+@MainActor @Suite struct FirstDeviceWordsTests {
+    @Test func theSheetNamesTheSpaceAndSaysWhatItIs() {
+        #expect(FirstDeviceSheet.lead.contains("“\(LWS("Main"))”") || FirstDeviceSheet.lead.contains("„\(LWS("Main"))”"),
+                "\(FirstDeviceSheet.lead)")
+        #expect(FirstDeviceSheet.lead == LWSf("Leyline keeps it in the space “%@” of a new workspace, in the Leyline folder in your home folder. A space is a separate area, such as a lab or a site. You can rename everything later.", LWS("Main")))
+    }
+}

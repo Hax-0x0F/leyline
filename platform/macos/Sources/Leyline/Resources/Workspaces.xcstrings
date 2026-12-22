@@ -1585,18 +1585,18 @@
         }
       }
     },
-    "Leyline keeps it in a new workspace in the Leyline folder in your home folder. You can rename everything later.": {
+    "Leyline keeps it in the space “%@” of a new workspace, in the Leyline folder in your home folder. A space is a separate area, such as a lab or a site. You can rename everything later.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline keeps it in a new workspace in the Leyline folder in your home folder. You can rename everything later."
+            "value": "Leyline keeps it in the space “%@” of a new workspace, in the Leyline folder in your home folder. A space is a separate area, such as a lab or a site. You can rename everything later."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline zapisze je w nowym obszarze roboczym w katalogu Leyline w Twoim katalogu domowym. Wszystkie nazwy można później zmienić."
+            "value": "Leyline zapisze je w przestrzeni „%@” nowego obszaru roboczego, w katalogu Leyline w Twoim katalogu domowym. Przestrzeń to odrębny obszar, na przykład laboratorium lub oddział. Wszystkie nazwy można później zmienić."
           }
         }
       }

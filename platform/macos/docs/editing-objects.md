@@ -67,11 +67,12 @@ Entering and leaving the form works as for notes
   other field of the file as it is. Outer spaces of typed text are dropped, but a value written
   by hand with outer spaces is neither a change nor rewritten until the
   person changes it.
-- **Fields explain themselves.** A line under the type says what a device
-  and a service are; a service shows model and serial number only if it has
-  them. Category and platform are combo boxes with the values that resources
-  of the workspace have. A web entry says that its URL is what opens, and
-  shows host and port only if it has them.
+- **Fields explain themselves.** The form says what a resource and an access
+  entry are where it first names them, and what a device and a service are. A
+  service shows model and serial number only if it has them. Category and
+  platform are combo boxes with the values that resources of the workspace
+  have. A web entry says that its URL is what opens, and shows host and port
+  only if it has them.
 - **Empty fields say what they will use,** in their placeholder: the
   resource's address as the host; a port or route with the level it comes
   from, such as "22, from the space", or the protocol's default; and under

@@ -210,6 +210,13 @@ final class FirstDeviceSheet: NSObject, NSTextFieldDelegate {
         build()
     }
 
+    /// Where the device goes, and what a space is: the person meets the space
+    /// here first (HIG, Onboarding: teach where it is needed).
+    static var lead: String {
+        LWSf("Leyline keeps it in the space “%@” of a new workspace, in the Leyline folder in your home folder. A space is a separate area, such as a lab or a site. You can rename everything later.",
+             LWS("Main"))
+    }
+
     var input: FirstDeviceInput {
         FirstDeviceInput(name: nameField.stringValue, address: addressField.stringValue,
                          connect: FirstDeviceInput.choices[max(0, connect.indexOfSelectedItem)])
@@ -237,7 +244,7 @@ final class FirstDeviceSheet: NSObject, NSTextFieldDelegate {
         panel.title = LWS("Add Your First Device")
         let title = NSTextField(labelWithString: LWS("Add Your First Device"))
         title.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-        let lead = NSTextField(wrappingLabelWithString: LWS("Leyline keeps it in a new workspace in the Leyline folder in your home folder. You can rename everything later."))
+        let lead = NSTextField(wrappingLabelWithString: Self.lead)
         nameField.placeholderString = "router01"
         nameField.delegate = self
         nameField.setAccessibilityLabel(LWS("Name"))

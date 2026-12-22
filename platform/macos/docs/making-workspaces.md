@@ -15,7 +15,8 @@ text in `Resources/Workspaces.xcstrings`.
   (`EmptyStates.swift`). It scrolls in a low window.
 - **Add Your First Device** (`FirstDevice.swift`) asks for the device only:
   its name, an optional address and how to connect (SSH, a web page, RDP or
-  nothing yet). Leyline makes a git workspace without a remote in a new
+  nothing yet), and says that the device goes in the space "Main" and what a
+  space is. Leyline makes a git workspace without a remote in a new
   folder of `~/Leyline` named "My Devices" (with a number if taken), a space
   "Main" and the device, then opens the device's details. These are one
   commit, which needs an author: it is not asked for now. The sidebar's line

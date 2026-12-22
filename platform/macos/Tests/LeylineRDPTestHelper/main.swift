@@ -103,7 +103,8 @@ func ask(_ event: String, _ fields: [(String, String)] = []) -> Int32? {
 var generation: UInt32 = 0
 var surfaces: [IOSurface] = []
 
-func makeSurfaces(_ w: Int, _ h: Int) {
+/// Two new surfaces for a size, under the next generation.
+func newSurfaces(_ w: Int, _ h: Int) {
     surfaces = (0..<2).map { i in
         let s = IOSurface(properties: [.width: w, .height: h, .bytesPerElement: 4,
                                        .pixelFormat: 0x4247_5241])!
@@ -119,13 +120,14 @@ func makeSurfaces(_ w: Int, _ h: Int) {
         return s
     }
     generation += 1
+}
+
+/// Sends the surfaces to the app's Mach port; false when it could not.
+func sendSurfaces(_ w: Int, _ h: Int) -> Bool {
     var ports: mach_port_array_t?
     var count: mach_msg_type_number_t = 0
     guard mach_ports_lookup(mach_task_self_, &ports, &count) == KERN_SUCCESS, count > 0,
-          let app = ports?[0], app != 0 else {
-        emit("surfaces", [("generation", String(generation)), ("sent", "false")])
-        return
-    }
+          let app = ports?[0], app != 0 else { return false }
     let size = 64
     let buf = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 8)
     defer { buf.deallocate() }
@@ -146,8 +148,52 @@ func makeSurfaces(_ w: Int, _ h: Int) {
     buf.storeBytes(of: UInt32(h), toByteOffset: 60, as: UInt32.self)
     let kr = mach_msg(buf.assumingMemoryBound(to: mach_msg_header_t.self), MACH_SEND_MSG | MACH_SEND_TIMEOUT,
                       mach_msg_size_t(size), 0, 0, 2000, 0)
+    return kr == KERN_SUCCESS
+}
+
+/// The event that says, among the frames, that the surfaces changed.
+func announceSurfaces(_ w: Int, _ h: Int, sent: Bool) {
     emit("surfaces", [("generation", String(generation)), ("width", String(w)), ("height", String(h)),
-                      ("sent", kr == KERN_SUCCESS ? "true" : "false")])
+                      ("sent", sent ? "true" : "false")])
+}
+
+/// As the real helper does: the Mach message, then the event.
+func makeSurfaces(_ w: Int, _ h: Int) {
+    newSurfaces(w, h)
+    announceSurfaces(w, h, sent: sendSurfaces(w, h))
+}
+
+var resizes = 0
+
+/// New surfaces and a frame on them. The message and the events come over
+/// two channels, so the app can see them in either order; the scenarios fix
+/// one. "lost-surfaces" and "unsent-surfaces" never deliver the first
+/// resize's surfaces.
+func resize(_ w: Int, _ h: Int) {
+    func frame() { emit("frame", [("n", "2"), ("surface", "1")]) }
+    resizes += 1
+    newSurfaces(w, h)
+    switch scenario {
+    case "late-surfaces":
+        announceSurfaces(w, h, sent: true)
+        frame()
+        usleep(300_000)
+        _ = sendSurfaces(w, h)
+    case "early-surfaces":
+        let sent = sendSurfaces(w, h)
+        usleep(300_000)
+        announceSurfaces(w, h, sent: sent)
+        frame()
+    case "lost-surfaces" where resizes == 1:
+        announceSurfaces(w, h, sent: true)
+        frame()
+    case "unsent-surfaces" where resizes == 1:
+        announceSurfaces(w, h, sent: false)
+        frame()
+    default:
+        announceSurfaces(w, h, sent: sendSurfaces(w, h))
+        frame()
+    }
 }
 
 // ---- the connection ----
@@ -396,8 +442,7 @@ while let line = readLine(strippingNewline: true) {
         end("disconnected", 0)
     case "resize":
         let w = Int(parts.count > 1 ? parts[1] : "") ?? 64, h = Int(parts.count > 2 ? parts[2] : "") ?? 48
-        makeSurfaces(w, h)
-        emit("frame", [("n", "2"), ("surface", "1")])
+        resize(w, h)
     // Typed text that stands for what a server does, for the app's GUI
     // loop: a lost link, or the server ending the session.
     case "text" where parts.count > 1 && parts[1] == "lose-link":

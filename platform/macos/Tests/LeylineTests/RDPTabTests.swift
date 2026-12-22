@@ -359,6 +359,33 @@ import LeylineRDP
         #expect(rig.connection.sharing == RDPSharing())
     }
 
+    /// The tab after a resize, with the new surfaces after their frame or
+    /// before it (#125).
+    @Test(arguments: ["late-surfaces", "early-surfaces"])
+    func afterAResizeTheTabShowsTheNewSurfaces(order: String) async throws {
+        let rig = Rig(user: order)
+        let tab = try await rig.tab()
+        rig.connection.resize(RDPDesktopSize(width: 640, height: 480, scale: 100))
+        #expect(await rig.until { tab.desktopView.shownSize ?? (0, 0) == (640, 480) },
+                "shown \(String(describing: tab.desktopView.shownSize))")
+        rig.connection.disconnect()
+        #expect(await rig.until { rig.connection.state == .ended(.disconnected) })
+    }
+
+    /// Surfaces that never reach the app hold back nothing but their own
+    /// frames: the next size is shown and the session ends as any other.
+    @Test(arguments: ["lost-surfaces", "unsent-surfaces"])
+    func surfacesThatNeverComeDoNotStallTheNextSize(order: String) async throws {
+        let rig = Rig(user: order)
+        let tab = try await rig.tab()
+        rig.connection.resize(RDPDesktopSize(width: 640, height: 480, scale: 100))
+        rig.connection.resize(RDPDesktopSize(width: 800, height: 600, scale: 100))
+        #expect(await rig.until { tab.desktopView.shownSize ?? (0, 0) == (800, 600) },
+                "shown \(String(describing: tab.desktopView.shownSize))")
+        rig.connection.disconnect()
+        #expect(await rig.until { rig.connection.state == .ended(.disconnected) })
+    }
+
     @Test func endedIsAlwaysLastAlsoWhenTheHelperCrashes() async throws {
         let rig = Rig(user: "crash")
         try rig.store.confirm(standInKey, for: rig.connection.alias)
@@ -472,6 +499,18 @@ final class Rig {
     deinit {
         listener.stop()
         try? FileManager.default.removeItem(atPath: folder)
+    }
+
+    /// The connection in a tab, connected and showing its first picture.
+    func tab() async throws -> RDPTabController {
+        try store.confirm("sha256/" + Data(repeating: 0xCD, count: 32).base64EncodedString(), for: connection.alias)
+        let tab = RDPTabController(connection: connection, resourceName: "Server", accessName: "rdp")
+        connection.prompts = prompts
+        _ = tab.view
+        await connection.connect()
+        let shown = await until { tab.desktopView.shownSize ?? (0, 0) == (1024, 768) }
+        #expect(shown, "shown \(String(describing: tab.desktopView.shownSize))")
+        return tab
     }
 
     /// Waits up to 10 seconds, letting the main actor run.

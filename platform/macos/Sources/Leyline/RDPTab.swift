@@ -34,7 +34,6 @@ final class RDPTabController: NSViewController, RDPPrompts {
     private let logInAsButton = NSButton(title: "", target: nil, action: nil)
     private let disconnectButton = NSButton(title: "", target: nil, action: nil)
     private var surfaces: [IOSurface] = []
-    private var pendingFrame: Int?
     private var resizeTask: Task<Void, Never>?
     private var clipboardTimer: Timer?
     private var pasteboardCount = RDPLocal.pasteboard.changeCount
@@ -432,20 +431,14 @@ final class RDPTabController: NSViewController, RDPPrompts {
         }
     }
 
+    /// The session reports a size's surfaces before their first frame. Until
+    /// that frame, the view keeps the picture it has.
     private func show(surfaces list: [IOSurface]) {
         surfaces = list
-        if let index = pendingFrame {
-            pendingFrame = nil
-            show(frame: index)
-        }
     }
 
     private func show(frame index: Int) {
-        guard index < surfaces.count else {
-            // A frame can name a surface just before the surfaces arrive.
-            pendingFrame = index
-            return
-        }
+        guard index < surfaces.count else { return }
         desktopView.show(surfaces[index])
     }
 

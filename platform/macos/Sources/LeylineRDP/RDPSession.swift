@@ -140,7 +140,7 @@ public enum RDPSessionEvent {
     case identityMismatch(RDPFingerprints)
     case connected
     /// Two IOSurfaces that the helper draws into in turn; new ones at each
-    /// size change. A frame event can come just before its surfaces.
+    /// size change, before the first frame drawn into them.
     case surfaces([IOSurface])
     /// Surface `index` holds a new picture.
     case frame(index: Int)
@@ -205,6 +205,10 @@ public final class RDPSession: @unchecked Sendable {
     public var connectTimeout: Double = 10
 
     private let lock = NSLock()
+    /// Held while `order` changes and its events are posted: two threads of
+    /// the helper feed it, the events' and the surfaces'.
+    private let orderLock = NSLock()
+    private var order = SurfaceOrder()
     private var process: HelperProcess?
     private var reconnection: Reconnection?
     private var bridge: ClipboardBridge?
@@ -343,7 +347,7 @@ public final class RDPSession: @unchecked Sendable {
             // it go, so the end still drops the password and the folder.
             p = try HelperProcess(spawn,
                                   onEvent: { ev in self.handle(ev) },
-                                  onSurfaces: { list in self.post(.surfaces(list)) },
+                                  onSurfaces: { g, list in self.inOrder { $0.receive(g, list) } },
                                   onEnd: { exit in self.helperEnded(exit) })
         } catch {
             reconnection.drop()
@@ -380,6 +384,12 @@ public final class RDPSession: @unchecked Sendable {
         deliver.async { [onEvent] in onEvent(ev) }
     }
 
+    private func inOrder(_ change: (inout SurfaceOrder) -> [RDPSessionEvent]) {
+        orderLock.lock()
+        defer { orderLock.unlock() }
+        for event in change(&order) { post(event) }
+    }
+
     private func handle(_ ev: HelperEvent) {
         lock.lock(); let p = process, r = reconnection, b = bridge; lock.unlock()
         if let p, let r { r.handle(ev, p) }
@@ -401,7 +411,8 @@ public final class RDPSession: @unchecked Sendable {
             default: closePasswordWriter()
             }
         case "connected": post(.connected)
-        case "frame": post(.frame(index: ev.int("surface") ?? 0))
+        case "surfaces": inOrder { $0.announce(UInt32(clamping: ev.int("generation") ?? 0)) }
+        case "frame": inOrder { $0.frame(ev.int("surface") ?? 0) }
         case "connection_lost": post(.connectionLost)
         case "reconnect_question":
             lock.lock(); questionOpen = true; lock.unlock()
@@ -430,6 +441,8 @@ public final class RDPSession: @unchecked Sendable {
         let person = needsPerson
         lock.unlock()
         cleanUp()
+        // The surfaces' thread may still hold a message: nothing after the end.
+        inOrder { $0.end(); return [] }
         post(.ended(RDPEnd(outcome: outcome, needsPerson: person, byApp: byApp, helperExit: exit)))
     }
 

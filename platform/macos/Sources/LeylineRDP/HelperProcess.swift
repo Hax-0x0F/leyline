@@ -90,7 +90,7 @@ final class HelperProcess: @unchecked Sendable {
     // The callbacks hold their session until the helper ended; then they
     // are dropped, so neither keeps the other alive.
     private var onEvent: ((HelperEvent) -> Void)?
-    private var onSurfaces: (([IOSurface]) -> Void)?
+    private var onSurfaces: ((UInt32, [IOSurface]) -> Void)?
     /// Called once, after standard output reached its end and the process
     /// was reaped, so every event comes before it.
     private var onEnd: ((RDPHelperExit) -> Void)?
@@ -105,7 +105,7 @@ final class HelperProcess: @unchecked Sendable {
 
     init(_ s: HelperSpawn,
          onEvent: @escaping (HelperEvent) -> Void,
-         onSurfaces: @escaping ([IOSurface]) -> Void,
+         onSurfaces: @escaping (UInt32, [IOSurface]) -> Void,
          onEnd: @escaping (RDPHelperExit) -> Void) throws {
         self.onEvent = onEvent
         self.onSurfaces = onSurfaces
@@ -299,6 +299,7 @@ final class HelperProcess: @unchecked Sendable {
     /// then the generation, width and height (4 each).
     static let surfacesMessageID: mach_msg_id_t = 0x4C59_0006
     static let surfacesMessageSize = 24 + 4 + 2 * 12 + 3 * 4
+    static let surfacesGenerationOffset = 24 + 4 + 2 * 12
 
     /// The two send rights of a received surfaces message, or nil when the
     /// message is not exactly one: another id, size or descriptor count,
@@ -351,9 +352,12 @@ final class HelperProcess: @unchecked Sendable {
             // large for the buffer; the port is still there.
             if kr == MACH_RCV_TOO_LARGE { continue }
             if kr != KERN_SUCCESS { return }  // the port was destroyed
+            // Read before the message is destroyed; it counts only when
+            // the message is a surfaces one.
+            let generation = buf.load(fromByteOffset: Self.surfacesGenerationOffset, as: UInt32.self)
             guard let list = Self.takeSurfaces(hdr) else { continue }
             lock.lock(); let f = onSurfaces; lock.unlock()
-            f?(list)
+            f?(generation, list)
         }
     }
 

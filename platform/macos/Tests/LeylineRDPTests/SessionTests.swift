@@ -281,6 +281,25 @@ import Testing
         #expect(r.names.last == "ended")
     }
 
+    /// The surfaces come over a Mach port and `frame` over the pipe. However
+    /// they arrive, a new size's surfaces are reported before its frame.
+    @Test(arguments: ["late-surfaces", "early-surfaces"])
+    func aFrameNeverComesBeforeItsSurfaces(order: String) throws {
+        let r = Recorder()
+        var o = RDPOptions()
+        o.width = 320
+        o.height = 200
+        let s = session(order, options: o, recorder: r)
+        try s.start()
+        defer { s.end(); _ = r.waitEnd() }
+        #expect(r.wait { if case .frame(let i) = $0 { i } else { nil } } == 0)
+        s.resize(width: 640, height: 480)
+        // Both of the resize have come, in whatever order.
+        #expect(eventually { r.names.filter { $0 == "surfaces" }.count == 2 && r.names.filter { $0 == "frame" }.count == 2 })
+        let pictures = r.names.filter { $0 == "surfaces" || $0 == "frame" }
+        #expect(pictures == ["surfaces", "frame", "surfaces", "frame"])
+    }
+
     @Test func aSessionThatTheTabLetGoStillCleansUpWhenItsHelperEnds() throws {
         let r = Recorder()
         var pid: pid_t = 0

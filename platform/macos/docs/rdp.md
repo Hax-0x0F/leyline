@@ -155,8 +155,15 @@ come on the queue the tab gives, in order: `firstUse` and
 `reconnectQuestion` and `reconnected`, the clipboard's events, `redirectionOff`,
 `elsewhereRefused` (below), and always
 `ended` last, with the outcome, whether the person must decide, whether the
-app ended it and how the process ended. A frame can name a surface just
-before the surfaces arrive; the tab shows it with the next frame.
+app ended it and how the process ended.
+
+The surfaces come over the Mach port and the events over the pipe, in no
+certain order. The helper writes `surfaces` with a generation before the first
+frame on them, and the session reports that generation's surfaces before its
+frames (`SurfaceOrder`): it keeps surfaces that came early until their event,
+and the latest frame until the surfaces came. Nothing waits on a thread. A
+generation that never arrives (not sent, refused or lost) shows none of its
+frames; the picture stays until the next size.
 
 With `RDPOptions.askBeforeReconnecting`, the helper runs with
 `--ask-reconnect`: after each lost link it reports `reconnect_question`

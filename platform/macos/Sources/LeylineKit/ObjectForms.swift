@@ -142,6 +142,8 @@ public enum FormReapply {
         take(\.parent)
         take(\.address)
         take(\.tags)
+        take(\.description)
+        take(\.colour)
         var gone: [String] = []
         var access = disk.access
         for old in base.access {
@@ -186,6 +188,7 @@ public enum FormReapply {
         var form = disk
         if mine.name != base.name { form.name = mine.name }
         if mine.description != base.description { form.description = mine.description }
+        if mine.colour != base.colour { form.colour = mine.colour }
         if mine.tags != base.tags { form.tags = mine.tags }
         var defaults = disk.defaults
         var gone: [String] = []

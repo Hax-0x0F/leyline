@@ -30,6 +30,7 @@ extension ResourceForm {
         form.model = untouched(model, read.model)
         form.serial = untouched(serial, read.serial)
         form.address = untouched(address, read.address)
+        form.description = untouched(description, read.description)
         form.tags = untouchedTags(tags, read.tags)
         form.access = access.map { entry in
             guard let id = entry.id, let old = read.access.first(where: { $0.id == id }) else { return entry }
@@ -235,8 +236,10 @@ final class ObjectFormModel {
     var tags = ""
     var access: [AccessRow] = []
     var links: [LinkRow] = []
+    /// The short line under the name, and the colour (ADR 0033).
+    var descriptionText = ""
+    var colour: Colour?
     // Space fields.
-    var spaceDescription = ""
     var defaults: [DefaultRow] = []
 
     /// Errors from the core's checks, placed at their fields by pointer.
@@ -299,6 +302,8 @@ final class ObjectFormModel {
         switch form {
         case let .resource(r):
             name = r.name
+            descriptionText = r.description ?? ""
+            colour = r.colour
             resourceType = r.resourceType
             status = r.status
             category = r.category ?? ""
@@ -314,7 +319,8 @@ final class ObjectFormModel {
             links = r.links.map(LinkRow.init)
         case let .space(s):
             name = s.name
-            spaceDescription = s.description ?? ""
+            descriptionText = s.description ?? ""
+            colour = s.colour
             tags = FormText.tagsText(s.tags)
             defaults = s.defaults.map(DefaultRow.init)
         }
@@ -338,6 +344,7 @@ final class ObjectFormModel {
         case .resource:
             .resource(ResourceForm(
                 name: name.trimmingCharacters(in: .whitespacesAndNewlines), resourceType: resourceType,
+                description: FormText.optional(descriptionText), colour: colour,
                 category: FormText.optional(category), platform: FormText.optional(platform),
                 version: FormText.optional(softwareVersion), model: FormText.optional(model),
                 serial: FormText.optional(serial), status: status, location: location, parent: parent,
@@ -347,7 +354,7 @@ final class ObjectFormModel {
         case .space, .location:
             .space(SpaceForm(
                 name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-                description: FormText.optional(spaceDescription), tags: FormText.tags(tags),
+                description: FormText.optional(descriptionText), colour: colour, tags: FormText.tags(tags),
                 defaults: defaults.map(\.form)
             ))
         }
@@ -423,7 +430,7 @@ final class ObjectFormModel {
     var fieldPointers: [String] {
         switch kind {
         case .resource:
-            var all = ["name", "type", "category", "platform", "version", "model", "serial", "status", "location",
+            var all = ["name", "description", "colour", "type", "category", "platform", "version", "model", "serial", "status", "location",
                        "parent", "address", "tags", "access", "links"].map(FieldPointer.object)
             for i in links.indices { all.append(FieldPointer.object("links") + "/\(i)") }
             for i in access.indices {
@@ -434,7 +441,7 @@ final class ObjectFormModel {
             }
             return all
         case .space, .location:
-            var all = ["name", "description", "tags", "defaults"].map(FieldPointer.object)
+            var all = ["name", "description", "colour", "tags", "defaults"].map(FieldPointer.object)
             for row in defaults {
                 all.append(FieldPointer.defaults(row.proto))
                 for key in ["port", "route", "login"] { all.append(FieldPointer.defaults(row.proto, key)) }
@@ -466,6 +473,7 @@ final class ObjectFormModel {
                 ("platform", a.platform != b.platform), ("version", a.version != b.version), ("model", a.model != b.model),
                 ("serial", a.serial != b.serial), ("status", a.status != b.status), ("location", a.location != b.location),
                 ("parent", a.parent != b.parent), ("address", a.address != b.address), ("tags", a.tags != b.tags),
+                ("description", a.description != b.description), ("colour", a.colour != b.colour),
             ]
             changed += pairs.filter(\.1).map { FieldPointer.object($0.0) }
             if a.access != b.access { changed.append(FieldPointer.object("access")) }
@@ -474,7 +482,7 @@ final class ObjectFormModel {
         case let (.space(a), .space(b)):
             let pairs: [(String, Bool)] = [
                 ("name", a.name != b.name), ("description", a.description != b.description), ("tags", a.tags != b.tags),
-                ("defaults", a.defaults != b.defaults),
+                ("colour", a.colour != b.colour), ("defaults", a.defaults != b.defaults),
             ]
             return pairs.filter(\.1).map { FieldPointer.object($0.0) }
         default:
@@ -565,6 +573,8 @@ struct ObjectFormView: View {
     private var resourceSections: some View {
         Section(LO("Resource")) {
             field("name") { TextField(LO("Name"), text: $model.name).focused($nameFocused) }
+            descriptionField
+            colourField(none: LO("Same as the location or space"))
             spaceField
             field("type", help: LO("A device is a machine, physical or virtual. A service is something that runs on one, such as a website.")) {
                 Picker(LO("Type"), selection: $model.resourceType) {
@@ -641,7 +651,8 @@ struct ObjectFormView: View {
         Section(location ? LO("Location") : LO("Space")) {
             field("name") { TextField(LO("Name"), text: $model.name).focused($nameFocused) }
             if location { spaceField }
-            field("description") { TextField(LO("Description"), text: $model.spaceDescription, axis: .vertical).lineLimit(2 ... 6) }
+            descriptionField
+            colourField(none: location ? LO("Same as the space") : LO("None"))
             field("tags", help: LO("Separate tags with commas.")) { TextField(LO("Tags"), text: $model.tags) }
         }
         ForEach($model.defaults) { $row in
@@ -659,6 +670,18 @@ struct ObjectFormView: View {
                 ? LO("Access entries of resources at this location use these values when they set none of their own, before the space’s.")
                 : LO("Access entries in this space use these values when they set none of their own."))
                 .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private var descriptionField: some View {
+        field("description", help: LO("A short line under the name that says what it is for.")) {
+            TextField(LO("Description"), text: $model.descriptionText, axis: .vertical).lineLimit(1 ... 6)
+        }
+    }
+
+    private func colourField(none: String) -> some View {
+        field("colour", help: LO("It tints the icon in the sidebar and draws a bar on the tab. Leyline gives no colour a meaning.")) {
+            ColourPicker(colour: $model.colour, none: none)
         }
     }
 

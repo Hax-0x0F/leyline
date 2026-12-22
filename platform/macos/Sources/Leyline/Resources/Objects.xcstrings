@@ -401,6 +401,22 @@
         }
       }
     },
+    "A short line under the name that says what it is for.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A short line under the name that says what it is for."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Krótki wiersz pod nazwą, który mówi, do czego to służy."
+          }
+        }
+      }
+    },
     "A symbolic link is in the way. Leyline never writes through links.": {
       "localizations": {
         "en": {
@@ -833,6 +849,22 @@
         }
       }
     },
+    "Blue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blue"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niebieski"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "en": {
@@ -893,6 +925,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wybierz zasób albo usuń odnośnik."
+          }
+        }
+      }
+    },
+    "Colour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colour"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kolor"
           }
         }
       }
@@ -1761,6 +1809,38 @@
         }
       }
     },
+    "Green": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Green"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zielony"
+          }
+        }
+      }
+    },
+    "Grey": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grey"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szary"
+          }
+        }
+      }
+    },
     "Has a problem": {
       "localizations": {
         "en": {
@@ -1949,6 +2029,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zostanie od razu zapisana w przestrzeni „%@” i wybrana tutaj, a zmiany w formularzu zostaną."
+          }
+        }
+      }
+    },
+    "It tints the icon in the sidebar and draws a bar on the tab. Leyline gives no colour a meaning.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It tints the icon in the sidebar and draws a bar on the tab. Leyline gives no colour a meaning."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barwi ikonę na pasku bocznym i rysuje kreskę na karcie. Leyline nie przypisuje kolorom znaczenia."
           }
         }
       }
@@ -3009,6 +3105,22 @@
         }
       }
     },
+    "Orange": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orange"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pomarańczowy"
+          }
+        }
+      }
+    },
     "Other files in its folder: %lld": {
       "localizations": {
         "en": {
@@ -3229,6 +3341,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Protokół"
+          }
+        }
+      }
+    },
+    "Purple": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purple"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fioletowy"
+          }
+        }
+      }
+    },
+    "Red": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Red"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Czerwony"
           }
         }
       }
@@ -3485,6 +3629,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Trasy: %lld"
+          }
+        }
+      }
+    },
+    "Same as the location or space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same as the location or space"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jak lokalizacja lub przestrzeń"
+          }
+        }
+      }
+    },
+    "Same as the space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same as the space"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jak przestrzeń"
           }
         }
       }
@@ -4653,6 +4829,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Obszar roboczy: %@ (%@)"
+          }
+        }
+      }
+    },
+    "Yellow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yellow"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żółty"
           }
         }
       }

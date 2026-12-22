@@ -218,9 +218,13 @@ struct ResourceView: View {
             Text(D(details.name)).font(.largeTitle).accessibilityAddTraits(.isHeader).textSelection(.enabled)
                 .accessibilityIdentifier("resource.name")
             if let fields = details.fields {
-                // What it is, in one line (ADR 0033, section 1).
-                let line = ResourceLine.text(for: fields)
-                if !line.isEmpty {
+                // What it is for, as written; without a description, what it
+                // is, built from its fields (ADR 0033, section 1).
+                if let description = fields.description, !description.isEmpty {
+                    Text(SafeText.line(description)).foregroundStyle(.secondary).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("resource.description")
+                } else if case let line = ResourceLine.text(for: fields), !line.isEmpty {
                     Text(line).foregroundStyle(.secondary).textSelection(.enabled)
                         .accessibilityIdentifier("resource.line")
                 }
@@ -303,6 +307,7 @@ struct ResourceView: View {
                 if let address = f.address { FieldRow(label: L("Address"), value: D(address)) }
                 if let model = f.model { FieldRow(label: L("Model"), value: D(model)) }
                 if let serial = f.serial { FieldRow(label: L("Serial number"), value: D(serial)) }
+                if let colour = f.effectiveColour { FieldRow(label: LO("Colour"), value: colour.name) }
                 if !f.macs.isEmpty { FieldRow(label: L("MAC addresses"), value: f.macs.map(D).joined(separator: ", ")) }
                 if let verified = f.verified { FieldRow(label: L("Confirmed"), value: Format.date(verified)) }
                 if !f.tags.isEmpty { FieldRow(label: L("Tags"), value: f.tags.map(D).joined(separator: ", ")) }

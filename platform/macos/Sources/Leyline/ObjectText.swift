@@ -106,6 +106,7 @@ enum ObjectText {
         case "address": LO("Address")
         case "tags": LO("Tags")
         case "description": LO("Description")
+        case "colour": LO("Colour")
         case "defaults": LO("Defaults for access entries")
         case "access": LO("Access entries")
         case "label": LO("Label")

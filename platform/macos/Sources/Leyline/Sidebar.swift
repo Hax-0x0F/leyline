@@ -355,11 +355,12 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             cell.toolTip = Self.headerHelp(w)
             return cell
         case let .space(_, s):
-            let cell = SidebarCell(symbol: "square.3.layers.3d", symbolLabel: L("Space"), title: D(s.name))
+            let cell = SidebarCell(symbol: "square.3.layers.3d", symbolLabel: L("Space"), title: D(s.name), tint: s.colour?.system)
             cell.setProblems(s.problems, extra: nil)
             return cell
-        case let .location(_, _, l):
-            let cell = SidebarCell(symbol: "building.2", symbolLabel: L("Location"), title: D(l.name))
+        case let .location(w, space, l):
+            let cell = SidebarCell(symbol: "building.2", symbolLabel: L("Location"), title: D(l.name),
+                                   tint: (l.colour ?? w.space(space)?.colour)?.system)
             cell.setProblems(l.problems, extra: nil)
             return cell
         case let .git(w):
@@ -371,6 +372,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                 symbol: Format.resourceSymbol(r, in: w),
                 symbolLabel: r.resourceType.map(Format.resourceType) ?? L("Resource"),
                 title: D(r.name),
+                tint: r.colour?.system,
                 accessory: accessButtons(w, r)
             )
             cell.setProblems(r.problems, extra: r.status == .discovered ? L("Discovered, not confirmed by a person") : nil)
@@ -591,7 +593,7 @@ final class SidebarCell: NSTableCellView {
     /// buttons (SidebarAccessButtons.swift).
     private(set) var accessory: NSView?
 
-    init(symbol: String?, symbolLabel: String?, title: String, group: Bool = false, accessory: NSView? = nil) {
+    init(symbol: String?, symbolLabel: String?, title: String, tint: NSColor? = nil, group: Bool = false, accessory: NSView? = nil) {
         super.init(frame: .zero)
         let text = NSTextField(labelWithString: title)
         // A long name loses its middle, not its end, which often tells
@@ -621,6 +623,8 @@ final class SidebarCell: NSTableCellView {
         if let symbol {
             let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: symbolLabel) ?? NSImage())
             icon.setContentHuggingPriority(.required, for: .horizontal)
+            // Colour beside the symbol and name, never alone (HIG, Color).
+            icon.contentTintColor = tint
             imageView = icon
             views.append(icon)
         }

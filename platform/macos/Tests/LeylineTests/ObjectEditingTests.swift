@@ -238,7 +238,7 @@ extension NoteEditingTests {
         let (dir, workspace, tab) = try await openObject(.space(folder: "lab"))
         defer { closeObject(dir, workspace) }
         #expect(await tab.beginEditing())
-        tab.model?.spaceDescription = "A small lab."
+        tab.model?.descriptionText = "A small lab."
         var rdp = DefaultRow(new: .rdp)
         rdp.portText = "3390"
         tab.model?.defaults.append(rdp)

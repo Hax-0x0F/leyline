@@ -853,6 +853,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             }
         }
         qualifySharedTitles()
+        for tab in tabs { tab.colour = colour(of: tab.content)?.system }
         for (index, group) in layout.groups.enumerated() {
             // Under an empty state no tab is selected and none has its view
             // in the window, so the keyboard cannot reach a hidden session.
@@ -870,6 +871,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         if reveal || ended { revealShown() }
         updateTitle()
         updateCheckButton()
+    }
+
+    /// The colour of what a tab shows: a resource's (also for its
+    /// sessions), a location's or a space's. A document has none.
+    private func colour(of content: TabContent) -> Colour? {
+        guard let workspace = WorkspaceStore.shared.workspace(content.workspace) else { return nil }
+        switch content {
+        case let .overview(_, space, locationFile):
+            let location = locationFile.flatMap { workspace.locationNode($0)?.location.colour }
+            return location ?? workspace.space(space)?.colour
+        case let .resource(_, file), let .session(_, file, _): return workspace.resourceNode(file)?.colour
+        case .document: return nil
+        }
     }
 
     /// Tabs whose titles are the same, such as the resource router01 and

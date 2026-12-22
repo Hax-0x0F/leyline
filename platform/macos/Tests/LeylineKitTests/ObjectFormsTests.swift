@@ -86,6 +86,19 @@ private func exampleCopy() throws -> (OpenWorkspace, URL) {
         #expect(result.gone.isEmpty)
     }
 
+    @Test func aChangedDescriptionAndColourAreTaken() {
+        let base = resource()
+        var mine = base
+        mine.description = "Backups and media"
+        mine.colour = .blue
+        var disk = base
+        disk.platform = "routeros7"
+        let result = FormReapply.resource(disk: disk, base: base, mine: mine)
+        #expect(result.form.description == "Backups and media")
+        #expect(result.form.colour == .blue)
+        #expect(result.form.platform == "routeros7")
+    }
+
     @Test func accessEntriesAreMatchedById() {
         let base = resource(access: [entry("ssh", port: 22), entry("panel", .web), entry("winbox", .winbox)])
         var mine = base

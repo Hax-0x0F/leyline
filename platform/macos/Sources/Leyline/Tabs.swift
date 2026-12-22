@@ -64,6 +64,8 @@ final class Tab {
     /// it has one (ADR 0033, section 3).
     var place: String?
     var symbol: String
+    /// The colour of what the tab shows, drawn as a thin bar.
+    var colour: NSColor?
     var controller: NSViewController
     /// Whether the tab has changes that are not saved.
     var edited = false
@@ -327,6 +329,7 @@ final class TabItemView: NSButton, NSDraggingSource {
     private let closeButton = NSButton()
     private let iconView = NSImageView()
     private let label = NSTextField(labelWithString: "")
+    private let colourBar = NSBox()
     private var hovering = false { didSet { update() } }
     private var downPoint: NSPoint?
 
@@ -370,7 +373,17 @@ final class TabItemView: NSButton, NSDraggingSource {
         row.edgeInsets = NSEdgeInsets(top: 0, left: 5, bottom: 0, right: 9)
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
+        colourBar.boxType = .custom
+        colourBar.borderWidth = 0
+        colourBar.cornerRadius = 1
+        colourBar.setAccessibilityElement(false)
+        colourBar.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(colourBar)
         NSLayoutConstraint.activate([
+            colourBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            colourBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            colourBar.bottomAnchor.constraint(equalTo: bottomAnchor),
+            colourBar.heightAnchor.constraint(equalToConstant: 2),
             row.leadingAnchor.constraint(equalTo: leadingAnchor),
             row.trailingAnchor.constraint(equalTo: trailingAnchor),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -446,6 +459,8 @@ final class TabItemView: NSButton, NSDraggingSource {
         iconView.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
         iconView.contentTintColor = isSelectedTab ? nil : color
         label.attributedStringValue = Self.title(tab, selected: isSelectedTab)
+        colourBar.isHidden = tab.colour == nil
+        colourBar.fillColor = tab.colour ?? .clear
 
         let mark = Self.closeMark(selected: isSelectedTab, hovering: hovering, edited: tab.edited)
         let symbol = mark == .edited ? "circle.fill" : "xmark"

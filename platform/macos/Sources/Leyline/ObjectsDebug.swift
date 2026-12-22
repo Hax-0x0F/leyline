@@ -174,7 +174,10 @@ enum ObjectsDebug {
             case "serial": model.serial = value
             case "address": model.address = value
             case "tags": model.tags = value
-            case "description": model.spaceDescription = value
+            case "description": model.descriptionText = value
+            case "colour":
+                guard value.isEmpty || Colour.all.contains(where: { $0.fileName == value }) else { return false }
+                model.colour = Colour.all.first { $0.fileName == value }
             case "location": model.location = value.isEmpty ? nil : value
             case "parent": model.parent = value.isEmpty ? nil : value
             default:

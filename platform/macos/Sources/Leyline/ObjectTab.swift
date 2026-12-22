@@ -929,6 +929,8 @@ final class ObjectTabController: NSViewController {
         case let .resource(r):
             switch field {
             case "name": return r.name
+            case "description": return r.description ?? ""
+            case "colour": return r.colour?.fileName ?? ""
             case "type": return "\(r.resourceType)"
             case "category": return r.category ?? ""
             case "platform": return r.platform ?? ""
@@ -944,6 +946,7 @@ final class ObjectTabController: NSViewController {
             switch field {
             case "name": return s.name
             case "description": return s.description ?? ""
+            case "colour": return s.colour?.fileName ?? ""
             case "tags": return s.tags.joined(separator: ", ")
             default: return nil
             }

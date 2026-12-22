@@ -45,6 +45,7 @@ import Testing
         ]),
         ("Settings › Git, HTTPS addresses and tokens: the first launch's task", [
             "SSH remotes",
+            "It may have expired, been revoked, or lack read and write access to this repository.",
             "Choose git to commit, pull and push git workspaces. Everything else works without it.",
             "Each remote gets only the key bound to it in the workspace’s git window. Host keys are kept in Leyline’s own list for git on this computer, never in your ~/.ssh/known_hosts. Your ~/.ssh/config still applies.",
             "Leyline commits, pulls and pushes git workspaces with this program, with every way for a repository to start other programs turned off. It runs git --version before each operation, so an update of git needs no new choice.",

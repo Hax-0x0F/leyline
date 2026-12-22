@@ -4,6 +4,21 @@ import Foundation
 /// (ADR 0025). The core runs git and decides what is allowed; these only
 /// shape what the shell shows.
 public enum GitRules {
+    /// Whether a name and an e-mail address can be an author, so the
+    /// shell can dim Save until they can. The core decides
+    /// (`GitAuthor::check`) and takes the trimmed values: not empty, at
+    /// most 256 bytes, no control characters, `<` or `>`, and an address
+    /// with `@` and no space.
+    public static func authorIsComplete(name: String, email: String) -> Bool {
+        func good(_ text: String) -> Bool {
+            !text.isEmpty && text.utf8.count <= 256
+                && !text.unicodeScalars.contains { $0.properties.generalCategory == .control || $0 == "<" || $0 == ">" }
+        }
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        return good(name) && good(email) && email.contains("@") && !email.contains(where: \.isWhitespace)
+    }
+
     /// The path in the workspace that a note link names, as the core
     /// resolves it (`links/target.rs`, `workspace_path`): relative to the
     /// note's folder, `.` and empty parts dropped, `..` going up. `nil` for

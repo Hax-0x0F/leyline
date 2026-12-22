@@ -91,7 +91,7 @@ final class CommitSheetModel {
 
     var canCommit: Bool {
         !checked.isEmpty && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && (!needsAuthor || (!name.trimmingCharacters(in: .whitespaces).isEmpty && !email.trimmingCharacters(in: .whitespaces).isEmpty))
+            && (!needsAuthor || GitRules.authorIsComplete(name: name, email: email))
     }
 
     func setChecked(_ path: String, _ on: Bool) -> Bool {

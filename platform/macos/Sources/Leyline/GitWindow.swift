@@ -261,12 +261,12 @@ struct GitWindowView: View {
 extension GitWorkspaceModel {
     /// Change… in the git window: asks for the author again.
     func changeAuthor() async {
-        let (alert, name, email) = Self.authorAlert(local)
-        Self.debugAuthorFields = (name, email)
+        let (alert, fields) = Self.authorAlert(local)
+        Self.debugAuthorFields = fields
         let answer = Alerts.index(await Alerts.run(alert, in: sheetWindow))
         Self.debugAuthorFields = nil
         guard answer == 0 else { return }
-        _ = await setAuthor(name: name.stringValue, email: email.stringValue)
+        _ = await setAuthor(name: fields.name.stringValue, email: fields.email.stringValue)
     }
 }
 

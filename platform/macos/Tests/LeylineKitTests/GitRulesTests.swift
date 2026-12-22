@@ -18,6 +18,17 @@ import Testing
         #expect(GitRules.shownURL("https://user:token@example.com/team/lab.git") == "https://example.com/team/lab.git")
     }
 
+    @Test func anAuthorNeedsANameAndAnAddress() {
+        #expect(GitRules.authorIsComplete(name: "Ann", email: "ann@example.com"))
+        // The shell trims, as the core takes no space at the ends.
+        #expect(GitRules.authorIsComplete(name: " Ann ", email: "ann@example.com "))
+        #expect(!GitRules.authorIsComplete(name: "", email: ""))
+        #expect(!GitRules.authorIsComplete(name: "Ann", email: "ann"))
+        #expect(!GitRules.authorIsComplete(name: "Ann", email: "ann @example.com"))
+        #expect(!GitRules.authorIsComplete(name: "Ann <a>", email: "ann@example.com"))
+        #expect(!GitRules.authorIsComplete(name: String(repeating: "a", count: 257), email: "ann@example.com"))
+    }
+
     @Test func theFirstLineNamesEachChangedObjectOnce() {
         #expect(GitRules.objectNames([
             "spaces/lab/notes/router01.md", "spaces/lab/resources/router01.yml",

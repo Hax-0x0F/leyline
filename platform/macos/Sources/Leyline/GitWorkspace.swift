@@ -497,6 +497,9 @@ final class GitWorkspaceModel {
         var who = logins
         if who == nil { who = await self.logins() }
         guard let who else { return false }
+        // The core takes no space at the ends.
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let failure = await offMain { () -> GitFailure? in
             do { try who.setGitAuthor(name: name, email: email); return nil } catch let f as GitFailure { return f } catch {
                 return .LocalState(message: error.localizedDescription)
@@ -516,29 +519,20 @@ final class GitWorkspaceModel {
 
     /// The author's fields while the alert that asks for them is open, for
     /// the Debug bridge.
-    static var debugAuthorFields: (name: NSTextField, email: NSTextField)?
+    static var debugAuthorFields: AuthorFields?
 
-    /// The alert that asks for the author: name and e-mail address.
-    static func authorAlert(_ local: GitLocalInfo?) -> (NSAlert, NSTextField, NSTextField) {
+    /// The alert that asks for the author: name and e-mail address. Save
+    /// is dimmed until both can be an author (HIG, Alerts and Text fields).
+    static func authorAlert(_ local: GitLocalInfo?) -> (NSAlert, AuthorFields) {
         let alert = NSAlert()
         alert.messageText = LG("Who is the author of your changes?")
         alert.informativeText = LG("Each change in the history carries a name and an e-mail address, and everyone who gets your changes sees them. Leyline keeps them for this workspace on this computer only.")
-        let name = NSTextField(string: local?.authorName ?? "")
-        name.placeholderString = LG("Name")
-        name.setAccessibilityLabel(LG("Name"))
-        let email = NSTextField(string: local?.authorEmail ?? "")
-        email.placeholderString = LG("E-mail address")
-        email.setAccessibilityLabel(LG("E-mail address"))
-        let stack = NSStackView(views: [name, email])
-        stack.orientation = .vertical
-        stack.spacing = 8
-        for field in [name, email] { field.widthAnchor.constraint(equalToConstant: 260).isActive = true }
-        stack.setFrameSize(stack.fittingSize)
-        alert.accessoryView = stack
-        alert.addButton(withTitle: LG("Save"))
+        let save = alert.addButton(withTitle: LG("Save"))
         alert.addButton(withTitle: LG("Cancel")).keyEquivalent = "\u{1b}"
-        alert.window.initialFirstResponder = name
-        return (alert, name, email)
+        let fields = AuthorFields(name: local?.authorName ?? "", email: local?.authorEmail ?? "", save: save)
+        alert.accessoryView = fields
+        alert.window.initialFirstResponder = fields.name
+        return (alert, fields)
     }
 
     /// Asks for the author on behalf of a save that waits for one: the
@@ -563,12 +557,12 @@ final class GitWorkspaceModel {
     /// Asks for the author the first time an operation needs one.
     private func askAuthor(logins: Logins) async -> Bool {
         while true {
-            let (alert, name, email) = Self.authorAlert(local)
-            Self.debugAuthorFields = (name, email)
+            let (alert, fields) = Self.authorAlert(local)
+            Self.debugAuthorFields = fields
             let answer = Alerts.index(await Alerts.run(alert, in: sheetWindow))
             Self.debugAuthorFields = nil
             guard answer == 0 else { return false }
-            if await setAuthor(name: name.stringValue, email: email.stringValue, logins: logins) { return true }
+            if await setAuthor(name: fields.name.stringValue, email: fields.email.stringValue, logins: logins) { return true }
         }
     }
 
@@ -622,4 +616,36 @@ final class GitModels {
     func existing(_ id: UUID) -> GitWorkspaceModel? { models[id] }
 
     func close(_ id: UUID) { models[id] = nil }
+}
+
+/// The two fields of the author question; they dim its Save.
+@MainActor
+final class AuthorFields: NSStackView, NSTextFieldDelegate {
+    let name = NSTextField(string: "")
+    let email = NSTextField(string: "")
+    private weak var save: NSButton?
+
+    convenience init(name: String, email: String, save: NSButton) {
+        self.init(frame: .zero)
+        self.save = save
+        self.name.stringValue = name
+        self.email.stringValue = email
+        orientation = .vertical
+        spacing = 8
+        for (field, label) in [(self.name, LG("Name")), (self.email, LG("E-mail address"))] {
+            field.placeholderString = label
+            field.setAccessibilityLabel(label)
+            field.delegate = self
+            addArrangedSubview(field)
+            field.widthAnchor.constraint(equalToConstant: 260).isActive = true
+        }
+        setFrameSize(fittingSize)
+        update()
+    }
+
+    func controlTextDidChange(_ notification: Notification) { update() }
+
+    func update() {
+        save?.isEnabled = GitRules.authorIsComplete(name: name.stringValue, email: email.stringValue)
+    }
 }

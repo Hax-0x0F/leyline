@@ -127,6 +127,8 @@ enum GitDebug {
             if let fields = GitWorkspaceModel.debugAuthorFields {
                 fields.name.stringValue = value
                 fields.email.stringValue = value2
+                // Setting a value sends no change to the delegate.
+                fields.update()
                 log("git author fields filled")
             } else {
                 Task {

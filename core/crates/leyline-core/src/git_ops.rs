@@ -526,6 +526,12 @@ pub enum GitError {
         /// The files.
         paths: Vec<String>,
     },
+    /// Another program changed these files while the merge waited, so
+    /// Finish wrote nothing.
+    EditedElsewhere {
+        /// The files.
+        paths: Vec<String>,
+    },
     /// The file changed after it was read; nothing was written.
     Changed {
         /// The file.
@@ -723,6 +729,11 @@ impl GitError {
                 write!(f, "{} problem(s) in merged objects", problems.len())
             }
             GitError::PlanChanged => f.write_str("the conflicts changed since the plan was made"),
+            GitError::EditedElsewhere { paths } => write!(
+                f,
+                "{} changed while the merge waited, so nothing was written",
+                paths.join(", ")
+            ),
             GitError::ChoicesMissing { ids, .. } => {
                 write!(f, "{} choice(s) are not made yet", ids.len())
             }

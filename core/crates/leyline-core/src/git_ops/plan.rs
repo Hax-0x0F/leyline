@@ -36,6 +36,7 @@ use std::io;
 
 use sha2::{Digest, Sha256};
 
+use super::parse;
 use super::runner::Call;
 use super::{ConflictFile, ConflictSide, GitError, GitWorkspace, MergeProblem, Resolution};
 use crate::limits::Limits;
@@ -152,16 +153,22 @@ pub struct MergePreview {
     /// Finish is refused. Empty while a choice is missing: the check runs
     /// when the result is whole.
     pub problems: Vec<MergeProblem>,
+    /// The files that are no longer as `git merge` left them: another
+    /// program changed them. While there are any, Finish is refused.
+    pub edited: Vec<String>,
     /// The files that the plan resolves, in path order.
     pub results: Vec<PlanResult>,
 }
 
 impl MergePreview {
     /// Whether Finish may run: every choice is made, the choices fit
-    /// together and the check passes.
+    /// together, the check passes and no other program changed a file.
     #[must_use]
     pub fn can_finish(&self) -> bool {
-        self.missing.is_empty() && self.unfit.is_empty() && self.problems.is_empty()
+        self.missing.is_empty()
+            && self.unfit.is_empty()
+            && self.problems.is_empty()
+            && self.edited.is_empty()
     }
 }
 
@@ -1201,7 +1208,9 @@ impl GitWorkspace {
         } else {
             Vec::new()
         };
+        let edited = self.edited_since_merge(&prepared, &resolved.texts, limits)?;
         Ok(MergePreview {
+            edited,
             missing: resolved.missing,
             unfit: resolved.unfit,
             problems,
@@ -1239,6 +1248,62 @@ impl GitWorkspace {
         all
     }
 
+    /// The files that another program changed since `git merge` left them,
+    /// which Finish would write over or leave out of the merge: a conflicted
+    /// file that differs from git's `AUTO_MERGE` tree, and a file that the
+    /// merge staged and that differs from the index. A conflicted file that
+    /// already holds what Finish would write loses nothing. Without
+    /// `AUTO_MERGE`, as after a merge with another strategy, git cannot say
+    /// what it left, so every conflicted file counts.
+    fn edited_since_merge(
+        &self,
+        prepared: &[Prepared],
+        texts: &BTreeMap<String, Option<String>>,
+        limits: &Limits,
+    ) -> Result<Vec<String>, GitError> {
+        let conflicted: Vec<&str> = prepared
+            .iter()
+            .filter(|p| p.manual.is_none())
+            .map(|p| p.path.as_str())
+            .collect();
+        let differing = |against: &[&str], paths: &[&str]| -> Result<Vec<String>, GitError> {
+            let mut args = vec!["--no-ext-diff", "--no-textconv", "--no-renames"];
+            args.extend(["--name-only", "-z"]);
+            args.extend(against);
+            args.push("--");
+            args.extend(paths);
+            parse::paths(&self.ok(Call::new("diff", args))?)
+        };
+        let mut edited = BTreeSet::new();
+        if !conflicted.is_empty() {
+            let left = self.runner.run(Call::new(
+                "rev-parse",
+                ["--verify", "-q", "AUTO_MERGE^{tree}"],
+            ))?;
+            let changed = if left.ok() {
+                differing(&["AUTO_MERGE"], &conflicted)?
+            } else {
+                conflicted.iter().map(|&p| p.to_owned()).collect()
+            };
+            edited.extend(changed.into_iter().filter(|path| {
+                let working = self.read_working(path, limits);
+                match texts.get(path) {
+                    Some(Some(text)) => working.as_deref() != Some(text.as_bytes()),
+                    Some(None) => working.is_some(),
+                    None => true,
+                }
+            }));
+        }
+        let unmerged: BTreeSet<&str> = prepared.iter().map(|p| p.path.as_str()).collect();
+        let merged = self.merge_paths()?;
+        edited.extend(
+            differing(&[], &[])?
+                .into_iter()
+                .filter(|p| merged.contains(p) && !unmerged.contains(p.as_str())),
+        );
+        Ok(edited.into_iter().collect())
+    }
+
     /// Leyline's check on the workspace as it will be after the merge:
     /// the working tree with these files replaced. The errors in the files
     /// that the merge touches.
@@ -1272,8 +1337,9 @@ impl GitWorkspace {
 
     /// Finish: the person confirmed the plan with these choices. Before
     /// anything is written the plan must be the current one, every choice
-    /// made and fitting the others, every file that is not Leyline's resolved, and the check must
-    /// pass on the merged result. Then each file is written and marked
+    /// made and fitting the others, every file that is not Leyline's resolved,
+    /// no file changed by another program, and the check must pass on the
+    /// merged result. Then each file is written and marked
     /// resolved, and the merge is committed ([`GitWorkspace::finish_merge`]).
     /// Returns the new HEAD.
     ///
@@ -1281,7 +1347,7 @@ impl GitWorkspace {
     ///
     /// [`GitError::PlanChanged`], [`GitError::ChoicesMissing`],
     /// [`GitError::ChoicesDoNotFit`], [`GitError::Unresolved`] for a file left to resolve by hand,
-    /// [`GitError::CheckFailed`]. Nothing is written for any of these. A
+    /// [`GitError::EditedElsewhere`], [`GitError::CheckFailed`]. Nothing is written for any of these. A
     /// failure while writing leaves the merge in progress, with the files
     /// written so far resolved, so the person can look again or abort.
     pub fn finish_merge_plan(
@@ -1323,6 +1389,10 @@ impl GitWorkspace {
             .collect();
         if !left.is_empty() {
             return Err(GitError::Unresolved { paths: left });
+        }
+        let edited = self.edited_since_merge(&prepared, &texts, limits)?;
+        if !edited.is_empty() {
+            return Err(GitError::EditedElsewhere { paths: edited });
         }
         let problems = self.check_merged(&texts, limits)?;
         if !problems.is_empty() {

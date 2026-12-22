@@ -530,6 +530,12 @@ pub enum GitFailure {
         /// The files.
         paths: Vec<String>,
     },
+    /// Another program changed these files while the merge waited, so
+    /// Finish wrote nothing.
+    EditedElsewhere {
+        /// The files.
+        paths: Vec<String>,
+    },
     /// Merged objects fail the check.
     CheckFailed {
         /// The problems.
@@ -646,6 +652,7 @@ impl From<GitError> for GitFailure {
             GitError::Unresolved { paths } => GitFailure::Unresolved { paths },
             GitError::ChoicesMissing { paths, .. } => GitFailure::ChoicesMissing { paths },
             GitError::ChoicesDoNotFit { paths } => GitFailure::ChoicesDoNotFit { paths },
+            GitError::EditedElsewhere { paths } => GitFailure::EditedElsewhere { paths },
             GitError::CheckFailed(problems) => GitFailure::CheckFailed {
                 problems: problems.into_iter().map(MergeProblemInfo::from).collect(),
             },

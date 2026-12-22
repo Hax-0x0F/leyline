@@ -230,6 +230,9 @@ pub struct MergePreviewInfo {
     pub unfit: Vec<String>,
     /// Errors of Leyline's check in the merged files. They block Finish.
     pub problems: Vec<MergeProblemInfo>,
+    /// Files that another program changed while the merge waited. They
+    /// block Finish.
+    pub edited: Vec<String>,
     /// The resolved files.
     pub results: Vec<MergeResultInfo>,
     /// Every choice is made and fits the others, and the check passes.
@@ -336,6 +339,7 @@ impl GitRepo {
             .map_err(|e| self.failure(e))?;
         let can_finish = preview.can_finish();
         Ok(MergePreviewInfo {
+            edited: preview.edited,
             missing: preview.missing,
             unfit: preview.unfit,
             problems: preview

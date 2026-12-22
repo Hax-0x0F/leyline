@@ -1243,3 +1243,93 @@ fn a_list_that_is_not_indented_is_still_merged_by_field() {
     );
     m.merged_workspace_is_valid();
 }
+
+/// A conflict in one file, and a second file that git merged by itself.
+fn a_conflict_and_a_merged_file() -> Merge {
+    conflict(
+        &[],
+        &[replace(
+            ROUTER,
+            "address: 192.0.2.1\n",
+            "address: 192.0.2.7\n",
+        )],
+        &[
+            replace(ROUTER, "tags: [core, edge]", "tags: [core, edge, lab]"),
+            replace(SERVER, "address: 192.0.2.20\n", "address: 192.0.2.21\n"),
+        ],
+    )
+}
+
+/// Another program changed `path` while the merge waited, without
+/// `git add`: Finish names it and writes nothing.
+fn finish_refuses(m: &Merge, path: &str, change: impl FnOnce(&Path)) {
+    let plan = m.plan();
+    let before = m.unmerged();
+    change(&m.root.join(path));
+    let edited = fs::read_to_string(m.root.join(path)).ok();
+    let conflicted = fs::read_to_string(m.root.join(ROUTER)).ok();
+    // A plan read after the change says the same: the token is not what
+    // finds it.
+    for plan in [plan, m.plan()] {
+        let preview = m
+            .workspace()
+            .merge_preview(&plan.token, &[], &Limits::default())
+            .expect("preview");
+        assert_eq!(preview.edited, [path]);
+        assert!(!preview.can_finish());
+        match m.finish(&plan, &[]) {
+            Err(GitError::EditedElsewhere { paths }) => assert_eq!(paths, [path]),
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(m.unmerged(), before);
+    assert!(m.root.join(".git/MERGE_HEAD").exists());
+    assert_eq!(fs::read_to_string(m.root.join(path)).ok(), edited);
+    assert_eq!(fs::read_to_string(m.root.join(ROUTER)).ok(), conflicted);
+}
+
+#[test]
+fn a_conflicted_file_edited_in_another_program_is_not_written_over() {
+    let m = a_conflict_and_a_merged_file();
+    assert_eq!(m.unmerged(), [ROUTER]);
+    finish_refuses(&m, ROUTER, |file| {
+        let text = fs::read_to_string(file).expect("read");
+        fs::write(file, format!("{text}# fixed by hand\n")).expect("write");
+    });
+}
+
+#[test]
+fn a_conflicted_file_removed_in_another_program_is_not_written_again() {
+    let m = a_conflict_and_a_merged_file();
+    finish_refuses(&m, ROUTER, |file| fs::remove_file(file).expect("remove"));
+}
+
+#[test]
+fn a_merged_file_edited_in_another_program_stops_finish_before_it_writes() {
+    let m = a_conflict_and_a_merged_file();
+    finish_refuses(&m, SERVER, |file| {
+        let text = fs::read_to_string(file).expect("read");
+        fs::write(file, format!("{text}# fixed by hand\n")).expect("write");
+    });
+}
+
+#[test]
+fn a_file_that_already_holds_the_result_does_not_stop_finish() {
+    let m = a_conflict_and_a_merged_file();
+    let plan = m.plan();
+    let preview = m
+        .workspace()
+        .merge_preview(&plan.token, &[], &Limits::default())
+        .expect("preview");
+    assert!(
+        preview.edited.is_empty() && preview.can_finish(),
+        "{preview:?}"
+    );
+    let PlanOutcome::Text(text) = &preview.results[0].outcome else {
+        panic!("a text");
+    };
+    // As after a Finish that stopped between the write and `git add`.
+    fs::write(m.root.join(ROUTER), text).expect("write");
+    m.finish(&plan, &[]).expect("finish");
+    assert_eq!(&m.read(ROUTER), text);
+}

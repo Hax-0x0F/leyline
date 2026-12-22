@@ -15,7 +15,7 @@ markers hidden away from the cursor and a table drawn as a grid.
 - **Where it is saved:** a bar above the note says where the file is, in one
   line (`File: spaces/lab/notes/backups.md`). Who gets it is the line's help tag,
   and while the note is edited the bar says it in a second line: in a git
-  working tree, others after a commit and push; in a plain folder, anyone with
+  working tree, others once the changes are sent; in a plain folder, anyone with
   access may see it at once (ADR 0018). When the
   repository's `.git` is in a folder above the workspace, git may ignore
   the folder, so the bar says both. In a workspace

@@ -72,7 +72,7 @@ enum ObjectText {
                 return LO("The location is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once.")
             }
             return writing.gitWorkingTree
-                ? LO("Others get the location after a commit and push.")
+                ? LO("Others get the location once you send your changes.")
                 : LO("Anyone with access to this folder may see the location at once.")
         }
         if writing.gitRepositoryAbove {
@@ -81,7 +81,7 @@ enum ObjectText {
                 : LO("The space is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once.")
         }
         if writing.gitWorkingTree {
-            return resource ? LO("Others get the resource after a commit and push.") : LO("Others get the space after a commit and push.")
+            return resource ? LO("Others get the resource once you send your changes.") : LO("Others get the space once you send your changes.")
         }
         return resource
             ? LO("Anyone with access to this folder may see the resource at once.")

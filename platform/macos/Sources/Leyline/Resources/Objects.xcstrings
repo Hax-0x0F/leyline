@@ -3169,50 +3169,50 @@
         }
       }
     },
-    "Others get the location after a commit and push.": {
+    "Others get the location once you send your changes.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Others get the location after a commit and push."
+            "value": "Others get the location once you send your changes."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inni dostaną lokalizację po commicie i pushu."
+            "value": "Inne osoby dostaną lokalizację, gdy wyślesz zmiany."
           }
         }
       }
     },
-    "Others get the resource after a commit and push.": {
+    "Others get the resource once you send your changes.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Others get the resource after a commit and push."
+            "value": "Others get the resource once you send your changes."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inne osoby dostaną zasób po commicie i wypchnięciu (push)."
+            "value": "Inne osoby dostaną zasób, gdy wyślesz zmiany."
           }
         }
       }
     },
-    "Others get the space after a commit and push.": {
+    "Others get the space once you send your changes.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Others get the space after a commit and push."
+            "value": "Others get the space once you send your changes."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inne osoby dostaną przestrzeń po commicie i wypchnięciu (push)."
+            "value": "Inne osoby dostaną przestrzeń, gdy wyślesz zmiany."
           }
         }
       }

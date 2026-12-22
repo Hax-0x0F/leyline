@@ -29,7 +29,7 @@ enum NoteText {
             return LN("It is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once.")
         }
         return writing.gitWorkingTree
-            ? LN("Others get it after a commit and push.")
+            ? LN("Others get it once you send your changes.")
             : LN("Anyone with access to this folder may see it at once.")
     }
 
@@ -1110,7 +1110,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         alert.messageText = LNf("Move “%@” to the Trash?", noteTitle)
         alert.informativeText = LN("Undo does not bring it back. You can put it back from the Trash in the Finder.") + " "
             + (workspace.writing.gitWorkingTree
-                ? LN("Others see that it was deleted after a commit and push.")
+                ? LN("Others see that it was deleted once you send your changes.")
                 : LN("Anyone with access to this folder may see that it was deleted at once."))
         // Styled as destructive, as every other delete is, because Undo does
         // not put a note back: only the Trash in the Finder does (the walk of

@@ -1953,34 +1953,34 @@
         }
       }
     },
-    "Others get it after a commit and push.": {
+    "Others get it once you send your changes.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Others get it after a commit and push."
+            "value": "Others get it once you send your changes."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inne osoby dostaną ją po commicie i wypchnięciu (push)."
+            "value": "Inne osoby dostaną ją, gdy wyślesz zmiany."
           }
         }
       }
     },
-    "Others see that it was deleted after a commit and push.": {
+    "Others see that it was deleted once you send your changes.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Others see that it was deleted after a commit and push."
+            "value": "Others see that it was deleted once you send your changes."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inne osoby zobaczą, że została usunięta, po commicie i wypchnięciu (push)."
+            "value": "Inne osoby zobaczą, że została usunięta, gdy wyślesz zmiany."
           }
         }
       }

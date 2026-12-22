@@ -178,7 +178,7 @@ pub struct PushSheet {
     pub commits: Vec<GitCommitSummary>,
     /// How many in all.
     pub commit_count: u32,
-    /// The files they change.
+    /// Every file that one of them adds, changes or removes.
     pub files: Vec<GitChangeInfo>,
     /// Whether this computer pushed to this URL before. If not, ask a
     /// second confirmation that names the host.

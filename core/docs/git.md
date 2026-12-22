@@ -175,11 +175,11 @@ fetches by hand.
 ### Push
 
 `push_info` gives what the sheet shows: the remote's name, its URL as
-`.git/config` has it and without a user name or password for people, its
-host and port, the branch on the remote, the commit that would be pushed,
-the commits in `@{upstream}..HEAD` and the files they change, the
-fingerprint of the bound key, the person's own description of the audience,
-and whether this computer pushed to that URL before (`pushed_before`).
+`.git/config` has it and without credentials, host, port and remote branch,
+the commit to push, the commits in `<upstream>..HEAD` (all before the first
+push), every file that any of them adds, changes or removes (`sent.rs`, also
+past the 200 listed commits), the bound key's fingerprint, the person's own
+audience note, and whether this computer pushed there before (`pushed_before`).
 
 `push` takes a `PushApproval` that repeats the URL, the branch and the commit
 from the sheet. If any changed, it is refused (`SheetOutOfDate`), so the

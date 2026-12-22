@@ -18,9 +18,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use leyline_core::{
-    CloneProblem, FolderSource, GitAuthor, GitCancel, GitError, GitLocal, GitSettings,
-    GitWorkspace, Limits, NewRepository, NewWorkspaceFolder, PushApproval, SaveCommit,
-    SaveCommitted, Workspace, create_workspace, remote_view,
+    ChangeKind, CloneProblem, FolderSource, GitAuthor, GitCancel, GitError, GitLocal, GitSettings,
+    GitWorkspace, Limits, MAX_GIT_COMMITS, NewRepository, NewWorkspaceFolder, PushApproval,
+    SaveCommit, SaveCommitted, Workspace, create_workspace, remote_view,
 };
 
 const HOST_KEY: &str =
@@ -427,6 +427,99 @@ fn a_folder_workspace_made_a_repository_commits_only_leyline_files() {
         &["status", "--porcelain", "--untracked-files=all"],
     );
     assert_eq!(untracked, "?? README.txt");
+}
+
+/// Commits everything in `root`, as a tool outside Leyline would.
+fn commit_all(git: &Path, root: &Path, message: &str) {
+    setup_git(git, root, &["add", "--all"]);
+    setup_git(git, root, &["commit", "-q", "--allow-empty", "-m", message]);
+}
+
+/// The paths and kinds of the send sheet's files.
+fn sent(git: &GitWorkspace, local: &GitLocal) -> (u32, usize, Vec<(String, ChangeKind)>) {
+    let info = git.push_info(local).expect("push info");
+    let files = info.files.into_iter().map(|f| (f.path, f.kind)).collect();
+    (info.commit_count, info.commits.len(), files)
+}
+
+#[test]
+fn a_send_lists_every_file_of_every_commit_that_leaves() {
+    let lab = Lab::new();
+    let root = lab.base.join("Team");
+    copy_tree(&fixture(), &root);
+    let (_, folder) = workspace(&root);
+    NewRepository::init(&lab.settings, &folder).expect("init");
+    let (read, folder) = workspace(&root);
+    let git = GitWorkspace::open(&lab.settings, &read, &folder).expect("open git");
+    let url = format!("ssh://example.com{}/team.git", lab.base.display());
+    let local = lab.local(&url);
+    setup_git(&lab.git, &lab.base, &["init", "-q", "--bare", "team.git"]);
+    git.set_remote(&url).expect("remote");
+
+    // The first send, with a file that one commit adds and the next removes.
+    let mut expected = leyline_files(&root);
+    commit_all(&lab.git, &root, "Add workspace");
+    fs::write(root.join("passing.txt"), "Here for one commit.\n").expect("write");
+    commit_all(&lab.git, &root, "Add a file");
+    fs::remove_file(root.join("passing.txt")).expect("remove");
+    commit_all(&lab.git, &root, "Remove it");
+    expected.push("passing.txt".to_owned());
+    expected.sort();
+    let expected: Vec<(String, ChangeKind)> = expected
+        .into_iter()
+        .map(|p| match p.as_str() {
+            "passing.txt" => (p, ChangeKind::Deleted),
+            _ => (p, ChangeKind::Added),
+        })
+        .collect();
+    assert_eq!(sent(&git, &local), (3, 3, expected.clone()));
+
+    // The list of commits is cut short; the list of files is not.
+    for n in 0..MAX_GIT_COMMITS {
+        commit_all(&lab.git, &root, &format!("Empty {n}"));
+    }
+    let count = u32::try_from(MAX_GIT_COMMITS).expect("count") + 3;
+    assert_eq!(sent(&git, &local), (count, MAX_GIT_COMMITS, expected));
+
+    // A later send, with a merge that writes a file neither side had.
+    let info = git.push_info(&local).expect("push info");
+    with_host_key(
+        |q| git.confirm_host_key(q).expect("confirm"),
+        || {
+            git.push(
+                &PushApproval {
+                    url: info.url.clone(),
+                    remote_branch: info.remote_branch.clone(),
+                    head: info.head.clone(),
+                    new_remote_confirmed: true,
+                },
+                &local,
+                &GitCancel::new(),
+            )
+        },
+    )
+    .expect("push");
+    setup_git(&lab.git, &root, &["checkout", "-q", "-b", "side"]);
+    fs::write(root.join("side.txt"), "From the side.\n").expect("write");
+    commit_all(&lab.git, &root, "Side");
+    setup_git(&lab.git, &root, &["checkout", "-q", "main"]);
+    fs::write(root.join("main.txt"), "From main.\n").expect("write");
+    commit_all(&lab.git, &root, "Main");
+    setup_git(
+        &lab.git,
+        &root,
+        &["merge", "-q", "--no-ff", "--no-commit", "side"],
+    );
+    fs::write(root.join("resolved.txt"), "Only in the merge.\n").expect("write");
+    commit_all(&lab.git, &root, "Merge");
+    let files = [
+        ("main.txt", ChangeKind::Added),
+        ("resolved.txt", ChangeKind::Added),
+        ("side.txt", ChangeKind::Added),
+    ]
+    .map(|(path, kind)| (path.to_owned(), kind));
+    assert_eq!(sent(&git, &local), (3, 3, files.to_vec()));
+    assert_no_forbidden(&git.calls());
 }
 
 /// Every file of the fixture's layout in `root`, as paths.

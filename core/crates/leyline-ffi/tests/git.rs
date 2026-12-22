@@ -402,3 +402,56 @@ fn a_procedure_save_and_rename_are_each_one_commit_of_their_files() {
     assert_eq!(files, [path, to]);
     assert!(setup_git(&git, &root, &["status", "--porcelain"]).contains("?? notes.txt"));
 }
+
+#[test]
+fn the_sheet_of_a_first_send_lists_the_files() {
+    let git = system_git();
+    let base = tempfile::tempdir().expect("temp dir");
+    let base = fs::canonicalize(base.path()).expect("canonical");
+    let root = base.join("ws");
+    copy_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../leyline-core/tests/fixtures/valid-workspace"),
+        &root,
+    );
+    setup_git(&git, &root, &["init", "-q", "-b", "main"]);
+    setup_git(&git, &root, &["add", "--all"]);
+    setup_git(&git, &root, &["commit", "-q", "-m", "Seed"]);
+    // A remote and an upstream, and nothing fetched: the server has no
+    // branch yet.
+    for (key, value) in [
+        ("remote.origin.url", "ssh://example.com/team.git"),
+        ("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"),
+        ("branch.main.remote", "origin"),
+        ("branch.main.merge", "refs/heads/main"),
+    ] {
+        setup_git(&git, &root, &["config", "--local", key, value]);
+    }
+    let workspace = open_workspace(root.display().to_string(), default_limits()).expect("open");
+    let logins = open_logins(
+        Arc::clone(&workspace),
+        root.display().to_string(),
+        Arc::new(Memory::default()),
+        HelperPaths {
+            vault_helper: "/synthetic/no-such-helper".to_owned(),
+            bw_program: None,
+            bw_data: base.join("bw").display().to_string(),
+        },
+        15,
+    )
+    .expect("logins");
+    let repo = workspace
+        .open_git(GitPaths {
+            git: git.display().to_string(),
+            ssh: "/usr/bin/false".to_owned(),
+            known_hosts: base.join("known_hosts").display().to_string(),
+        })
+        .expect("open git");
+
+    let sheet = repo.push_info(logins).expect("sheet");
+    let listed: Vec<String> = sheet.files.into_iter().map(|f| f.path).collect();
+    let committed = setup_git(&git, &root, &["ls-tree", "-r", "--name-only", "HEAD"]);
+    let mut committed: Vec<&str> = committed.lines().collect();
+    committed.sort_unstable();
+    assert_eq!(listed, committed);
+}

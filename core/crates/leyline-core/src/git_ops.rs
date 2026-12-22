@@ -27,6 +27,7 @@ mod parse;
 mod plan;
 mod rename;
 mod runner;
+mod sent;
 mod ssh;
 
 use std::ffi::OsString;
@@ -217,7 +218,8 @@ pub struct PushInfo {
     pub commits: Vec<GitCommitInfo>,
     /// How many there are in all.
     pub commit_count: u32,
-    /// The files they change, against the remote's branch.
+    /// Every file that one of them adds, changes or removes, also past
+    /// [`MAX_GIT_COMMITS`].
     pub files: Vec<GitChange>,
     /// Whether this computer pushed to this URL before, from local state.
     /// A first push asks a second confirmation that names the host.
@@ -1306,26 +1308,11 @@ impl GitWorkspace {
         let head = self.head()?.ok_or_else(|| GitError::NotChanged {
             path: String::new(),
         })?;
-        let (commits, files) = match &repo.upstream {
-            Some(upstream) => {
-                let commits = self.commit_list(&format!("{upstream}..HEAD"))?;
-                let range = format!("{upstream}...HEAD");
-                let bytes = self.ok(Call::new(
-                    "diff",
-                    [
-                        "--no-ext-diff",
-                        "--no-textconv",
-                        "--no-renames",
-                        "--name-status",
-                        "-z",
-                        range.as_str(),
-                        "--",
-                    ],
-                ))?;
-                (commits, parse::name_status(&bytes)?)
-            }
-            None => (self.commit_list("HEAD")?, Vec::new()),
-        };
+        // Before the first push, every commit of the branch leaves.
+        let range = repo.upstream.as_ref().map(|u| format!("{u}..HEAD"));
+        let range = range.as_deref().unwrap_or("HEAD");
+        let commits = self.commit_list(range)?;
+        let files = self.sent_files(range)?;
         let key_fingerprint = local
             .key_file(&repo.url)
             .and_then(|k| ssh::public_key_fingerprint(Path::new(k)).ok());
@@ -1338,15 +1325,7 @@ impl GitWorkspace {
             head,
             commit_count: commits.1,
             commits: commits.0,
-            files: files
-                .into_iter()
-                .map(|(kind, path)| GitChange {
-                    leyline: crate::layout::is_workspace_file(&path),
-                    path,
-                    kind,
-                    tracked: true,
-                })
-                .collect(),
+            files,
             pushed_before: local.pushed_before(&repo.url),
             audience: local.audience(&repo.url).map(str::to_owned),
             key_fingerprint,

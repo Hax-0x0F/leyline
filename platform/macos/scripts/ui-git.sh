@@ -48,6 +48,8 @@
 #  17. deleting an object and Undo are two more commits, each of its files;
 #  18. the line says "N commits not sent"; Send… fetches first and opens the
 #      push sheet; Cancel pushes nothing;
+#  18a. to a branch that the server does not have yet, the sheet lists every
+#      file of every commit;
 #  19. another person's commit is fast-forwarded by itself;
 #  19a. a procedure save is one commit, "Add procedure …", of its file;
 #  19b. a commit that fails (index.lock) says "Saved, not committed"; after a
@@ -905,6 +907,22 @@ post git-push-confirm >/dev/null
 answer "$n" "$(t 'Send to %@ for the first time?' example.com)" 1
 wait_log "$n" "git pushed"
 wait_line "state=synced"
+
+echo "== 18a. a first send lists every file that leaves"
+# The server has no such branch yet, so every commit of the branch leaves.
+g "$ws2" config branch.main.merge refs/heads/first
+sent="$(g "$ws2" log --format= --name-only --no-renames HEAD | grep . | LC_ALL=C sort -u)"
+n=$(lines)
+post git-push >/dev/null
+wait_log "$n" "git push sheet shown"
+post git-push-state | grep -qF "branch=first commits=$(g "$ws2" rev-list --count HEAD) files=[$(printf '%s\n' "$sent" | sed 's/.*/"&"/' | paste -sd, - | sed 's/,/, /g')]" \
+  || fail "the first send does not list every file: $(post git-push-state)"
+count="$(printf '%s\n' "$sent" | wc -l | tr -d ' ')"
+"$ui" ax tree 40 | grep -qF "$(t 'Files they change (%lld)' "$count")" || fail "the sheet's heading lacks $count files"
+shot git-first-send
+post git-push-cancel >/dev/null
+wait_log "$n" "git push cancelled"
+g "$ws2" config branch.main.merge refs/heads/main
 
 echo "== 19. another person's commit is fast-forwarded by itself"
 g "$other" pull -q --no-rebase origin main

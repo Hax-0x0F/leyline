@@ -42,8 +42,12 @@ extension NoteEditingTests {
         git.arguments = ["init", "-q", dir.path]
         try git.run()
         git.waitUntilExit()
+        // The window and its split view are restored from what an earlier
+        // test saved: both start from the defaults here.
         let frameKey = "NSWindow Frame LeylineMainWindow"
+        let splitKey = "NSSplitView Subview Frames LeylineMainSplit"
         UserDefaults.standard.removeObject(forKey: frameKey)
+        UserDefaults.standard.removeObject(forKey: splitKey)
         let main = MainWindowController()
         let window = try #require(main.window)
         window.setFrameAutosaveName("")
@@ -52,6 +56,7 @@ extension NoteEditingTests {
             WorkspaceStore.shared.close(workspace.id)
             main.close()
             UserDefaults.standard.removeObject(forKey: frameKey)
+            UserDefaults.standard.removeObject(forKey: splitKey)
             try? FileManager.default.removeItem(at: dir)
         }
         window.orderFront(nil)

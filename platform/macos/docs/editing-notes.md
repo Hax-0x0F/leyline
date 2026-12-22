@@ -253,7 +253,9 @@ The Debug bridge ([driving the Debug app](debug-driving.md)) drives notes; Debug
   is clamped, not intersected, so it never lands at offset 0; a space goes
   before it after a character that is not whitespace, as in the menu), `fix-paths` asks to fix the note's
   out-of-date paths, `links-window` opens the list of links to fix, and
-  `move-note` starts Rename or Move…, whose name field `alert-field` fills.
+  `move-note` starts Rename or Move…, whose file name field `alert-field`
+  fills. The dialog says that only the file name and folder change, so a
+  note keeps the title of its heading.
   Identifiers: `note.links`, `note.links.fix`, `note.links.list`,
   `note.move`, `links.notice`, `links.changes`, `links.list`, `links.window`,
   `moveNote.name` and `moveNote.folder`.

@@ -689,22 +689,6 @@
         }
       }
     },
-    "Choose the new file name and folder. The next step shows what happens to the links to this note before anything is saved.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose the new file name and folder. The next step shows what happens to the links to this note before anything is saved."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wybierz nową nazwę pliku i folder. Następny krok pokaże, co stanie się z odnośnikami do tej notatki, zanim cokolwiek zostanie zapisane."
-          }
-        }
-      }
-    },
     "Click to tick or untick": {
       "localizations": {
         "en": {
@@ -989,6 +973,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Każdy odnośnik do obiektu lub notatki w notatkach tego obszaru roboczego prowadzi tam, gdzie powinien."
+          }
+        }
+      }
+    },
+    "File name:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File name:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa pliku:"
           }
         }
       }
@@ -1917,6 +1917,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zmienia się tylko cel każdego odnośnika. Reszta notatek zostaje bez zmian."
+          }
+        }
+      }
+    },
+    "Only the file name and folder change, so a note with a heading keeps that title. The next step shows what happens to links before anything is saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the file name and folder change, so a note with a heading keeps that title. The next step shows what happens to links before anything is saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmieniają się tylko nazwa pliku i folder, więc notatka z nagłówkiem zachowuje ten tytuł. Następny krok pokaże, co stanie się z odnośnikami, zanim cokolwiek zostanie zapisane."
           }
         }
       }

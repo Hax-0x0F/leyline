@@ -187,13 +187,15 @@ extension MainWindowController {
         field.setAccessibilityIdentifier("moveNote.name")
         field.setAccessibilityLabel(LN("Name"))
         field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
-        let grid = NSGridView(views: [[NSTextField(labelWithString: LN("Name:")), field], [NSTextField(labelWithString: LN("Folder:")), popup]])
+        // The file's name, which is not the title that the person reads: a
+        // note's title is its first heading.
+        let grid = NSGridView(views: [[NSTextField(labelWithString: LN("File name:")), field], [NSTextField(labelWithString: LN("Folder:")), popup]])
         grid.column(at: 0).xPlacement = .trailing
         grid.rowAlignment = .firstBaseline
         grid.frame = NSRect(x: 0, y: 0, width: 400, height: 56)
         let alert = NSAlert()
         alert.messageText = LNf("Rename or move “%@”", SafeText.line(title))
-        alert.informativeText = LN("Choose the new file name and folder. The next step shows what happens to the links to this note before anything is saved.")
+        alert.informativeText = LN("Only the file name and folder change, so a note with a heading keeps that title. The next step shows what happens to links before anything is saved.")
         alert.accessoryView = grid
         alert.addButton(withTitle: LN("Continue"))
         alert.addButton(withTitle: LN("Cancel"))

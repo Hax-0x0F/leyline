@@ -4284,7 +4284,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pliki trafią do Kosza. Polecenie Cofnij je odłoży."
+            "value": "Pliki trafią do Kosza. Polecenie Cofnij je przywróci."
           }
         }
       }
@@ -4609,18 +4609,18 @@
         }
       }
     },
-    "They are gone for good: a .leyline file has no Trash. Undo brings them back, but only while Leyline stays open.": {
+    "A .leyline file has no Trash: only Undo brings this back, and only while Leyline stays open.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "They are gone for good: a .leyline file has no Trash. Undo brings them back, but only while Leyline stays open."
+            "value": "A .leyline file has no Trash: only Undo brings this back, and only while Leyline stays open."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Znikną na stałe: plik .leyline nie ma Kosza. Polecenie Cofnij je przywróci, ale tylko dopóki Leyline jest otwarty."
+            "value": "Plik .leyline nie ma Kosza: przywróci to tylko polecenie Cofnij, i tylko dopóki Leyline jest otwarty."
           }
         }
       }

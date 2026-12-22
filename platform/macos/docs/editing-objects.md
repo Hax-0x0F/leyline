@@ -228,8 +228,8 @@ identifier of its own. It has no shortcut, because ⌘⌫ is Move to Trash for a
   not the default.
 - **In a folder** the files go to the Trash, the space's whole folder for a
   space, and the cleared references are written first. **In a `.leyline`
-  file** the alert says the files are gone for good: a file has no Trash.
-  Undo brings them back while the app runs.
+  file** the alert says that the file has no Trash, so only Undo brings them back,
+  and only while the app runs.
 - **Undo and Redo** work as for a move. Undo moves the files back from the
   Trash and puts the references back. It stops, and changes nothing, if a
   file is no longer in the Trash or the place is taken; a reference that

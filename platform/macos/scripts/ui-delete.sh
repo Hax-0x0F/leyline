@@ -20,7 +20,7 @@
 #      afterwards does not crash, nor does Reconnect (the session ends at a
 #      closed port of 127.0.0.1, so no server is needed; ui-delete-session.sh
 #      deletes a resource whose SFTP session is connected);
-#   9. in a .leyline file the alert says the files are gone for good, the
+#   9. in a .leyline file the alert says that only Undo brings them back, the
 #      deletion is one save, and Undo brings the space back;
 #  10. a space that a jump route of another space goes through: the alert
 #      names the route and its space apart, the route's file goes, the other
@@ -312,7 +312,7 @@ rm -f "$file"
 n=$(lines)
 "$ui" object-menu-run "$office_id" "$(T 'Delete Space…')" >/dev/null
 wait_log "$n" "alert shown title=\"$(T 'Delete the space “%@”?' 'Example office')\""
-alert_has "$(T 'They are gone for good: a .leyline file has no Trash. Undo brings them back, but only while Leyline stays open.')"
+alert_has "$(T 'A .leyline file has no Trash: only Undo brings this back, and only while Leyline stays open.')"
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" 'object deleted name="Example office" kind=space'
 [ -z "$(entry "$file" spaces/office/space.yml)" ] || fail "the space is still in the file"
@@ -392,7 +392,7 @@ n=$(lines)
 "$ui" object-menu-run "$lab_id" "$(T 'Delete Space…')" >/dev/null
 wait_log "$n" "alert shown title=\"$(T 'Delete the space “%@”?' 'Home lab')\""
 alert_has "$(T '%1$@ in the space %2$@' "$via_name" 'Example office')"
-alert_has "$(T 'They are gone for good: a .leyline file has no Trash. Undo brings them back, but only while Leyline stays open.')"
+alert_has "$(T 'A .leyline file has no Trash: only Undo brings this back, and only while Leyline stays open.')"
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" 'object deleted name="Home lab" kind=space'
 [ -z "$(entry "$file" spaces/lab/space.yml)" ] || fail "the lab is still in the file"

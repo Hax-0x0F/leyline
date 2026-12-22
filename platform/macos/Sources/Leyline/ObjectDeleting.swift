@@ -329,7 +329,7 @@ enum DeletionText {
             parts.append((s.kind == .space ? LO("It goes with everything in it:") : LO("This changes with it:")) + "\n" + lines.joined(separator: "\n"))
         }
         parts.append(s.goneForGood
-            ? LO("They are gone for good: a .leyline file has no Trash. Undo brings them back, but only while Leyline stays open.")
+            ? LO("A .leyline file has no Trash: only Undo brings this back, and only while Leyline stays open.")
             : LO("The files are moved to the Trash. Undo puts them back."))
         return parts.joined(separator: "\n\n")
     }

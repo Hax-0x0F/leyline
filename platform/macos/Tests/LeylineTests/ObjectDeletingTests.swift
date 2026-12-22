@@ -490,7 +490,7 @@ extension NoteEditingTests {
         let said = answer(LO("Delete"))
         let before = try #require(Self.entry(url, "spaces/office/space.yml"))
         await main.delete(.space(folder: "office"), in: workspace)
-        #expect(said.infos.first?.contains(LO("They are gone for good: a .leyline file has no Trash. Undo brings them back, but only while Leyline stays open.")) == true)
+        #expect(said.infos.first?.contains(LO("A .leyline file has no Trash: only Undo brings this back, and only while Leyline stays open.")) == true)
         #expect(said.infos.first?.contains(LO("The files are moved to the Trash. Undo puts them back.")) == false)
         #expect(Self.entry(url, "spaces/office/space.yml") == nil)
         main.window?.undoManager?.undo()

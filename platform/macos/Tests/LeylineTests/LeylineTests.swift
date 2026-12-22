@@ -752,7 +752,7 @@ extension NoteEditingTests {
         #expect(!(await tab.trash()))
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent(Self.note).path))
         #expect(shown.count == 2)
-        #expect(shown.last?.contains("merge") == true)
+        #expect(shown.last?.contains(NoteText.gitOperation(.merge)) == true)
     }
 
     /// Cancel in the confirmation moves nothing.

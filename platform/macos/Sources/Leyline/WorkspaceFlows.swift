@@ -3,7 +3,7 @@ import LeylineFFI
 import LeylineKit
 import UniformTypeIdentifiers
 
-// New Workspace…, a clone, a `.leyline` file, Make It a Git Repository and
+// New Workspace…, a clone, a `.leyline` file, Keep History… and
 // the one git server of a workspace (ADR 0030, sections 1 to 4). Every git
 // call runs in the core, off the main thread, after a person's click; the
 // first commit is a save's (ADR 0029), and the first push goes through the
@@ -60,7 +60,7 @@ extension AppDelegate {
             // The folder is a workspace without git: opening it offers to
             // make it a repository again.
             DebugBridge.log("git init failed")
-            await WorkspaceCreation.tell(LWS("The workspace is not a git repository yet"), WorkspaceCreation.text(initialised), in: window)
+            await WorkspaceCreation.tell(LWS("The workspace has no history yet"), WorkspaceCreation.text(initialised), in: window)
             await open(folder)
             return
         }
@@ -88,7 +88,7 @@ extension AppDelegate {
             return true
         case let .failure(failure):
             DebugBridge.log("workspace first commit failed \(GitWorkspaceModel.code(failure))")
-            await WorkspaceCreation.tell(LWS("The first commit was not made"), GitText.failure(failure) + "\n\n" + LWS("The files are saved. Leyline commits them with the next save."), in: main.window)
+            await WorkspaceCreation.tell(LWS("The history was not started"), GitText.failure(failure) + "\n\n" + LWS("The files are saved. Leyline adds them to the history with the next save."), in: main.window)
             return false
         case .none:
             DebugBridge.log("workspace first commit stopped")
@@ -98,21 +98,21 @@ extension AppDelegate {
 
     // MARK: The git server
 
-    /// Git › Add Remote…, and the step after a new repository: the
+    /// File › Add Server…, and the step after a new repository: the
     /// address, its confirmation with the host in large type, the remote
     /// and upstream written by the core, the key, then the push sheet.
     ///
-    /// `fromMenu`: the person chose File › Add Remote…, so the question
+    /// `fromMenu`: the person chose File › Add Server…, so the question
     /// goes straight to the address, with no word about skipping it or
     /// about finding the command later; after a new repository it is
     /// an offer that can wait.
     func addServer(to workspace: LoadedWorkspace, fromMenu: Bool = false) async {
         let window = main.window
         guard let picked = await WorkspaceCreation.askURL(
-            title: LWSf("Add a remote for “%@”?", workspace.name),
+            title: LWSf("Add a server for “%@”?", workspace.name),
             text: fromMenu
-                ? LWS("People who can read the remote get the workspace from it, and you push your changes there.")
-                : LWS("People who can read the remote get the workspace from it, and you push your changes there. You can skip this and add it later from the File menu (Add Remote…)."),
+                ? LWS("People who can read the server get the workspace from it, and you send your changes there.")
+                : LWS("People who can read the server get the workspace from it, and you send your changes there. You can skip this and add it later from the File menu (Add Server…)."),
             skip: fromMenu ? LWS("Cancel") : LWS("Not Now"), in: window)
         else {
             DebugBridge.log("remote skipped")
@@ -120,16 +120,16 @@ extension AppDelegate {
         }
         guard await WorkspaceCreation.confirmServer(
             picked.view,
-            title: LWS("Use this remote for the workspace?"),
-            text: LWS("Leyline keeps this address as the workspace’s one remote. Nothing is sent now: each push asks you first, and everyone who can read this remote may get what you push."),
-            confirm: LWS("Use This Remote"), in: window)
+            title: LWS("Use this server for the workspace?"),
+            text: LWS("Leyline keeps this address as the workspace’s one server. Nothing is sent now: each send asks you first, and everyone who can read this server may get what you send."),
+            confirm: LWS("Use This Server"), in: window)
         else {
             DebugBridge.log("remote not confirmed")
             return
         }
         let model = GitModels.shared.model(workspace.id)
         guard let repo = await model.openRepoQuietly() else {
-            await WorkspaceCreation.tell(LWS("The remote was not added"), model.refusal ?? "", in: window)
+            await WorkspaceCreation.tell(LWS("The server was not added"), model.refusal ?? "", in: window)
             return
         }
         let url = picked.url
@@ -140,7 +140,7 @@ extension AppDelegate {
         }
         if let set {
             DebugBridge.log("remote not set")
-            await WorkspaceCreation.tell(LWS("The remote was not added"), WorkspaceCreation.text(set), in: window)
+            await WorkspaceCreation.tell(LWS("The server was not added"), WorkspaceCreation.text(set), in: window)
             return
         }
         DebugBridge.log("remote set host=\(picked.view.host)")
@@ -151,7 +151,7 @@ extension AppDelegate {
         }
     }
 
-    /// Whether File › Add Remote… can be used for `workspace`: a git
+    /// Whether File › Add Server… can be used for `workspace`: a git
     /// repository at its top. One that has a server already is refused by
     /// the core, with the reason.
     func mayAddServer(_ workspace: LoadedWorkspace) -> Bool {
@@ -168,14 +168,14 @@ extension AppDelegate {
         let window = main.window
         guard let paths = await WorkspaceCreation.gitPaths(in: window) else { return }
         guard let picked = await WorkspaceCreation.askURL(
-            title: LWS("Clone a workspace from a remote"),
-            text: LWS("Type the remote’s address, as the team gave it to you: an SSH or HTTPS address."),
+            title: LWS("Get a workspace from a server"),
+            text: LWS("Type the server’s address, as the team gave it to you: an SSH or HTTPS address."),
             skip: LWS("Cancel"), in: window)
         else { return }
         guard await WorkspaceCreation.confirmServer(
             picked.view,
-            title: LWS("Clone the workspace from this remote?"),
-            text: LWS("Leyline fetches the workspace from this address and checks every file before it writes any to this computer. A repository with links, submodules or files that are too large is refused."),
+            title: LWS("Get the workspace from this server?"),
+            text: LWS("Leyline gets the workspace from this address and checks every file before it writes any to this computer. A workspace with links, submodules or files that are too large is refused."),
             confirm: LWS("Continue"), in: window)
         else {
             DebugBridge.log("clone not confirmed")
@@ -195,7 +195,7 @@ extension AppDelegate {
         // for nothing more (ADR 0033, section 9).
         let leyline = LeylineFolder.url
         do { try LeylineFolder.make(leyline) } catch {
-            await WorkspaceCreation.tell(LWS("The workspace was not cloned"), error.localizedDescription, in: window)
+            await WorkspaceCreation.tell(LWS("The workspace was not downloaded"), error.localizedDescription, in: window)
             return
         }
         let parent = leyline.path
@@ -216,7 +216,7 @@ extension AppDelegate {
         switch started {
         case let .success(made): clone = made
         case let .failure(failure):
-            await WorkspaceCreation.tell(LWS("The workspace was not cloned"), WorkspaceCreation.text(failure), in: window)
+            await WorkspaceCreation.tell(LWS("The workspace was not downloaded"), WorkspaceCreation.text(failure), in: window)
             return
         }
         DebugBridge.log("clone started path=\(clone.path().debugDescription)")
@@ -295,10 +295,10 @@ extension AppDelegate {
         if case let .Refused(problem, path, _) = reason { DebugBridge.log("clone refused problem=\(problem) path=\(path.debugDescription)") }
         let place = trashed ? LWSf("The folder “%@” went to the Trash.", D(folder.lastPathComponent)) : LWSf("Leyline could not move the folder “%@” to the Trash. Remove it in the Finder.", D(folder.path))
         guard let reason else {
-            if !trashed { await WorkspaceCreation.tell(LWS("The workspace was not cloned"), place, in: window) }
+            if !trashed { await WorkspaceCreation.tell(LWS("The workspace was not downloaded"), place, in: window) }
             return
         }
-        await WorkspaceCreation.tell(LWS("The workspace was not cloned"), WorkspaceCreation.text(reason) + "\n\n" + place, in: window)
+        await WorkspaceCreation.tell(LWS("The workspace was not downloaded"), WorkspaceCreation.text(reason) + "\n\n" + place, in: window)
     }
 
     /// Opens a clone. The key is bound to its address in the workspace's
@@ -404,16 +404,16 @@ extension AppDelegate {
         }
     }
 
-    // MARK: Make It a Git Repository
+    // MARK: Keep History
 
     /// Opening a folder workspace without git offers to make it a
     /// repository (section 4). Not for a folder inside another repository.
     func offerGitRepository(_ workspace: LoadedWorkspace) async {
         guard Self.mayMakeRepository(workspace) else { return }
         let alert = NSAlert()
-        alert.messageText = LWSf("Make “%@” a git repository?", workspace.name)
-        alert.informativeText = LWS("Leyline then keeps the history of every change, and the workspace can get a remote. The first commit takes only Leyline’s own files; other files in the folder stay as they are, not committed.")
-        alert.addButton(withTitle: LWS("Make It a Git Repository"))
+        alert.messageText = LWSf("Keep the history of “%@”?", workspace.name)
+        alert.informativeText = LWS("Leyline then keeps the history of every change, and the workspace can get a server. The history takes only Leyline’s own files; other files in the folder stay as they are, outside it.")
+        alert.addButton(withTitle: LWS("Keep History"))
         alert.addButton(withTitle: LWS("Not Now")).keyEquivalent = "\u{1b}"
         guard Alerts.index(await Alerts.run(alert, in: main.window)) == 0 else {
             DebugBridge.log("git repository not now")
@@ -439,7 +439,7 @@ extension AppDelegate {
             }
         }
         if let made {
-            await WorkspaceCreation.tell(LWS("The workspace is not a git repository yet"), WorkspaceCreation.text(made), in: window)
+            await WorkspaceCreation.tell(LWS("The workspace has no history yet"), WorkspaceCreation.text(made), in: window)
             return
         }
         DebugBridge.log("git init done path=\(path.debugDescription)")
@@ -448,13 +448,13 @@ extension AppDelegate {
         // The status of a repository without a remote is refused; its
         // changes are read on their own.
         guard let repo = await model.openRepoQuietly() else {
-            await WorkspaceCreation.tell(LWS("The first commit was not made"), model.refusal ?? "", in: window)
+            await WorkspaceCreation.tell(LWS("The history was not started"), model.refusal ?? "", in: window)
             return
         }
         let read = await NoteWrites.shared.git { try repo.changes() }
         guard case let .success(changes) = read else {
             if case let .failure(failure) = read {
-                await WorkspaceCreation.tell(LWS("The first commit was not made"), GitText.failure(failure), in: window)
+                await WorkspaceCreation.tell(LWS("The history was not started"), GitText.failure(failure), in: window)
             }
             return
         }
@@ -465,7 +465,7 @@ extension AppDelegate {
         // say why nothing follows.
         guard !ours.isEmpty else {
             DebugBridge.log("git repository nothing to commit others=\(others)")
-            await WorkspaceCreation.tell(LWS("No Leyline file was committed"), LWS("Leyline made the folder a git repository, but git lists none of Leyline’s files to commit: a .gitignore file ignores them, or they belong to another git repository inside this folder. Change that, then commit them with another tool."), in: window)
+            await WorkspaceCreation.tell(LWS("No Leyline file is in the history"), LWS("Leyline started the history of this folder, but none of Leyline’s files can be added to it: a .gitignore file leaves them out, or they belong to another history inside this folder. Change that, then add them with another tool."), in: window)
             return
         }
         guard await firstCommit(of: now, paths: ours) else { return }
@@ -473,8 +473,8 @@ extension AppDelegate {
         if !others.isEmpty {
             DebugBridge.log("git repository other files=\(others)")
             let alert = NSAlert()
-            alert.messageText = LWS("Other files stay uncommitted")
-            alert.informativeText = LWSf("These files are not Leyline’s, so the first commit left them out: %@. Commit them with the commit sheet in the Git menu, or with another tool.", GitText.list(others))
+            alert.messageText = LWS("Other files stay out of the history")
+            alert.informativeText = LWSf("These files are not Leyline’s, so the history left them out: %@. Add them with Sync › Add to History…, or with another tool.", GitText.list(others))
             alert.addButton(withTitle: LWS("OK"))
             _ = await Alerts.run(alert, in: window)
         }

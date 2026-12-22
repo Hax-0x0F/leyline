@@ -144,20 +144,20 @@ struct WorkspaceCreationTests {
             return
         }
         defer { WorkspaceStore.shared.close(workspace.id) }
-        let stays = LWS("The copy on the remote stays.")
+        let stays = LWS("The copy on the server stays.")
         let set = AppDelegate.removalText(workspace, git: true, remote: .set, notSent: 2, drafts: 1)
         #expect(set.contains(stays))
         #expect(set.contains("2"))
         #expect(set.contains("Lab"))
         let none = AppDelegate.removalText(workspace, git: true, remote: .none, notSent: 0, drafts: 0)
         #expect(!none.contains(stays), "a workspace without a remote has no copy there")
-        #expect(none.contains(LWS("This workspace has no remote, so this folder holds the only copy. Move to Trash removes it.")))
+        #expect(none.contains(LWS("This workspace has no server, so this folder holds the only copy. Move to Trash removes it.")))
         let unknown = AppDelegate.removalText(workspace, git: true, remote: .unknown, notSent: 0, drafts: 0)
         #expect(!unknown.contains(stays), "a remote that was not seen is never promised")
-        #expect(unknown.contains(LWS("Leyline could not tell whether this workspace has a remote. If it has none, this folder holds the only copy, and Move to Trash removes it.")))
+        #expect(unknown.contains(LWS("Leyline could not tell whether this workspace has a server. If it has none, this folder holds the only copy, and Move to Trash removes it.")))
         let plain = AppDelegate.removalText(workspace, git: false, remote: .unknown, notSent: 0, drafts: 0)
         #expect(!plain.contains(stays))
-        #expect(!plain.contains(LWS("This workspace has no remote, so this folder holds the only copy. Move to Trash removes it.")))
+        #expect(!plain.contains(LWS("This workspace has no server, so this folder holds the only copy. Move to Trash removes it.")))
     }
 
     @MainActor @Test func aRepositoryWithoutAnUpstreamHasNoRemoteAndAnUnreadOneIsUnknown() {

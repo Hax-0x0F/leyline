@@ -369,8 +369,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         file.add(L("Close Workspace"), #selector(MainWindowController.closeWorkspace(_:)))
         // ADR 0030: the workspace's own commands, for the one in front.
         file.add(LWS("Rename Workspace…"), #selector(renameWorkspaceCommand(_:)), target: self)
-        file.add(LWS("Make It a Git Repository…"), #selector(makeGitRepositoryCommand(_:)), target: self)
-        file.add(LWS("Add Remote…"), #selector(addGitServerCommand(_:)), target: self)
+        file.add(LWS("Keep History…"), #selector(makeGitRepositoryCommand(_:)), target: self)
+        file.add(LWS("Add Server…"), #selector(addGitServerCommand(_:)), target: self)
         file.add(LWS("Remove Workspace…"), #selector(removeWorkspaceCommand(_:)), target: self)
         bar.addItem(submenu(file, L("File")))
 

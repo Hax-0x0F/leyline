@@ -21,11 +21,11 @@
 #      Cancel writes nothing;
 #   6. a folder workspace without git, opened, becomes a repository: the
 #      first commit takes only leyline.yml, and the README stays untracked;
-#   7. Add Remote… on it: the address, its confirmation with the host, the
+#   7. Add Server… on it: the address, its confirmation with the host, the
 #      key, the host key, and the first push through the push sheet reach a
 #      local bare remote;
 #   7b. when git lists none of Leyline's files (a .gitignore ignores them),
-#      Make It a Git Repository says so and commits nothing;
+#      Keep History says so and commits nothing;
 #   8a. an address that is refused (the bracketed scp form, a password in
 #      the URL) says why, with no password in the text, and asks again;
 #   8. Join a Team… clones into the Leyline folder a bare remote whose default
@@ -65,7 +65,7 @@ appearance="${2:-light}"
 ui="$here/scripts/ui.sh"
 log="$here/.build/ui/bridge.log"
 # Outside the repository: a folder inside it would be "inside another git
-# repository", and Make It a Git Repository is not offered there. The launch
+# repository", and Keep History is not offered there. The launch
 # guard accepts $TMPDIR/leyline-ui-<name>.
 tmp_base="${TMPDIR:-/tmp}"
 test_dir="${tmp_base%/}/leyline-ui-workspace-$lang"
@@ -467,19 +467,19 @@ wait_log "$n" "remote skipped"
 [ "$(tgit -C "$test_dir/plain" ls-files)" = leyline.yml ] || fail "the first commit took more than Leyline's files"
 tgit -C "$test_dir/plain" status --porcelain | grep -qx '?? README.md' || fail "the README is not left untracked"
 
-echo "== 7. Add Remote… and the first push"
+echo "== 7. Add Server… and the first push"
 post git-key-next "$test_dir/lab.pub" >/dev/null
 n=$(lines)
-post workspace-command add-remote | grep -q "enabled=true" || fail "Add Remote… is dimmed"
+post workspace-command add-remote | grep -q "enabled=true" || fail "Add Server… is dimmed"
 wait_alerts "$n" 1
 # The person chose this menu item: no word about skipping it or about
 # finding it later in the File menu.
 "$ui" alert >"$test_dir/add-remote-alert.txt"
-grep -qF "$(T 'People who can read the remote get the workspace from it, and you push your changes there.')" "$test_dir/add-remote-alert.txt" ||
-  fail "Add Remote… does not ask for the address: $(cat "$test_dir/add-remote-alert.txt")"
-grep -qF "$(T 'People who can read the remote get the workspace from it, and you push your changes there. You can skip this and add it later from the File menu (Add Remote…).')" "$test_dir/add-remote-alert.txt" &&
-  fail "Add Remote… from the menu tells the person that they can skip it and find it in the File menu"
-grep -qiF "$(T 'Not Now')" "$test_dir/add-remote-alert.txt" && fail "Add Remote… from the menu offers Not Now"
+grep -qF "$(T 'People who can read the server get the workspace from it, and you send your changes there.')" "$test_dir/add-remote-alert.txt" ||
+  fail "Add Server… does not ask for the address: $(cat "$test_dir/add-remote-alert.txt")"
+grep -qF "$(T 'People who can read the server get the workspace from it, and you send your changes there. You can skip this and add it later from the File menu (Add Server…).')" "$test_dir/add-remote-alert.txt" &&
+  fail "Add Server… from the menu tells the person that they can skip it and find it in the File menu"
+grep -qiF "$(T 'Not Now')" "$test_dir/add-remote-alert.txt" && fail "Add Server… from the menu offers Not Now"
 "$ui" alert-field "$plain_url"
 "$ui" alert-press 0
 wait_log "$n" "remote url shown host=example.com"
@@ -504,7 +504,7 @@ wait_log "$n" "git pushed"
 [ "$(tgit --git-dir="$test_dir/plain.git" rev-parse main)" = "$(tgit -C "$test_dir/plain" rev-parse HEAD)" ] ||
   fail "the remote did not get the first commit"
 
-echo "== 7b. Make It a Git Repository when git lists no Leyline file"
+echo "== 7b. Keep History when git lists no Leyline file"
 n=$(lines)
 "$ui" open-folder "$test_dir/ignored" >/dev/null
 wait_log "$n" 'workspace opened name="Ignored" .* git=false'
@@ -514,7 +514,7 @@ wait_log "$n" "git init done path=\"$test_dir/ignored\""
 wait_log "$n" 'git repository nothing to commit others=\["\.gitignore"\]'
 wait_alerts "$n" 2
 "$ui" alert | grep -qF '.gitignore' || fail "the alert does not name the .gitignore file"
-"$ui" alert | grep -qF "$(T 'No Leyline file was committed')" || fail "the alert has not its title"
+"$ui" alert | grep -qF "$(T 'No Leyline file is in the history')" || fail "the alert has not its title"
 "$ui" snapshot "workspace-$lang-nothing-to-commit" --window | tail -n 2 || true
 "$ui" alert-press 0
 [ -d "$test_dir/ignored/.git" ] || fail "git init did not run"
@@ -554,6 +554,7 @@ post git-key-next "$test_dir/lab.pub" >/dev/null
 n=$(lines)
 post workspace-command join >/dev/null
 wait_alerts "$n" 1
+"$ui" snapshot "workspace-$lang-join" --window | tail -n 2 || true
 "$ui" alert-field "$team_url"
 "$ui" alert-press 0
 wait_log "$n" "remote url shown host=example.com"
@@ -687,9 +688,9 @@ n=$(lines)
 post workspace-command remove >/dev/null
 wait_alerts "$n" 1
 "$ui" alert >"$test_dir/remove-alert.txt"
-grep -qF "$(T 'This workspace has no remote, so this folder holds the only copy. Move to Trash removes it.')" "$test_dir/remove-alert.txt" ||
+grep -qF "$(T 'This workspace has no server, so this folder holds the only copy. Move to Trash removes it.')" "$test_dir/remove-alert.txt" ||
   fail "the alert does not say that the folder holds the only copy: $(cat "$test_dir/remove-alert.txt")"
-grep -qF "$(T 'The copy on the remote stays.')" "$test_dir/remove-alert.txt" && fail "the alert promises a copy on a remote that is not there"
+grep -qF "$(T 'The copy on the server stays.')" "$test_dir/remove-alert.txt" && fail "the alert promises a copy on a remote that is not there"
 "$ui" snapshot "workspace-$lang-remove-no-remote" --window | tail -n 2 || true
 "$ui" alert-press 0
 wait_log "$n" "workspace remove cancelled"
@@ -716,7 +717,7 @@ n=$(lines)
 "$ui" object-menu-run "$team_id" "$(T 'Remove Workspace…')" >/dev/null
 wait_alerts "$n" 1
 "$ui" alert >"$test_dir/remove-alert.txt"
-grep -qF "$(T 'The copy on the remote stays.')" "$test_dir/remove-alert.txt" || fail "a workspace with a remote does not say that the remote keeps its copy"
+grep -qF "$(T 'The copy on the server stays.')" "$test_dir/remove-alert.txt" || fail "a workspace with a remote does not say that the remote keeps its copy"
 "$ui" snapshot "workspace-$lang-remove-git" --window | tail -n 2 || true
 "$ui" alert-press 1
 wait_log "$n" "workspace forgotten"

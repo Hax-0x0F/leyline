@@ -240,7 +240,7 @@ final class CloneProgressSheet: NSObject {
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.startAnimation(nil)
-        let text = NSTextField(wrappingLabelWithString: LWSf("Fetching the workspace from %@ and checking its files…", D(host)))
+        let text = NSTextField(wrappingLabelWithString: LWSf("Getting the workspace from %@ and checking its files…", D(host)))
         cancelButton.target = self
         cancelButton.action = #selector(cancel(_:))
         cancelButton.keyEquivalent = "\u{1b}"
@@ -282,7 +282,7 @@ final class CloneProgressSheet: NSObject {
     }
 }
 
-/// The steps of New Workspace…, Make It a Git Repository and the remote
+/// The steps of New Workspace…, File › Keep History… and the remote
 /// that each git workspace may get once (ADR 0030, sections 1 to 4). The
 /// core runs git; the shell asks and opens the result.
 @MainActor
@@ -320,7 +320,7 @@ enum WorkspaceCreation {
         }
         let alert = NSAlert()
         alert.messageText = LWS("Choose the git program first")
-        alert.informativeText = LWS("A new workspace is a git repository, and Leyline runs git only with the program you choose in Settings › Git.")
+        alert.informativeText = LWS("Leyline keeps the history of a new workspace with git, and runs git only with the program you choose in Settings › Git.")
         alert.addButton(withTitle: LWS("Open Settings"))
         alert.addButton(withTitle: LWS("Cancel")).keyEquivalent = "\u{1b}"
         guard Alerts.index(await Alerts.run(alert, in: window)) == 0 else { return nil }
@@ -362,7 +362,7 @@ enum WorkspaceCreation {
             // An empty field asks again, and says why, instead of repeating
             // the same words as if nothing had happened.
             guard !typed.isEmpty else {
-                asked = text + "\n\n" + LWS("Type the remote’s address first.")
+                asked = text + "\n\n" + LWS("Type the server’s address first.")
                 continue
             }
             let url = typed
@@ -418,11 +418,11 @@ enum WorkspaceCreation {
     static func text(_ failure: NewRepoFailure) -> String {
         switch failure {
         case let .Git(failure): GitText.failure(failure)
-        case .AlreadyRepository: LWS("The folder is a git repository already.")
+        case .AlreadyRepository: LWS("The folder has a history already.")
         case let .NotEmpty(name): LWSf("“%@” is there already, or is not a name a new folder may have. Choose another name.", D(name))
-        case .EmptyRemote: LWS("The remote has no branch yet, so there is nothing to clone. Make a new repository on this computer and add this remote to it.")
-        case .NoDefaultBranch: LWS("The remote did not name a default branch that Leyline can use.")
-        case let .RemoteExists(key): LWSf("This repository has a remote already (%@). Leyline adds one and never changes it.", D(key))
+        case .EmptyRemote: LWS("The server has nothing yet, so there is nothing to get. Make a new workspace on this computer and add this server to it.")
+        case .NoDefaultBranch: LWS("The server did not say which version of the workspace to get.")
+        case let .RemoteExists(key): LWSf("This workspace has a server already (%@). Leyline adds one and never changes it.", D(key))
         case let .Refused(problem, path, other): refusal(problem, path: path, other: other)
         case .PasswordInUrl: LWS("The URL holds a password after the user name. Leyline never takes a password from a URL: remove it and type the URL again.")
         }
@@ -433,19 +433,19 @@ enum WorkspaceCreation {
     static func refusal(_ problem: CloneProblemKind, path: String, other: String?) -> String {
         let p = D(path)
         switch problem {
-        case .symbolicLink: return LWSf("“%@” is a symbolic link. Leyline does not write links from a remote; replace it with a file in the repository.", p)
-        case .submodule: return LWSf("“%@” is a submodule. Leyline does not clone submodules; remove it from the repository.", p)
-        case .submoduleFile: return LWSf("“%@” defines submodules. Leyline does not clone them; remove the file from the repository.", p)
+        case .symbolicLink: return LWSf("“%@” is a symbolic link. Leyline does not write links from a server; replace it with a file with another tool.", p)
+        case .submodule: return LWSf("“%@” is a submodule. Leyline does not get submodules; remove it with another tool.", p)
+        case .submoduleFile: return LWSf("“%@” defines submodules. Leyline does not get them; remove the file with another tool.", p)
         case .gitName: return LWSf("“%@” has a part named .git, which git keeps for itself.", p)
         case .notAFile: return LWSf("“%@” is not a regular file.", p)
         case .unsafeName: return LWSf("“%@” has a name that Leyline does not write to disk: absolute, with “..”, a backslash or a control character.", p)
         case .pathTooLong: return LWSf("The path “%@” is longer than Leyline reads.", p)
         case .sameName: return LWSf("“%1$@” and “%2$@” differ only in upper and lower case or accents, so they would be one file on this Mac.", p, D(other ?? ""))
-        case .changedOnDisk: return LWSf("After the checkout, “%@” on disk differs from the repository: two of its names are one file on this Mac. Rename one of them in the repository.", p)
+        case .changedOnDisk: return LWSf("The copy of “%@” on disk differs from the server’s: two of its names are one file on this Mac. Rename one of them with another tool.", p)
         case .tooLarge: return LWSf("“%@” is larger than Leyline reads in a workspace.", p)
-        case .tooManyFiles: return LWS("The repository has more files than Leyline reads in a workspace.")
-        case .tooLargeInAll: return LWS("The repository’s files are larger in all than Leyline reads in a workspace.")
-        case .noWorkspaceFile: return LWS("The repository has no leyline.yml at its top, so it is not a Leyline workspace.")
+        case .tooManyFiles: return LWS("The server’s copy has more files than Leyline reads in a workspace.")
+        case .tooLargeInAll: return LWS("The server’s files are larger in all than Leyline reads in a workspace.")
+        case .noWorkspaceFile: return LWS("There is no leyline.yml at the top of what the server holds, so it is not a Leyline workspace.")
         case .notAWorkspace: return LWSf("“%@” is not a workspace file that passes its checks.", p)
         }
     }

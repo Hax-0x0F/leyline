@@ -116,7 +116,7 @@ The one call outside that queue is the fetch of the fetch by itself.
   it first. Remove takes the binding away.
 - **An HTTPS remote takes a token** (`GitToken.swift`, [ADR 0033, section
   10](../../../docs/adr/0033-main-window-layout-and-look.md#10-storage-stays-git-the-interface-stops-saying-git)).
-  Where an SSH remote would ask for a key (Join a Team, Add Remote…, an
+  Where an SSH remote would ask for a key (Join a Team, Add Server…, an
   operation without one, Choose Key… in the git window), a step says what
   token to make on the server and takes it in a secure field. The core keeps
   it in the keychain under the host and port and gives it to git for that

@@ -162,7 +162,7 @@ extension AppDelegate {
     /// and what was not sent.
     static func removalText(_ workspace: LoadedWorkspace, git: Bool, remote: RemoteState, notSent: Int, drafts: Int) -> String {
         var lines: [String] = []
-        lines.append(LWS("Forget on This Computer closes the workspace and removes what Leyline keeps about it on this computer: its logins and settings, the git author and key, and its place in Open Recent."))
+        lines.append(LWS("Forget on This Computer closes the workspace and removes what Leyline keeps about it on this computer: its logins and settings, the author and key, and its place in Open Recent."))
         if drafts > 0 { lines.append(LWSf("Its %lld unsaved drafts are removed too.", Int64(drafts))) }
         let shown = D(shortPath(workspace.url.path))
         lines.append(workspace.isFile
@@ -170,11 +170,11 @@ extension AppDelegate {
             : LWSf("Move to Trash also moves the folder “%@”, with every file in it, to the Trash.", shown))
         if git {
             switch remote {
-            case .set: lines.append(LWS("The copy on the remote stays."))
-            case .none: lines.append(LWS("This workspace has no remote, so this folder holds the only copy. Move to Trash removes it."))
-            case .unknown: lines.append(LWS("Leyline could not tell whether this workspace has a remote. If it has none, this folder holds the only copy, and Move to Trash removes it."))
+            case .set: lines.append(LWS("The copy on the server stays."))
+            case .none: lines.append(LWS("This workspace has no server, so this folder holds the only copy. Move to Trash removes it."))
+            case .unknown: lines.append(LWS("Leyline could not tell whether this workspace has a server. If it has none, this folder holds the only copy, and Move to Trash removes it."))
             }
-            if notSent > 0 { lines.append(LWSf("Commits not pushed to the remote: %lld. They are only in this folder.", Int64(notSent))) }
+            if notSent > 0 { lines.append(LWSf("Changes not sent to the server: %lld. They are only in this folder.", Int64(notSent))) }
         }
         return lines.joined(separator: "\n\n")
     }

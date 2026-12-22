@@ -178,14 +178,14 @@ $S quit
   bridge actions are in [making
   workspaces](making-workspaces.md#driving-making-workspaces-debug-builds-only).
 - **The workspace loop test,** `scripts/ui-workspace.sh [en|pl]`, works in
-  `$TMPDIR/leyline-ui-workspace-<language>`, outside the repository (a folder inside one is not offered Make It a Git Repository). It opens the example twice and checks that the
+  `$TMPDIR/leyline-ui-workspace-<language>`, outside the repository (a folder inside one is not offered Keep History). It opens the example twice and checks that the
   second open finds the same copy, that a folder of the copy's name that is
   not the copy is left alone, and that the example in the app bundle is
   unchanged. It makes a workspace with New Workspace… and adds a space and a
   resource, is refused a taken name, and makes workspaces of an empty folder
   and of one with other files, which stay as they were. Cancel writes
   nothing. With git and a stand-in ssh it also covers ADR 0030: a new
-  repository, Make It a Git Repository, Add Remote… with the first push, a
+  repository, Keep History, Add Server… with the first push, a
   clone, a refused clone, a `.leyline` file, Rename and Remove. It prints
   `PASS: ui-workspace (<language>)`.
 - **The slot loop test,** `scripts/ui-slots.sh [pl|en]`, walks a slot on

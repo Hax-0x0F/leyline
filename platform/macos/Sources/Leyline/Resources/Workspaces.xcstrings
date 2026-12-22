@@ -1,34 +1,34 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Commits not pushed to the remote: %lld. They are only in this folder.": {
+    "Changes not sent to the server: %lld. They are only in this folder.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commits not pushed to the remote: %lld. They are only in this folder."
+            "value": "Changes not sent to the server: %lld. They are only in this folder."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commity niewysłane przez push do remote: %lld. Są tylko w tym folderze."
+            "value": "Zmiany niewysłane na serwer: %lld. Są tylko w tym folderze."
           }
         }
       }
     },
-    "A new workspace is a git repository, and Leyline runs git only with the program you choose in Settings › Git.": {
+    "Leyline keeps the history of a new workspace with git, and runs git only with the program you choose in Settings › Git.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A new workspace is a git repository, and Leyline runs git only with the program you choose in Settings › Git."
+            "value": "Leyline keeps the history of a new workspace with git, and runs git only with the program you choose in Settings › Git."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nowy obszar roboczy jest repozytorium git, a Leyline uruchamia git tylko programem wybranym w Ustawieniach › Git."
+            "value": "Historię nowego obszaru roboczego Leyline przechowuje za pomocą git, a uruchamia go tylko programem wybranym w Ustawieniach › Git."
           }
         }
       }
@@ -49,34 +49,34 @@
         }
       }
     },
-    "Add Remote…": {
+    "Add Server…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add Remote…"
+            "value": "Add Server…"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dodaj remote…"
+            "value": "Dodaj serwer…"
           }
         }
       }
     },
-    "Add a remote for “%@”?": {
+    "Add a server for “%@”?": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add a remote for “%@”?"
+            "value": "Add a server for “%@”?"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dodać remote dla „%@”?"
+            "value": "Dodać serwer dla „%@”?"
           }
         }
       }
@@ -113,18 +113,18 @@
         }
       }
     },
-    "After the checkout, “%@” on disk differs from the repository: two of its names are one file on this Mac. Rename one of them in the repository.": {
+    "The copy of “%@” on disk differs from the server’s: two of its names are one file on this Mac. Rename one of them with another tool.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "After the checkout, “%@” on disk differs from the repository: two of its names are one file on this Mac. Rename one of them in the repository."
+            "value": "The copy of “%@” on disk differs from the server’s: two of its names are one file on this Mac. Rename one of them with another tool."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Po checkoucie plik „%@” na dysku różni się od repozytorium: dwie jego nazwy są na tym Macu jednym plikiem. Zmień nazwę jednej z nich w repozytorium."
+            "value": "Kopia „%@” na dysku różni się od tej na serwerze: dwie jego nazwy są na tym Macu jednym plikiem. Zmień nazwę jednej z nich innym narzędziem."
           }
         }
       }
@@ -193,34 +193,34 @@
         }
       }
     },
-    "Clone a workspace from a remote": {
+    "Get a workspace from a server": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clone a workspace from a remote"
+            "value": "Get a workspace from a server"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klonuj obszar roboczy z remote"
+            "value": "Pobierz obszar roboczy z serwera"
           }
         }
       }
     },
-    "Clone the workspace from this remote?": {
+    "Get the workspace from this server?": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clone the workspace from this remote?"
+            "value": "Get the workspace from this server?"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klonować obszar roboczy z tego remote?"
+            "value": "Pobrać obszar roboczy z tego serwera?"
           }
         }
       }
@@ -241,18 +241,18 @@
         }
       }
     },
-    "Fetching the workspace from %@ and checking its files…": {
+    "Getting the workspace from %@ and checking its files…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetching the workspace from %@ and checking its files…"
+            "value": "Getting the workspace from %@ and checking its files…"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetch obszaru roboczego z %@ i sprawdzanie jego plików…"
+            "value": "Pobieranie obszaru roboczego z %@ i sprawdzanie jego plików…"
           }
         }
       }
@@ -289,18 +289,18 @@
         }
       }
     },
-    "Forget on This Computer closes the workspace and removes what Leyline keeps about it on this computer: its logins and settings, the git author and key, and its place in Open Recent.": {
+    "Forget on This Computer closes the workspace and removes what Leyline keeps about it on this computer: its logins and settings, the author and key, and its place in Open Recent.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Forget on This Computer closes the workspace and removes what Leyline keeps about it on this computer: its logins and settings, the git author and key, and its place in Open Recent."
+            "value": "Forget on This Computer closes the workspace and removes what Leyline keeps about it on this computer: its logins and settings, the author and key, and its place in Open Recent."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zapomnij na tym komputerze zamyka obszar roboczy i usuwa to, co Leyline przechowuje o nim na tym komputerze: logowania i ustawienia, autora i klucz git oraz jego miejsce w Otwórz ostatnie."
+            "value": "Zapomnij na tym komputerze zamyka obszar roboczy i usuwa to, co Leyline przechowuje o nim na tym komputerze: logowania i ustawienia, autora i klucz oraz jego miejsce w Otwórz ostatnie."
           }
         }
       }
@@ -385,18 +385,18 @@
         }
       }
     },
-    "Leyline fetches the workspace from this address and checks every file before it writes any to this computer. A repository with links, submodules or files that are too large is refused.": {
+    "Leyline gets the workspace from this address and checks every file before it writes any to this computer. A workspace with links, submodules or files that are too large is refused.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline fetches the workspace from this address and checks every file before it writes any to this computer. A repository with links, submodules or files that are too large is refused."
+            "value": "Leyline gets the workspace from this address and checks every file before it writes any to this computer. A workspace with links, submodules or files that are too large is refused."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline robi fetch obszaru roboczego z tego adresu i sprawdza każdy plik, zanim zapisze którykolwiek na tym komputerze. Repozytorium z dowiązaniami, submodułami lub zbyt dużymi plikami zostaje odrzucone."
+            "value": "Leyline pobiera obszar roboczy z tego adresu i sprawdza każdy plik, zanim zapisze którykolwiek na tym komputerze. Obszar roboczy z dowiązaniami, submodułami lub zbyt dużymi plikami zostaje odrzucony."
           }
         }
       }
@@ -417,34 +417,34 @@
         }
       }
     },
-    "Leyline keeps this address as the workspace’s one remote. Nothing is sent now: each push asks you first, and everyone who can read this remote may get what you push.": {
+    "Leyline keeps this address as the workspace’s one server. Nothing is sent now: each send asks you first, and everyone who can read this server may get what you send.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline keeps this address as the workspace’s one remote. Nothing is sent now: each push asks you first, and everyone who can read this remote may get what you push."
+            "value": "Leyline keeps this address as the workspace’s one server. Nothing is sent now: each send asks you first, and everyone who can read this server may get what you send."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline zapisze ten adres jako jedyny remote obszaru roboczego. Teraz nic nie zostanie wysłane: każdy push najpierw pyta, a każdy, kto może czytać ten remote, może dostać to, co wyślesz."
+            "value": "Leyline zapisze ten adres jako jedyny serwer obszaru roboczego. Teraz nic nie zostanie wysłane: każde wysłanie najpierw pyta, a każdy, kto może czytać ten serwer, może dostać to, co wyślesz."
           }
         }
       }
     },
-    "Leyline made the folder a git repository, but git lists none of Leyline’s files to commit: a .gitignore file ignores them, or they belong to another git repository inside this folder. Change that, then commit them with another tool.": {
+    "Leyline started the history of this folder, but none of Leyline’s files can be added to it: a .gitignore file leaves them out, or they belong to another history inside this folder. Change that, then add them with another tool.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline made the folder a git repository, but git lists none of Leyline’s files to commit: a .gitignore file ignores them, or they belong to another git repository inside this folder. Change that, then commit them with another tool."
+            "value": "Leyline started the history of this folder, but none of Leyline’s files can be added to it: a .gitignore file leaves them out, or they belong to another history inside this folder. Change that, then add them with another tool."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline zrobiło z folderu repozytorium git, ale git nie pokazuje żadnego pliku Leyline do commitu: plik .gitignore je ignoruje albo należą do innego repozytorium git wewnątrz tego folderu. Zmień to, a potem zrób ich commit innym narzędziem."
+            "value": "Leyline rozpoczęło historię tego folderu, ale żadnego pliku Leyline nie da się do niej dodać: plik .gitignore je pomija albo należą do innej historii wewnątrz tego folderu. Zmień to, a potem dodaj je innym narzędziem."
           }
         }
       }
@@ -465,66 +465,66 @@
         }
       }
     },
-    "Leyline then keeps the history of every change, and the workspace can get a remote. The first commit takes only Leyline’s own files; other files in the folder stay as they are, not committed.": {
+    "Leyline then keeps the history of every change, and the workspace can get a server. The history takes only Leyline’s own files; other files in the folder stay as they are, outside it.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline then keeps the history of every change, and the workspace can get a remote. The first commit takes only Leyline’s own files; other files in the folder stay as they are, not committed."
+            "value": "Leyline then keeps the history of every change, and the workspace can get a server. The history takes only Leyline’s own files; other files in the folder stay as they are, outside it."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline będzie wtedy przechowywać historię każdej zmiany, a obszar roboczy może dostać remote. Pierwszy commit obejmie tylko pliki Leyline; inne pliki w folderze zostaną bez zmian, bez commitu."
+            "value": "Leyline będzie wtedy przechowywać historię każdej zmiany, a obszar roboczy może dostać serwer. Historia obejmie tylko pliki Leyline; inne pliki w folderze zostaną bez zmian, poza nią."
           }
         }
       }
     },
-    "Make It a Git Repository": {
+    "Keep History": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Make It a Git Repository"
+            "value": "Keep History"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zrób z niego repozytorium git"
+            "value": "Przechowuj historię"
           }
         }
       }
     },
-    "Make It a Git Repository…": {
+    "Keep History…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Make It a Git Repository…"
+            "value": "Keep History…"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zrób z niego repozytorium git…"
+            "value": "Przechowuj historię…"
           }
         }
       }
     },
-    "Make “%@” a git repository?": {
+    "Keep the history of “%@”?": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Make “%@” a git repository?"
+            "value": "Keep the history of “%@”?"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zrobić z „%@” repozytorium git?"
+            "value": "Przechowywać historię „%@”?"
           }
         }
       }
@@ -593,18 +593,18 @@
         }
       }
     },
-    "No Leyline file was committed": {
+    "No Leyline file is in the history": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No Leyline file was committed"
+            "value": "No Leyline file is in the history"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie zrobiono commitu żadnego pliku Leyline"
+            "value": "W historii nie ma żadnego pliku Leyline"
           }
         }
       }
@@ -657,34 +657,34 @@
         }
       }
     },
-    "Other files stay uncommitted": {
+    "Other files stay out of the history": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Other files stay uncommitted"
+            "value": "Other files stay out of the history"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inne pliki zostają bez commitu"
+            "value": "Inne pliki zostają poza historią"
           }
         }
       }
     },
-    "People who can read the remote get the workspace from it, and you push your changes there. You can skip this and add it later from the File menu (Add Remote…).": {
+    "People who can read the server get the workspace from it, and you send your changes there. You can skip this and add it later from the File menu (Add Server…).": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "People who can read the remote get the workspace from it, and you push your changes there. You can skip this and add it later from the File menu (Add Remote…)."
+            "value": "People who can read the server get the workspace from it, and you send your changes there. You can skip this and add it later from the File menu (Add Server…)."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Osoby, które mogą czytać remote, dostaną z niego obszar roboczy, a ty wysyłasz tam swoje zmiany przez push. Możesz to pominąć i dodać później z menu Plik (Dodaj remote…)."
+            "value": "Osoby, które mogą czytać serwer, dostaną z niego obszar roboczy, a ty wysyłasz tam swoje zmiany. Możesz to pominąć i dodać później z menu Plik (Dodaj serwer…)."
           }
         }
       }
@@ -801,66 +801,66 @@
         }
       }
     },
-    "The copy on the remote stays.": {
+    "The copy on the server stays.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The copy on the remote stays."
+            "value": "The copy on the server stays."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopia w remote zostaje."
+            "value": "Kopia na serwerze zostaje."
           }
         }
       }
     },
-    "The files are saved. Leyline commits them with the next save.": {
+    "The files are saved. Leyline adds them to the history with the next save.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The files are saved. Leyline commits them with the next save."
+            "value": "The files are saved. Leyline adds them to the history with the next save."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pliki są zapisane. Leyline zrobi ich commit przy następnym zapisie."
+            "value": "Pliki są zapisane. Leyline doda je do historii przy następnym zapisie."
           }
         }
       }
     },
-    "The first commit was not made": {
+    "The history was not started": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The first commit was not made"
+            "value": "The history was not started"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie zrobiono pierwszego commitu"
+            "value": "Nie rozpoczęto historii"
           }
         }
       }
     },
-    "The folder is a git repository already.": {
+    "The folder has a history already.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The folder is a git repository already."
+            "value": "The folder has a history already."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Folder jest już repozytorium git."
+            "value": "Folder ma już historię."
           }
         }
       }
@@ -929,130 +929,130 @@
         }
       }
     },
-    "The remote did not name a default branch that Leyline can use.": {
+    "The server did not say which version of the workspace to get.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The remote did not name a default branch that Leyline can use."
+            "value": "The server did not say which version of the workspace to get."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remote nie podał domyślnej gałęzi, której Leyline może użyć."
+            "value": "Serwer nie podał, którą wersję obszaru roboczego pobrać."
           }
         }
       }
     },
-    "The remote has no branch yet, so there is nothing to clone. Make a new repository on this computer and add this remote to it.": {
+    "The server has nothing yet, so there is nothing to get. Make a new workspace on this computer and add this server to it.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The remote has no branch yet, so there is nothing to clone. Make a new repository on this computer and add this remote to it."
+            "value": "The server has nothing yet, so there is nothing to get. Make a new workspace on this computer and add this server to it."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remote nie ma jeszcze żadnej gałęzi, więc nie ma czego klonować. Utwórz nowe repozytorium na tym komputerze i dodaj do niego ten remote."
+            "value": "Na serwerze nie ma jeszcze nic, więc nie ma czego pobrać. Utwórz nowy obszar roboczy na tym komputerze i dodaj do niego ten serwer."
           }
         }
       }
     },
-    "The remote was not added": {
+    "The server was not added": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The remote was not added"
+            "value": "The server was not added"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie dodano remote"
+            "value": "Nie dodano serwera"
           }
         }
       }
     },
-    "The repository has more files than Leyline reads in a workspace.": {
+    "The server’s copy has more files than Leyline reads in a workspace.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The repository has more files than Leyline reads in a workspace."
+            "value": "The server’s copy has more files than Leyline reads in a workspace."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Repozytorium ma więcej plików, niż Leyline czyta w obszarze roboczym."
+            "value": "Kopia na serwerze ma więcej plików, niż Leyline czyta w obszarze roboczym."
           }
         }
       }
     },
-    "The repository has no leyline.yml at its top, so it is not a Leyline workspace.": {
+    "There is no leyline.yml at the top of what the server holds, so it is not a Leyline workspace.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The repository has no leyline.yml at its top, so it is not a Leyline workspace."
+            "value": "There is no leyline.yml at the top of what the server holds, so it is not a Leyline workspace."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Repozytorium nie ma pliku leyline.yml na najwyższym poziomie, więc nie jest obszarem roboczym Leyline."
+            "value": "Na najwyższym poziomie tego, co jest na serwerze, nie ma pliku leyline.yml, więc nie jest to obszar roboczy Leyline."
           }
         }
       }
     },
-    "The repository’s files are larger in all than Leyline reads in a workspace.": {
+    "The server’s files are larger in all than Leyline reads in a workspace.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The repository’s files are larger in all than Leyline reads in a workspace."
+            "value": "The server’s files are larger in all than Leyline reads in a workspace."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pliki repozytorium są łącznie większe, niż Leyline czyta w obszarze roboczym."
+            "value": "Pliki na serwerze są łącznie większe, niż Leyline czyta w obszarze roboczym."
           }
         }
       }
     },
-    "The workspace is not a git repository yet": {
+    "The workspace has no history yet": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The workspace is not a git repository yet"
+            "value": "The workspace has no history yet"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Obszar roboczy nie jest jeszcze repozytorium git"
+            "value": "Obszar roboczy nie ma jeszcze historii"
           }
         }
       }
     },
-    "The workspace was not cloned": {
+    "The workspace was not downloaded": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The workspace was not cloned"
+            "value": "The workspace was not downloaded"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie sklonowano obszaru roboczego"
+            "value": "Nie pobrano obszaru roboczego"
           }
         }
       }
@@ -1089,34 +1089,34 @@
         }
       }
     },
-    "These files are not Leyline’s, so the first commit left them out: %@. Commit them with the commit sheet in the Git menu, or with another tool.": {
+    "These files are not Leyline’s, so the history left them out: %@. Add them with Sync › Add to History…, or with another tool.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These files are not Leyline’s, so the first commit left them out: %@. Commit them with the commit sheet in the Git menu, or with another tool."
+            "value": "These files are not Leyline’s, so the history left them out: %@. Add them with Sync › Add to History…, or with another tool."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Te pliki nie należą do Leyline, więc pierwszy commit je pominął: %@. Zrób ich commit arkuszem commitu w menu Git lub innym narzędziem."
+            "value": "Te pliki nie należą do Leyline, więc historia je pominęła: %@. Dodaj je przez Synchronizacja › Dodaj do historii… lub innym narzędziem."
           }
         }
       }
     },
-    "This repository has a remote already (%@). Leyline adds one and never changes it.": {
+    "This workspace has a server already (%@). Leyline adds one and never changes it.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This repository has a remote already (%@). Leyline adds one and never changes it."
+            "value": "This workspace has a server already (%@). Leyline adds one and never changes it."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "To repozytorium ma już remote (%@). Leyline dodaje jeden i nigdy go nie zmienia."
+            "value": "Ten obszar roboczy ma już serwer (%@). Leyline dodaje jeden i nigdy go nie zmienia."
           }
         }
       }
@@ -1153,34 +1153,34 @@
         }
       }
     },
-    "Use This Remote": {
+    "Use This Server": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use This Remote"
+            "value": "Use This Server"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Użyj tego remote"
+            "value": "Użyj tego serwera"
           }
         }
       }
     },
-    "Use this remote for the workspace?": {
+    "Use this server for the workspace?": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use this remote for the workspace?"
+            "value": "Use this server for the workspace?"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Użyć tego remote dla obszaru roboczego?"
+            "value": "Użyć tego serwera dla obszaru roboczego?"
           }
         }
       }
@@ -1201,18 +1201,18 @@
         }
       }
     },
-    "“%@” defines submodules. Leyline does not clone them; remove the file from the repository.": {
+    "“%@” defines submodules. Leyline does not get them; remove the file with another tool.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@” defines submodules. Leyline does not clone them; remove the file from the repository."
+            "value": "“%@” defines submodules. Leyline does not get them; remove the file with another tool."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@” definiuje submoduły. Leyline ich nie klonuje; usuń ten plik z repozytorium."
+            "value": "„%@” definiuje submoduły. Leyline ich nie pobiera; usuń ten plik innym narzędziem."
           }
         }
       }
@@ -1249,34 +1249,34 @@
         }
       }
     },
-    "“%@” is a submodule. Leyline does not clone submodules; remove it from the repository.": {
+    "“%@” is a submodule. Leyline does not get submodules; remove it with another tool.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@” is a submodule. Leyline does not clone submodules; remove it from the repository."
+            "value": "“%@” is a submodule. Leyline does not get submodules; remove it with another tool."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@” jest submodułem. Leyline nie klonuje submodułów; usuń go z repozytorium."
+            "value": "„%@” jest submodułem. Leyline nie pobiera submodułów; usuń go innym narzędziem."
           }
         }
       }
     },
-    "“%@” is a symbolic link. Leyline does not write links from a remote; replace it with a file in the repository.": {
+    "“%@” is a symbolic link. Leyline does not write links from a server; replace it with a file with another tool.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@” is a symbolic link. Leyline does not write links from a remote; replace it with a file in the repository."
+            "value": "“%@” is a symbolic link. Leyline does not write links from a server; replace it with a file with another tool."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@” jest dowiązaniem symbolicznym. Leyline nie zapisuje dowiązań z remote; zastąp je plikiem w repozytorium."
+            "value": "„%@” jest dowiązaniem symbolicznym. Leyline nie zapisuje dowiązań z serwera; zastąp je plikiem innym narzędziem."
           }
         }
       }
@@ -1361,66 +1361,66 @@
         }
       }
     },
-    "This workspace has no remote, so this folder holds the only copy. Move to Trash removes it.": {
+    "This workspace has no server, so this folder holds the only copy. Move to Trash removes it.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This workspace has no remote, so this folder holds the only copy. Move to Trash removes it."
+            "value": "This workspace has no server, so this folder holds the only copy. Move to Trash removes it."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten obszar roboczy nie ma remote, więc ten folder zawiera jedyną kopię. Przenieś do Kosza ją usuwa."
+            "value": "Ten obszar roboczy nie ma serwera, więc ten folder zawiera jedyną kopię. Przenieś do Kosza ją usuwa."
           }
         }
       }
     },
-    "Leyline could not tell whether this workspace has a remote. If it has none, this folder holds the only copy, and Move to Trash removes it.": {
+    "Leyline could not tell whether this workspace has a server. If it has none, this folder holds the only copy, and Move to Trash removes it.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline could not tell whether this workspace has a remote. If it has none, this folder holds the only copy, and Move to Trash removes it."
+            "value": "Leyline could not tell whether this workspace has a server. If it has none, this folder holds the only copy, and Move to Trash removes it."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leyline nie ustalił, czy ten obszar roboczy ma remote. Jeśli go nie ma, ten folder zawiera jedyną kopię, a Przenieś do Kosza ją usuwa."
+            "value": "Leyline nie ustalił, czy ten obszar roboczy ma serwer. Jeśli go nie ma, ten folder zawiera jedyną kopię, a Przenieś do Kosza ją usuwa."
           }
         }
       }
     },
-    "People who can read the remote get the workspace from it, and you push your changes there.": {
+    "People who can read the server get the workspace from it, and you send your changes there.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "People who can read the remote get the workspace from it, and you push your changes there."
+            "value": "People who can read the server get the workspace from it, and you send your changes there."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Osoby, które mogą czytać remote, dostaną z niego obszar roboczy, a ty wysyłasz tam swoje zmiany przez push."
+            "value": "Osoby, które mogą czytać serwer, dostaną z niego obszar roboczy, a ty wysyłasz tam swoje zmiany."
           }
         }
       }
     },
-    "Type the remote’s address first.": {
+    "Type the server’s address first.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Type the remote’s address first."
+            "value": "Type the server’s address first."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Najpierw wpisz adres remote."
+            "value": "Najpierw wpisz adres serwera."
           }
         }
       }
@@ -1825,18 +1825,18 @@
         }
       }
     },
-    "Type the remote’s address, as the team gave it to you: an SSH or HTTPS address.": {
+    "Type the server’s address, as the team gave it to you: an SSH or HTTPS address.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Type the remote’s address, as the team gave it to you: an SSH or HTTPS address."
+            "value": "Type the server’s address, as the team gave it to you: an SSH or HTTPS address."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wpisz adres remote, tak jak podał go zespół: adres SSH lub HTTPS."
+            "value": "Wpisz adres serwera, tak jak podał go zespół: adres SSH lub HTTPS."
           }
         }
       }

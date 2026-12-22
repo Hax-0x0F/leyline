@@ -10,10 +10,6 @@ import Testing
     /// Removed before matching: the other "remote".
     private static let other = #"remote desktop|%(\d\$)?(@|lld|d)"#
 
-    /// Catalogues that are not looked at: workspace creation, Join a Team
-    /// and removal have their own task (#124, the first launch).
-    private static let skipped: Set<String> = ["Workspaces"]
-
     /// Keys of Git.xcstrings. Each must still be there and still need it.
     private static let git: [(reason: String, keys: [String])] = [
         ("names the program git, which the person installs and chooses in Settings › Git", [
@@ -55,7 +51,7 @@ import Testing
         ]),
     ]
 
-    /// Keys of catalogues that the Sync menu's task did not change.
+    /// Keys of the other catalogues.
     private static let elsewhere: [String: (reason: String, keys: [String])] = [
         "Notes": ("More › Info, and notes' own messages about a repository; the first is an operation that another tool started and only it can finish", [
             "A git %@ is in progress in this workspace’s repository. Notes are not saved until it is finished or aborted with git.",
@@ -77,6 +73,12 @@ import Testing
             "The space is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once.",
         ]),
         "Problems": ("the check report's advice", ["archive_size_fix", "conflict_copy_fix", "conflict_copy_of_unknown_fix", "same_id_fix"]),
+        "Workspaces": ("names the program git that the person chooses in Settings › Git, or a .git or .gitignore name on disk", [
+            "Choose the git program first",
+            "Leyline keeps the history of a new workspace with git, and runs git only with the program you choose in Settings › Git.",
+            "Leyline started the history of this folder, but none of Leyline’s files can be added to it: a .gitignore file leaves them out, or they belong to another history inside this folder. Change that, then add them with another tool.",
+            "“%@” has a part named .git, which git keeps for itself.",
+        ]),
         "SingleFile": ("advice on what kind of workspace to use", [
             "Leyline compares every change made elsewhere and never overwrites a conflict it finds. When others use the same data, a git workspace is safer.",
         ]),
@@ -101,10 +103,10 @@ import Testing
             .filter { $0.pathExtension == "xcstrings" }
         #expect(catalogues.count > 8)
         let listed = Self.git.flatMap(\.keys)
+        let all = listed.map { "Git: \($0)" } + Self.elsewhere.flatMap { name, entry in entry.keys.map { "\(name): \($0)" } }
         var needed: Set<String> = []
         for url in catalogues {
             let name = url.deletingPathExtension().lastPathComponent
-            if Self.skipped.contains(name) { continue }
             let allowed = Set(name == "Git" ? listed : Self.elsewhere[name]?.keys ?? [])
             let json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
             for (key, entry) in json?["strings"] as? [String: [String: Any]] ?? [:] {
@@ -114,12 +116,12 @@ import Testing
                 let found = en.contains { Self.hasGitWord($0, Self.english) } || pl.contains { Self.hasGitWord($0, Self.polish) }
                 guard found else { continue }
                 if allowed.contains(key) {
-                    if name == "Git" { needed.insert(key) }
+                    needed.insert("\(name): \(key)")
                 } else {
                     Issue.record("\(name): \(key)")
                 }
             }
         }
-        #expect(Set(listed).subtracting(needed).sorted() == [], "listed, but gone or without a git word")
+        #expect(Set(all).subtracting(needed).sorted() == [], "listed, but gone or without a git word")
     }
 }

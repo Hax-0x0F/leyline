@@ -305,7 +305,7 @@ enum WorkspaceDebug {
             if let parent = panel.sheetParent { parent.endSheet(panel, returnCode: .cancel) } else { NSApp.stopModal(withCode: .cancel) }
             DebugBridge.log("new workspace panel cancelled", request: id)
         case "workspace-command":
-            // File › Rename Workspace…, Make It a Git Repository…, Add
+            // File › Rename Workspace…, Keep History…, Add
             // Remote… and Remove Workspace…, for the workspace in front.
             let selectors: [String: Selector] = [
                 "rename": #selector(AppDelegate.renameWorkspaceCommand(_:)),

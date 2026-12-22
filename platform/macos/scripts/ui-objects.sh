@@ -316,6 +316,7 @@ cp -R "$here/fixtures/example-workspace/." "$conflict/"
 "$here/scripts/ui-merge-repo.sh" "$conflict"
 # The chosen git says 2.54.0, which lacks the fix, and runs the real one; the
 # ssh reaches nothing.
+# shellcheck disable=SC2016 # the wrapper's own variables, not this script's
 printf '#!/bin/sh\nif [ "$1" = --version ]; then echo "git version 2.54.0"; exit 0; fi\nexec /usr/bin/git "$@"\n' >"$test_dir/git"
 printf '#!/bin/sh\nexit 255\n' >"$test_dir/no-ssh"
 chmod +x "$test_dir/git" "$test_dir/no-ssh"

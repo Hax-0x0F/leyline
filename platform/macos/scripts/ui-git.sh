@@ -196,6 +196,8 @@ command -v ssh-keygen >/dev/null || fail "ssh-keygen is not installed"
 sleep 1
 stop_app
 rm -rf "$test_dir"
+# Commits that an earlier run left waiting would come back for the new copy.
+defaults delete com.example.leyline.debug LeylineSavesNotCommitted >/dev/null 2>&1 || true
 mkdir -p "$test_dir/state"
 trap cleanup EXIT
 
@@ -511,10 +513,26 @@ n=$(lines)
 post git-pull >/dev/null
 go_on "$n"
 wait_log "$n" "git merge preview"
+# Another program changes a file of the merge: the sheet names it, Finish
+# stays closed, and Stop combining says that the change goes too.
+cp "$ws/$note" "$test_dir/note.left"
+printf 'fixed by hand\n' >>"$ws/$note"
+choice="$(merge_state | sed -n 's/.*choices=\["\([0-9]*\):.*/\1/p')"
+n=$(lines)
+post git-merge-pick "$choice" mine >/dev/null
+wait_log "$n" "git merge preview .*canFinish=false view=plan edited=\[\"$note\"\]"
+"$ui" ax tree 60 | grep -q "git.merge.edited" || fail "the sheet does not name the changed file"
+"$ui" snapshot git-merge-edited >/dev/null
+cp "$test_dir/note.left" "$ws/$note"
+n=$(lines)
+"$ui" ax press git.merge.checkAgain >/dev/null
+wait_log "$n" "git merge preview .*canFinish=true view=plan edited=\[\]"
+printf 'fixed by hand\n' >>"$ws/$note"
 n=$(lines)
 fire git-merge-abort
 wait_log "$n" 'alert shown title="Stop combining?" buttons=\["Cancel", "Stop Combining"\]'
 sleep 0.3
+"$ui" alert | grep -q "$note" || fail "the question does not say that the change is lost"
 "$ui" alert-press 1 >/dev/null
 go_on "$n"
 wait_log "$n" "git merge aborted"

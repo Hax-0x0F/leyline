@@ -19,7 +19,7 @@ import Testing
     }
 
     private func preview(canFinish: Bool) -> MergePreviewInfo {
-        MergePreviewInfo(missing: [], unfit: [], problems: [], results: [], canFinish: canFinish)
+        MergePreviewInfo(missing: [], unfit: [], problems: [], edited: [], results: [], canFinish: canFinish)
     }
 
     @Test func finishNeedsEveryChoiceAndAPreviewOfExactlyThoseChoices() {

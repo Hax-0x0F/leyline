@@ -138,14 +138,28 @@ final class MergeSheetModel {
         }
     }
 
-    /// `git merge --abort` after a confirmation: the choices are lost, no
-    /// change is. It is destructive and never the default.
+    /// Reads again after the person dealt with a file that another program
+    /// changed.
+    func checkAgain() {
+        guard !working else { return }
+        notice = nil
+        Task { await load() }
+    }
+
+    /// `git merge --abort` after a confirmation: the choices are lost, and
+    /// so is a change that another program made to a file of the merge; no
+    /// commit is. It is destructive and never the default.
     func abort() async {
         guard !working else { return }
+        // Read now: a file may have been changed since the sheet was.
+        await preview()
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = LG("Stop combining?")
         alert.informativeText = LG("The workspace goes back to how it was before you got the changes. What you chose here is lost. The changes from others stay on the server, and you can get them again.")
+        if let edited = state?.edited, !edited.isEmpty {
+            alert.informativeText += "\n\n" + LGf("A change that another program made to %@ is lost too. Copy it first.", GitText.list(edited))
+        }
         alert.addButton(withTitle: LG("Cancel")).keyEquivalent = "\u{1b}"
         let stop = alert.addButton(withTitle: LG("Stop Combining"))
         stop.keyEquivalent = ""
@@ -233,7 +247,7 @@ final class MergeSheetModel {
         if state.open > 0 { return LGf("%lld places to choose", Int64(state.open)) }
         if !state.byHand.isEmpty { return LGf("%lld files to choose by hand", Int64(state.byHand.count)) }
         if !state.previewIsCurrent { return LG("Checking the result…") }
-        if !state.unfit.isEmpty || !state.problems.isEmpty { return LG("The result cannot be saved yet") }
+        if !state.unfit.isEmpty || !state.problems.isEmpty || !state.edited.isEmpty { return LG("The result cannot be saved yet") }
         return LG("Ready to finish")
     }
 
@@ -243,7 +257,7 @@ final class MergeSheetModel {
         let choices = state.choices.map { "\($0.id):\($0.choice.place.name):\(state.picks[$0.id].map { "\($0)" } ?? "-")" }
         return "files=\(state.plan.files.map(\.path)) choices=\(choices) open=\(state.open) byHand=\(state.byHand) "
             + "combined=\(state.combined.map { $0.items.count }) unfit=\(state.unfit) problems=\(state.problems.count) "
-            + "current=\(state.previewIsCurrent) canFinish=\(state.canFinish) view=\(byHand == nil ? "plan" : "byHand")"
+            + "current=\(state.previewIsCurrent) canFinish=\(state.canFinish) view=\(byHand == nil ? "plan" : "byHand") edited=\(state.edited)"
     }
 }
 
@@ -309,6 +323,15 @@ struct MergeSheetView: View {
 
     @ViewBuilder
     private func problems(_ state: MergeSheetState) -> some View {
+        if !state.edited.isEmpty {
+            ForEach(state.edited, id: \.self) { path in
+                warning(LGf("Another program changed %1$@ (%2$@) while these changes waited, so Finish would write over it. Copy that change to another place first. Then undo it in the file and choose Check Again, or choose Stop Combining and get the changes again.", model.name(path), D(path)))
+                    .accessibilityIdentifier("git.merge.edited")
+            }
+            Button(LG("Check Again")) { model.checkAgain() }
+                .disabled(model.working)
+                .accessibilityIdentifier("git.merge.checkAgain")
+        }
         ForEach(state.unfit, id: \.self) { path in
             warning(LGf("These choices do not fit together in %@. Choose differently, for example keep the same side for every place there.", model.name(path)))
                 .accessibilityIdentifier("git.merge.unfit")

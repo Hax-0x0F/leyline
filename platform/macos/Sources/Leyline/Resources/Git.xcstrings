@@ -737,6 +737,22 @@
         }
       }
     },
+    "A change that another program made to %@ is lost too. Copy it first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A change that another program made to %@ is lost too. Copy it first."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiana, którą inny program wprowadził w %@, też przepadnie. Najpierw ją skopiuj."
+          }
+        }
+      }
+    },
     "A choice is still missing in %@.": {
       "localizations": {
         "en": {
@@ -1069,6 +1085,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "I jeszcze %lld."
+          }
+        }
+      }
+    },
+    "Another program changed %1$@ (%2$@) while these changes waited, so Finish would write over it. Copy that change to another place first. Then undo it in the file and choose Check Again, or choose Stop Combining and get the changes again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another program changed %1$@ (%2$@) while these changes waited, so Finish would write over it. Copy that change to another place first. Then undo it in the file and choose Check Again, or choose Stop Combining and get the changes again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inny program zmienił %1$@ (%2$@), gdy te zmiany czekały, więc zakończenie by to nadpisało. Najpierw skopiuj tę zmianę w inne miejsce. Potem cofnij ją w pliku i wybierz „Sprawdź ponownie” albo przerwij scalanie i pobierz zmiany jeszcze raz."
+          }
+        }
+      }
+    },
+    "Another program changed %@ while the changes waited, so nothing was saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another program changed %@ while the changes waited, so nothing was saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inny program zmienił %@, gdy zmiany czekały, więc nic nie zapisano."
           }
         }
       }
@@ -1581,6 +1629,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zmień…"
+          }
+        }
+      }
+    },
+    "Check Again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Again"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdź ponownie"
           }
         }
       }

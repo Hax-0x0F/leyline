@@ -59,6 +59,7 @@ enum GitText {
         case let .Unresolved(paths): LGf("These files still need your choice: %@.", list(paths))
         case let .ChoicesMissing(paths): LGf("A choice is still missing in %@.", list(paths))
         case let .ChoicesDoNotFit(paths): LGf("The choices in %@ do not fit together. Choose differently there.", list(paths))
+        case let .EditedElsewhere(paths): LGf("Another program changed %@ while the changes waited, so nothing was saved.", list(paths))
         case let .CheckFailed(problems): checkFailed(problems)
         case let .Changed(path): LGf("%@ changed since it was read. Read it again.", D(path))
         case .SheetOutOfDate: LG("Something changed since this was shown.")

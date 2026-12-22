@@ -94,6 +94,9 @@ public struct MergeSheetState: Sendable {
     /// The errors of Leyline's check on the merged files.
     public var problems: [MergeProblemInfo] { previewIsCurrent ? preview?.problems ?? [] : [] }
 
+    /// Files that another program changed while the merge waited.
+    public var edited: [String] { previewIsCurrent ? preview?.edited ?? [] : [] }
+
     /// What the preview makes of `path`.
     public func result(_ path: String) -> MergeResultInfo? {
         previewIsCurrent ? preview?.results.first { $0.path == path } : nil

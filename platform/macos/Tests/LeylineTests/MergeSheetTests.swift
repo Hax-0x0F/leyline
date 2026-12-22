@@ -83,6 +83,37 @@ extension NoteEditingTests {
         #expect(lab.text(Self.router).contains("7.25.0") && lab.text(Self.router).contains("Example router 2"))
     }
 
+    @Test func aFileThatAnotherProgramChangedIsNamedAndNotWrittenOver() async throws {
+        let (lab, workspace, model, sheet) = try await merging(
+            ours: { try edit($0, Self.router, "version: \"7.24.7\"", "version: \"7.25.0\"") },
+            theirs: { try edit($0, Self.router, "model: Example router", "model: Example router 2") })
+        defer { end(lab, workspace) }
+        #expect(sheet.state?.canFinish == true)
+        // Changed after the sheet read it, without `git add`.
+        let left = lab.text(Self.router)
+        try lab.write(Self.router, left + "# fixed by hand\n")
+        var alerts: [String] = []
+        Alerts.answer = { alerts.append($0.informativeText); return 0 }
+        await sheet.finish()
+        #expect(alerts.first?.contains(Self.router) == true)
+        #expect(lab.text(Self.router) == left + "# fixed by hand\n")
+        #expect(model.status?.merging == true)
+        #expect(sheet.state?.edited == [Self.router])
+        #expect(sheet.state?.canFinish == false)
+        #expect(sheet.status == LG("The result cannot be saved yet"))
+
+        // Stopping would drop the change too, and the question says so.
+        alerts = []
+        await sheet.abort()
+        #expect(alerts.first?.contains(LGf("A change that another program made to %@ is lost too. Copy it first.", Self.router)) == true)
+
+        // Undone in the other program, Check Again lets Finish run.
+        try lab.write(Self.router, left)
+        await sheet.load()
+        #expect(sheet.state?.edited == [])
+        #expect(sheet.state?.canFinish == true)
+    }
+
     @Test func aChoiceWaitsForThePersonAndNothingIsChosenForThem() async throws {
         let (lab, workspace, model, sheet) = try await merging(
             ours: { try edit($0, Self.router, "address: 192.0.2.1\n", "address: 192.0.2.7\n") },

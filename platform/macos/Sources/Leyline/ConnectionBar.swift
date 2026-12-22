@@ -24,6 +24,10 @@ final class ConnectionBar: NSView {
     /// The state never gets less room than this, so a very narrow bar grows
     /// taller instead of squeezing it to nothing.
     static let minimumStateWidth: CGFloat = 120
+    /// The address's font, kept for the life of the process. On macOS 27.2 a
+    /// measurement can raise after every holder of the system's monospaced
+    /// font released it (docs/testing.md). Not seen to happen in this bar.
+    static let addressFont = NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
 
     let icon = NSImageView()
     let stateLabel = NSTextField(wrappingLabelWithString: "")
@@ -72,8 +76,7 @@ final class ConnectionBar: NSView {
         ])
         let range = address.map { (text as NSString).range(of: $0) }
         if let range, range.location != NSNotFound {
-            styled.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
-                                range: range)
+            styled.addAttribute(.font, value: Self.addressFont, range: range)
         }
         targetLabel.attributedStringValue = styled
         targetLabel.setAccessibilityValue(target)

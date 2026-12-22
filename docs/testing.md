@@ -101,9 +101,14 @@ These are hypotheses, not checked:
 - CoreText or AppKit keeps something for a font that is gone. The cause inside
   macOS was not found.
 - In the app, the same can happen where the font is released and made again:
-  before this change when the last terminal tab closed and a new one opened,
-  and in the connection bar, which still measures a label with this font.
-  Neither was seen in the app.
+  before this change when the last terminal tab closed and a new one opened.
+  This was not seen in the app.
+
+The connection bar above a session measures a line with the address in this
+font. It now keeps the font for the life of the process, as a precaution:
+`barsMadeOneAfterAnotherMeasureTheirTargetLine` passed without that too, in 30
+of 30 runs of 10,000 bars each. A line that mixes this font with the system's
+text font did not raise in the program above either (5 runs of 100,000).
 
 ## RouterOS CHR
 

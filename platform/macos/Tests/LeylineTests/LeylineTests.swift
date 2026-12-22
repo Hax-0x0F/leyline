@@ -898,6 +898,23 @@ extension NoteEditingTests {
         #expect(TabItemView.closeMark(selected: false, hovering: true, edited: true) == .close)
     }
 
+    /// A bar made after the last one went still measures its target line:
+    /// each pool releases the bar and what its labels held (docs/testing.md).
+    /// This passed also before the bar kept its font, so it guards the case
+    /// and does not show that the kept font is needed.
+    @Test(arguments: ["1 min · 192.0.2.10 · SSH (ssh)", "192.0.2.10"])
+    func barsMadeOneAfterAnotherMeasureTheirTargetLine(target: String) {
+        var heights: Set<CGFloat> = []
+        for _ in 0..<5_000 {
+            autoreleasepool {
+                let bar = ConnectionBar(buttons: [])
+                bar.set(state: "Connected", target: target, address: "192.0.2.10")
+                _ = heights.insert(bar.fittingHeight(forWidth: 700))
+            }
+        }
+        #expect(heights.count == 1)
+    }
+
     @Test func theTextsKeepTheRoomTheIconAndButtonsLeave() {
         // A wide bar: 900 less 24 of insets, 16 of gaps and 316 of icon and buttons.
         #expect(ConnectionBar.textWidth(bar: 900, fixed: 316, gaps: 16, insets: 24) == CGFloat(544))

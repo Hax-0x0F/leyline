@@ -130,11 +130,19 @@ final class ProcedureFormModel {
 /// The form as a sheet's content.
 struct ProcedureFormView: View {
     @Bindable var model: ProcedureFormModel
+    /// A macOS sheet shows no window title, so the form says what it is for.
+    let title: String
     let cancel: () -> Void
     let save: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
+            Text(title)
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("procedure.heading")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding([.horizontal, .top], 20)
             Form {
                 if let notice = model.notice {
                     Text(notice).foregroundStyle(.secondary).accessibilityIdentifier("procedure.notice")
@@ -197,6 +205,8 @@ struct ProcedureFormView: View {
                 }
             }
             .formStyle(.grouped)
+            // One background for the heading and the form.
+            .scrollContentBackground(.hidden)
             .disabled(model.saving)
             Divider()
             HStack {
@@ -252,7 +262,7 @@ final class ProcedureSheet {
 
     /// Shows the sheet on `parent` and returns when it closes.
     func run(on parent: NSWindow?) async {
-        let host = NSHostingController(rootView: ProcedureFormView(model: model, cancel: { [weak self] in self?.close() }) { [weak self] in
+        let host = NSHostingController(rootView: ProcedureFormView(model: model, title: window.title, cancel: { [weak self] in self?.close() }) { [weak self] in
             guard let self else { return }
             Task { await self.save() }
         })

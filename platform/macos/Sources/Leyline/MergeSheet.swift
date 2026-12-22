@@ -350,21 +350,25 @@ struct MergeSheetView: View {
     private func version(_ title: String, _ text: String?, missing: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.callout.weight(.medium))
-            box(text, missing: missing, height: 84)
+            box(text, missing: missing, height: 150)
         }
         .accessibilityElement(children: .combine)
     }
 
     private func box(_ text: String?, missing: String, height: CGFloat) -> some View {
-        ScrollView([.vertical, .horizontal]) {
+        // Long lines wrap, so the difference is in sight without scrolling
+        // sideways in each of the three boxes.
+        ScrollView {
             Group {
                 if let text {
                     Text(SafeText.block(text)).font(.body.monospaced()).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text(missing).foregroundStyle(.secondary)
                 }
             }
             .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .frame(height: height)

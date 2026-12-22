@@ -5,7 +5,7 @@ description: Use at the end of an interface milestone on an Apple platform, or w
 
 # Checking an Apple interface
 
-Run the checks in this order. For a reported problem, stop at the first that explains it; at the end of a
+Run the checks in this order. For a reported problem, stop at the first that explains it. At the end of a
 milestone, run 4 and 5 as well. The loops run in test code,
 not in the model: the model reads only the short reports.
 
@@ -17,6 +17,9 @@ not in the model: the model reads only the short reports.
 | 4. User journey from zero | dead ends and confusion a new user meets between screens | one shot per step, once per milestone |
 | 5. Design review | how the screens and journeys look | 15,000 to 25,000 tokens, once per milestone |
 
+For a Mac app, run `python3 -I .baseline/mac.py ready` first. If it fails, tell the user the reason and report the
+checks as skipped. Start each scripted run with `mac.py lock <command>`, because all agents share one screen.
+
 ## 1. Layout stability test
 
 1. Copy [LayoutRecorder.swift](LayoutRecorder.swift) into the UI test target once.
@@ -26,12 +29,12 @@ not in the model: the model reads only the short reports.
 3. Run only those tests, with output to a file, then:
    `python3 -I .baseline/layout_diff.py <test log>`
 4. Each line names the screen, the step and what moved, appeared, vanished or lost the typed text. The
-   tolerance is 2 pt; pass `--tolerance` for screens that animate on purpose.
+   tolerance is 2 pt. Pass `--tolerance` for screens that animate on purpose.
 
 Keep the tests: they are the regression check for the fixes.
 
 On macOS, XCUITest brings the app to the front and types with the real keyboard, so whatever the user is
-typing into gets it. Run those tests only when the user says the Mac is free; until then, check typing
+typing into gets it. Run those tests only when the user says the Mac is free. Until then, check typing
 through `mac.py set` with growing prefixes of the value, and a `mac.py shot` after each.
 
 ## 2. Motion strip
@@ -54,12 +57,12 @@ python3 -I .baseline/mac.py record stop <pid> <task>-<step>
 python3 -I .baseline/sim.py strip work/screens/<task>-<step>.mov --frames 9
 ```
 
-Read the strip once. A short interaction (one keystroke, one swipe) needs 9 frames; a longer one 12.
+Read the strip once. A short interaction (one keystroke, one swipe) needs 9 frames, a longer one 12.
 
 ## 3. Hitch count
 
 For stutter while scrolling, record the Animation Hitches template with `xctrace` (the `xctrace` skill of
-the `xcode` plugin) on a real device; for a Mac app, attach to the process `mac.py launch` started
+the `xcode` plugin) on a real device. For a Mac app, attach to the process `mac.py launch` started
 (`--attach <pid>`) so the app stays in the background. Export only the hitches table and let a script print
 the count and the longest hitch. Never read the raw export: it is large. Not yet verified in this baseline.
 
@@ -72,7 +75,7 @@ milestone if it is missing.
 
 1. Start from zero with synthetic data. Simulator: `sim.py install` removes the app and its data first. Mac:
    a debug launch argument points the app at an empty defaults suite and data folder
-   (`mac.py launch <app> -defaultsSuite journey-<n>`); never delete the user's own defaults.
+   (`mac.py launch <app> -defaultsSuite journey-<n>`). Never delete the user's own defaults.
 2. Walk each journey only through what is on screen, as a person who has never seen the app. Take a shot
    at every step (`sim.py shot` or `mac.py shot`), named `<journey>-<step>`.
 3. At each step answer three questions: does a new person know what they see, what to do next, and why
@@ -85,7 +88,7 @@ Pass the shots in order, with the goal of each step, to the `design-review` agen
 ## 5. Design review
 
 Shots of every screen in light and dark appearance, with the longest strings and the largest text size
-(`sim.py shot <name> --px 1600`, or `mac.py shot <pid> <name> --px 1600` for a Mac app; on tvOS each focus
+(`sim.py shot <name> --px 1600`, or `mac.py shot <pid> <name> --px 1600` for a Mac app, and on tvOS each focus
 state). A single view can be shot without running the app: `RenderPreview` of the `xcode` plugin renders a
 `#Preview`, also on "My Mac", in any locale the project has. Then the `design-review` agent.
 

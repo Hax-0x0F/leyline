@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Test the IPv4 and MAC rules of check_repo.py."""
+"""Test the email, IPv4 and MAC rules of check_repo.py."""
 
 import sys
 import unittest
@@ -14,6 +14,14 @@ PROBLEM = "IPv4 address outside the documentation ranges"
 # Joined here, so that the repo check does not find them in this file.
 ADDRESS = ".".join(["10", "20", "30", "40"])
 VERSION = ".".join(["1", "8", "1", "3"])
+
+
+class VendoredTest(unittest.TestCase):
+    def test_only_the_email_rule_is_left_out(self):
+        email = "someone" + "@" + "mail.test"
+        self.assertEqual(line_problems(email), ["email address outside the example domains"])
+        self.assertEqual(line_problems(email, vendored=True), [])
+        self.assertEqual(line_problems(f"address={ADDRESS}", vendored=True), [PROBLEM])
 
 
 class IPv4Test(unittest.TestCase):

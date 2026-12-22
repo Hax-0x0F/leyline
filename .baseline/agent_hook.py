@@ -30,11 +30,7 @@ ROOT = common.ROOT
 
 
 def session_start(agent="claude"):
-    try:
-        hooks = common.git("config", "--get", "core.hooksPath", cwd=ROOT).strip()
-    except subprocess.CalledProcessError:
-        hooks = ""
-    if hooks != ".githooks":
+    if not common.hooks_on(ROOT):
         print("Baseline: Git hooks are off in this clone. Ask the user to run: git config core.hooksPath .githooks")
     missing = missing_requirements(agent)
     if missing:
@@ -142,6 +138,11 @@ def protected_problem(rel, command=None):
     return None
 
 
+def ignored(rel):
+    """Git ignores the file: a report in a build folder or a private note, not a doc of the repo."""
+    return subprocess.run(["git", "check-ignore", "-q", "--", rel], cwd=ROOT, capture_output=True).returncode == 0
+
+
 def problems_for(rel, path, command=None):
     """Problems with one changed file, for the agent that changed it."""
     if rel == ".baseline.json":
@@ -156,7 +157,7 @@ def problems_for(rel, path, command=None):
         run = subprocess.run([sys.executable, "-I", str(HERE / "check_repo.py"), "--managed"],
                              capture_output=True, text=True, cwd=ROOT)
         problems += [l for l in run.stdout.splitlines() if l.startswith("AGENTS.md")]
-    if rel.endswith(".md") and path.exists():
+    if rel.endswith(".md") and path.exists() and not ignored(rel):
         run = subprocess.run([sys.executable, "-I", str(HERE / "docs_lint.py"), str(path)],
                              capture_output=True, text=True, cwd=ROOT)
         problems += run.stdout.splitlines()
@@ -333,6 +334,10 @@ def context_tokens(transcript):
         except ValueError:
             continue
         if usage:
+            # A turn with several model calls (an advisor, for example) records their sum. The last call to
+            # the main model has the size of the context.
+            calls = [i for i in usage.get("iterations") or [] if isinstance(i, dict) and i.get("type") == "message"]
+            usage = calls[-1] if calls else usage
             return sum(usage.get(k) or 0 for k in
                        ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
     return 0
@@ -484,9 +489,53 @@ PREFIXES = {"sudo", "env", "time", "exec", "nohup", "command", "builtin"}
 GUI_APPS = re.compile(r"DeviceHub|Device Hub|Simulator|Xcode", re.I)
 
 
+HEREDOC = re.compile(r"(?<!<)<<-?[ \t]*(['\"]?)([A-Za-z_]\w*)\1")
+# Programs that run the text they get, as an argument or on stdin.
+RUNNERS = {"sh", "bash", "zsh", "dash", "ksh", "eval", "source", ".", "su", "ssh", "sshpass", "adb", "docker", "podman",
+           "kubectl", "lxc", "pct", "chroot", "nsenter", "xargs", "timeout", "watch", "parallel", "expect", "script",
+           "screen", "tmux", "herdr", "minicom", "picocom", "tio", "nc", "telnet"}
+INTERPRETERS = re.compile(r"(?:python|perl|ruby|node)[\d.]*")
+CALLS_OUT = re.compile(r"\b(?:subprocess|os\.system|popen|pexpect|paramiko|serial|child_process|system|exec)\b", re.I)
+
+
+def runs_text(prog, text):
+    """The program can run a command that `text` holds."""
+    return prog in RUNNERS or prog.endswith(".sh") or bool(INTERPRETERS.fullmatch(prog) and CALLS_OUT.search(text))
+
+
+def mask(command):
+    return QUOTED.sub(lambda m: m.group(0)[0] + "_" * (len(m.group(0)) - 2) + m.group(0)[-1], command)
+
+
+def without_heredocs(command):
+    """The command without heredoc bodies that are only data. A body stays when a program in the command can run it."""
+    lines, kept, bodies, i = command.split("\n"), [], [], 0
+    while i < len(lines):
+        kept.append(lines[i])
+        docs = list(HEREDOC.finditer(lines[i]))
+        i += 1
+        for m in docs:
+            end = next((n for n in range(i, len(lines)) if lines[n].strip() == m.group(2)), None)
+            if end is None:
+                return command
+            body = "\n".join(lines[i:end])
+            if not m.group(1) and re.search(r"\$\(|`", body):
+                return command  # the shell runs the substitutions in an unquoted heredoc
+            bodies.append(body)
+            i = end + 1
+    rest = "\n".join(kept)
+    if any(runs_text(prog, "\n".join(bodies)) for prog, _, _ in simple_commands(rest)):
+        return command
+    return rest
+
+
 def commands(command):
-    """(program, words outside quotes, the command as written) for each simple command."""
-    masked = QUOTED.sub(lambda m: m.group(0)[0] + "_" * (len(m.group(0)) - 2) + m.group(0)[-1], command)
+    """(program, words outside quotes, the command as written) for each simple command, without heredoc data."""
+    return simple_commands(without_heredocs(command) if "<<" in command else command)
+
+
+def simple_commands(command):
+    masked = mask(command)
     start = 0
     for m in list(SEPARATOR.finditer(masked)) + [None]:
         end = m.start() if m else len(masked)
@@ -520,7 +569,7 @@ def gui_problem(command):
 
 # device profile: writes to flash, NAND or the bootloader environment are typed by the user with `!`.
 DEVICE_WRITES = [
-    r"\bdd\b[^|;&]*\bof=/dev/",
+    r"\bdd\b[^|;&]*\bof=['\"]?/dev/",
     r"\bflashrom\b[^|;&]*\s(?:-w|--write|-E|--erase)\b",
     r"\b(?:nandwrite|flash_erase|flash_eraseall|flashcp|ubiformat)\b",
     r"\b(?:mtd|mtd_debug)\s+(?:write|erase)\b",
@@ -533,12 +582,14 @@ QUIET = {"git", "gh", "tea", "echo", "printf", "grep", "egrep", "rg", "cat", "le
 
 
 def device_problem(command, cfg):
-    """Why the device hook refuses a shell command, or None. Text that only mentions a write passes."""
+    """Why the device hook refuses a shell command, or None. Quoted text passes, unless the program can run it."""
     patterns = DEVICE_WRITES + list(cfg.get("device_write") or [])
     for prog, _, raw in commands(command):
         if prog in QUIET:
             continue
-        if any(re.search(p, raw) for p in patterns):
+        quoted = [] if runs_text(prog, raw) else [m.span() for m in QUOTED.finditer(raw)]
+        starts = [m.start() for p in patterns for m in re.finditer(p, raw)]
+        if any(not any(a < s < b for a, b in quoted) for s in starts):
             return ("This writes to the device. Prepare it, show the user the exact command and the backup it relies "
                     "on, and let the user run it with `!`; then read the result back from the device.")
     return None

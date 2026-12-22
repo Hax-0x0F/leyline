@@ -1,11 +1,11 @@
 ---
 name: write-docs
-description: Use when writing or reworking prose in the repo for people to read (a README, an ADR, a finding, the roadmap or a page in docs/). Covers naming the reader and their question, putting the answer first, one need per file, examples, the humanizer pass and a test with a fresh reader. Not for AGENTS.md rules, commit messages or text sent as the user.
+description: Use when writing or reworking prose for people in the repo: a README, ADR, finding, roadmap or page in docs/. Covers the reader's question, answer first, the humanizer or asd-ste100 pass and a fresh-reader test. Not for AGENTS.md rules or text sent as the user.
 ---
 
 # Writing docs people can read
 
-The linter in `.baseline/docs_lint.py` already checks length, filler words, dashes and broken links. This skill
+The linter in `.baseline/docs_lint.py` already checks length, filler words, dashes, semicolons and broken links. This skill
 covers what a linter cannot see: whether the text answers the reader's question, and how fast.
 
 ## 1. Name the reader and the question
@@ -34,7 +34,7 @@ Each file serves one of these needs, after Diátaxis:
 | Look something up | lists and tables that match the structure of the code | the component README, the glossary |
 | Understand why | prose with the reasons and the options that lost | an ADR, a finding |
 
-When a file starts to serve two needs, split it and link the parts. Do not repeat a fact that has a home; link it.
+When a file starts to serve two needs, split it and link the parts. Do not repeat a fact that has a home. Link it.
 
 ## 4. Write for someone who was not there
 
@@ -49,10 +49,19 @@ When a file starts to serve two needs, split it and link the parts. Do not repea
 - Use the glossary terms. A new term goes into the glossary first.
 - Put the most important item first in every list and section.
 
-## 5. Remove AI patterns
+## 5. Pass the draft through a style skill
 
-Apply the `humanizer` skill to the draft in embedded mode. Then run `scripts/check.sh` or
-`python3 -I .baseline/docs_lint.py FILE` and fix what it reports.
+Pick the skill by the need from step 3:
+
+- Do a task: the `asd-ste100` skill, Strict mode for the steps and STE-flavored for the text around them. The
+  reader follows the steps and cannot ask what a sentence meant.
+- Look something up: `asd-ste100`, STE-flavored.
+- Understand why: the `humanizer` skill in embedded mode. Strict STE would flatten the reasons into a manual.
+
+Keep the strength of every claim in both skills. "May have failed" stays "may have failed". A rewrite adds no
+cause, frequency or mechanism that the draft did not state.
+
+Then run `scripts/check.sh` or `python3 -I .baseline/docs_lint.py FILE` and fix what it reports.
 
 ## 6. Test with a fresh reader
 

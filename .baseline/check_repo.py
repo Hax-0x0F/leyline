@@ -146,6 +146,7 @@ def check_content(files, cfg, tracked=None):
         if text is None:
             continue
         lines = text.splitlines()
+        vendored = common.vendored(path)
         for n, line in enumerate(lines, 1):
             low = line.lower()
             m = HOME_PATH.search(line)
@@ -164,7 +165,8 @@ def check_content(files, cfg, tracked=None):
             if cfg["ban_lesson_refs"] and LESSON_REF.search(line):
                 out.append(f"{rel}:{n}: numbered lesson; link a finding by its anchor instead")
             if level == "public":
-                for m in EMAIL.finditer(line):
+                # A vendored file keeps upstream test data, such as sample addresses. Neutral terms above still apply.
+                for m in [] if vendored else EMAIL.finditer(line):
                     if m.group(1) != "git" and not EMAIL_OK.search(m.group(2).lower()):
                         out.append(f"{rel}:{n}: email address in a public repo")
                 if PRIVATE_IP.search(line):
@@ -404,7 +406,7 @@ def check_glossary(files, cfg):
         if is_glossary(rel) or rel.startswith(common.MANAGED_DIRS):
             continue
         path = ROOT / rel
-        if (path.parent / "VENDORED").exists():
+        if common.vendored(path):
             continue
         if rel.endswith(".md"):
             if not common.selected(rel, cfg["glossary_paths"]):

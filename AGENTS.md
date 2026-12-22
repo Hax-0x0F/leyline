@@ -7,15 +7,15 @@
 **Guiding principle:** one user and a team are equal [reference scenarios](docs/features.md#reference-scenarios). A feature for one needs a reason. All but the AI features work without a model.
 
 - Herdr prefix: `ley`.
-- CI: one workflow, `check.yml`; its macOS job keeps its `runs-on` and tool steps ([ADR 0022](docs/adr/0022-ci-and-merge-flow.md)).
+- CI: one workflow, `check.yml`. Its macOS job keeps its `runs-on` and tool steps ([ADR 0022](docs/adr/0022-ci-and-merge-flow.md)).
 - Version: `VERSION`, `core/Cargo.toml` and `platform/macos/run.sh` (`Info.plist`). Application ID and signing: [README](platform/macos/README.md#signing).
 - Interface strings are EN and PL. A conversation with a model is a **thread** (PL *wątek*), never a task. While a term in `docs/glossary.yml` is `undecided`, use the EN term.
-- UI: skill `leyline-ui-macos` for macOS; the [GNOME HIG](https://developer.gnome.org/hig) and [KDE HIG](https://develop.kde.org/hig).
+- UI: skill `leyline-ui-macos` for macOS, the [GNOME HIG](https://developer.gnome.org/hig) and [KDE HIG](https://develop.kde.org/hig).
 - MikroTik: <https://manual.mikrotik.com> (`llms.txt`, `.md` pages) is canonical, not `help.` or `wiki.`
 
 ## Scope test
 
-**Leyline knows what happened in connections; a task tracker knows why, and who is responsible.** A manual connection manager comes first; every addition is optional.
+**Leyline knows what happened in connections. A task tracker knows why, and who is responsible.** A manual connection manager comes first. Every addition is optional.
 
 A feature outside the core (connections, their knowledge, Claude's help with them) must come directly from work on a connection, use data the other tool lacks, and need more than sending the result there. **If it fails one, tell the user instead of adding it.** Out of scope: boards, sprints, assigning tasks, schedules, invoices, performance reports, full timesheets, a wiki, mail and chat.
 
@@ -32,7 +32,7 @@ Limits: [threat model](docs/threat-model.md). Never call best-effort redaction, 
 
 - Write for any user: no organisation's names, tools or processes. Examples: `example.com`, documentation IP ranges, made-up UUIDs.
 - Never read vaults, keychains, `~/.ssh` or real workspaces. No live devices without the responsible person's consent.
-- Other connection managers: behaviour only (UI, docs, scripting dictionary, synthetic exports); never decompile one or use its name or assets.
+- Other connection managers: behaviour only (UI, docs, scripting dictionary, synthetic exports). Never decompile one or use its name or assets.
 - No shared-data field holds a command, executable path, secret value or access-widening policy. Exception: an encrypted `.leyline` file's recipients ([ADR 0024](docs/adr/0024-encrypted-leyline-files.md)).
 - A schema change needs a valid example, an invalid one per new rule, and an update to `docs/data-model.md`.
 
@@ -67,7 +67,7 @@ Look a term up with `python3 -I .baseline/check_repo.py --term <word>`.
 | A finding about an area | `docs/findings/<area>.md`: one heading per finding, with evidence and confidence |
 | A procedure an agent repeats | a skill in `.claude/skills/` |
 
-- A change updates its docs in the same commit. Delete a doc that stops being true; Git keeps the history.
+- A change updates its docs in the same commit. Delete a doc that stops being true. Git keeps the history.
 - An ADR with status `proposed` is not a decision. Only the user accepts it.
 
 ### Writing
@@ -85,23 +85,23 @@ Look a term up with `python3 -I .baseline/check_repo.py --term <word>`.
 
 ### Git
 
-- Conventional Commits, imperative, at most 72 characters; the commit-msg hook checks them.
-- No AI attribution in commits, pull requests or files: no co-author trailers, footers or session links; the hooks check it.
-- Trunk-based: `main` is always green. Short branches `feat/…`, `fix/…`, `docs/…`; squash or rebase, no merge commits.
+- Conventional Commits, imperative, at most 72 characters. The commit-msg hook checks them.
+- No AI attribution in commits, pull requests or files: no co-author trailers, footers or session links. The hooks check it.
+- Trunk-based: `main` is always green. Short branches `feat/…`, `fix/…`, `docs/…`. Squash or rebase, no merge commits.
 - Commit only on your task's branch. Push, merge, tag or release only when the user asks.
 
 ### Checks
 
 - `scripts/check.sh` runs every check, locally and in CI. Run narrow tests while you work, `--fast` before each commit and the full check before your last commit.
-- Fix what a check finds. Do not turn a rule off; an exception carries its reason next to it.
+- Fix what a check finds. Do not turn a rule off. An exception carries its reason next to it.
 - After three failed attempts to fix the same check, stop and report what you tried: the approach is probably wrong.
-- Build warnings are bugs: fix them in the change that adds them. Never skip a flaky test, slow it with sleeps or retry it until it passes; find the cause, or delete the test and say why in the commit body.
+- Build warnings are bugs: fix them in the change that adds them. Never skip a flaky test, slow it with sleeps or retry it until it passes. Find the cause, or delete the test and say why in the commit body.
 
 ### Sessions and handoff
 
 - Work whose output you need only as a summary goes to a subagent: `Explore` (haiku) for searches, logs and test output.
 
-`handoff/` in the main checkout holds private notes between sessions; Git ignores it. `HANDOFF.md` holds state, agreements and next steps, `lab.md` local test data and hosts. Older entries move to `log-YYYY-MM-DD.md`. Check live state before acting on a note. No secrets, even here.
+`handoff/` in the main checkout holds private notes between sessions. Git ignores it. `HANDOFF.md` holds state, agreements and next steps, `lab.md` local test data and hosts. Older entries move to `log-YYYY-MM-DD.md`. Check live state before acting on a note. No secrets, even here.
 
 ### Parallel work
 
@@ -112,7 +112,7 @@ Each task runs in its own Git worktree, with its own agent and branch. Load the 
 - Worktree labels and agent names are `<prefix>-<task>`. Touch only this project's workspaces and agents.
 - New work gets a new agent and brief, not a prompt to a finished session.
 - Without herdr the roles stay the same: the user starts a separate session in a new `git worktree`.
-- Real secrets (user vaults, keychain items, passwords, sudo) never enter panes; test vaults and lab credentials may.
+- Real secrets (user vaults, keychain items, passwords, sudo) never enter panes. Test vaults and lab credentials may.
 
 ### Application
 
@@ -120,18 +120,18 @@ Each task runs in its own Git worktree, with its own agent and branch. Load the 
 - Signing, notarization and distribution wait until the user plans a release. Then their scripts stop at the step that needs a certificate or a store account, with exit code 3.
 - Every entitlement, permission or security exception carries its reason in a comment or doc.
 - Only `scripts/release.sh` on `main` writes versions (SemVer, annotated tags `vX.Y.Z`, `0.y.z` until 1.0) and `CHANGELOG.md`. Task branches never touch them.
-- The application never downloads its own code at run time. Every download in a build or setup script is pinned by SHA-256 and verified before use; a pin changes only on purpose.
+- The application never downloads its own code at run time. Every download in a build or setup script is pinned by SHA-256 and verified before use. A pin changes only on purpose.
 - Bundled third-party code and its licence are listed in one place, and a test keeps that list in step with what ships.
 - A change to behaviour is done when the `verify` skill has run it in the app and reported what it saw. Passing tests alone do not show that a feature works.
 
 ### Apple platforms
 
 - User interface work follows Apple's Human Interface Guidelines through the `apple-hig` skill. Name the guideline you applied.
-- Drive simulators with the `xcode` plugin. When Xcode asks for permission, ask the user to allow it; never work around it.
+- Drive simulators with the `xcode` plugin. When Xcode asks for permission, ask the user to allow it. Never work around it.
 - GUI checks never take the user's screen, mouse or keyboard: simulators through `.baseline/sim.py` or the `sim-driver` agent, Mac apps through `.baseline/mac.py`. In Claude Code a hook refuses the rest.
-- Debug builds carry the `app-feedback` reporter; read the user's bug reports with `.baseline/feedback.py`, not from memory of the chat.
+- Debug builds carry the `app-feedback` reporter. Read the user's bug reports with `.baseline/feedback.py`, not from memory of the chat.
 - An interface milestone is done only after the `apple-ui-check` skill, journeys from zero and design review included, ran on it. A brief for interface work names the journeys it touches. A check not run is reported as skipped, never as passed.
-- The team ID stays in an ignored local xcconfig; `-allowProvisioningUpdates` and device registration wait for the user's OK.
+- The team ID stays in an ignored local xcconfig. `-allowProvisioningUpdates` and device registration wait for the user's OK.
 
 ### Hosting: GitHub repository
 

@@ -37,9 +37,16 @@ FLUFF = [
     "setting the stage", "here's what you need to know", "without further ado", "here's the thing",
     "nestled", "breathtaking", "groundbreaking", "i hope this helps", "great question",
     "let me know if", "you're absolutely right",
+    # Marketing words and soft phrasal verbs from ASD-STE100 (the asd-ste100 skill)
+    "effortless", "effortlessly", "blazing-fast", "blazing fast", "world-class", "state-of-the-art",
+    "game-changing", "spin up", "spins up", "spun up", "reach out", "reached out", "kick off", "kicks off",
+    "kicked off", "circle back", "touch base",
 ]
 # Em and en dashes as connectors (humanizer section 8): use a period, comma, colon or parentheses.
 DASH = re.compile("[\u2014\u2013]")
+# A verb that only carries an action noun (ASD-STE100 rule 3.7): "perform an analysis" means "analyze".
+NOMINALIZATION = re.compile(r"\b(?:perform(?:s|ed|ing)?|conduct(?:s|ed|ing)?|carr(?:y|ies|ied|ying) out)\s+"
+                            r"(?:a|an|the)\s+\w+(?:tion|sion|ment|ance|ence|ysis)\b", re.I)
 PROFANITY = ["fuck", "shit", "crap", "damn", "wtf", "kurw", "chuj", "gówn", "pierdol", "jeb"]
 EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿⭐✅❌]")
 POLISH = re.compile("[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]")
@@ -170,6 +177,10 @@ def lint(path, cfg, fluff_re, linked_from_index):
             err(n, "emoji")
         if not table and DASH.search(prose):
             err(n, "em or en dash; use a period, comma, colon or parentheses")
+        if not table and ";" in re.sub(r"&#?\w+;", "", prose):
+            err(n, "semicolon. Write two sentences")
+        for m in NOMINALIZATION.finditer(prose):
+            err(n, f"action hidden in a noun: '{m.group(0)}'. Use the verb")
         if "!" in re.sub(r"!\[", "", prose):
             err(n, "exclamation mark")
         if not polish_ok and POLISH.search(prose):
@@ -241,7 +252,7 @@ def main(argv):
         if path.suffix != ".md" or not path.exists() or not path.is_relative_to(ROOT):
             continue
         rel = path.relative_to(ROOT).as_posix()
-        if common.matches(rel, skip) or (path.parent / "VENDORED").exists():
+        if common.matches(rel, skip) or common.vendored(path):
             continue
         problems += lint(path, cfg, fluff_re, indexed.get(rel))
     for p in problems:

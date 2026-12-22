@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Drive a Mac app without taking the user's screen, mouse or keyboard.
 
+  mac.py ready                      # can this session drive a GUI: console, screen lock, permissions
+  mac.py lock [--wait S] CMD...     # run CMD while no other agent on this Mac uses the GUI
   mac.py launch PATH [ARG...]       # start an .app or a binary in the background; prints its PID
   mac.py windows PID                # the app's windows: id, title, on screen or not
   mac.py tree PID [--depth N]       # its accessibility tree as text: role, label, value
@@ -15,6 +17,7 @@ events, so whatever the user is typing into stays untouched. Each command warns 
 the foreground. Needs Accessibility and Screen Recording for the terminal that runs it.
 """
 import ctypes
+import fcntl
 import os
 import plistlib
 import shutil
@@ -64,6 +67,8 @@ class AX:
             (ax, "AXUIElementPerformAction", ctypes.c_int, [vp, vp]),
             (ax, "AXUIElementGetPid", ctypes.c_int, [vp, ctypes.POINTER(ctypes.c_int)]),
             (cg, "CGWindowListCopyWindowInfo", vp, [ctypes.c_uint32, ctypes.c_uint32]),
+            (cg, "CGSessionCopyCurrentDictionary", vp, []),
+            (cg, "CGPreflightScreenCaptureAccess", ctypes.c_bool, []),
         ]:
             fn = getattr(lib, name)
             fn.restype, fn.argtypes = res, args
@@ -126,6 +131,14 @@ class AX:
         if focused and self.ax.AXUIElementGetPid(focused, ctypes.byref(pid)) == 0:
             return pid.value
         return None
+
+    def session(self):
+        """(this login session is on the console, its screen is locked), from the window server."""
+        ref = self.cg.CGSessionCopyCurrentDictionary()
+        if not ref:  # no window server: an SSH login, or nobody is logged in
+            return False, False
+        field = lambda key: bool(self.py(self.cf.CFDictionaryGetValue(ref, self.s(key))))  # noqa: E731
+        return field("kCGSSessionOnConsoleKey"), field("CGSSessionScreenIsLocked")
 
     def windows(self, pid):
         """Normal windows (layer 0) of a process, from the window server."""
@@ -207,6 +220,77 @@ def launch(argv):
     print(pid)
     guard(ax, pid, before)
     return 0
+
+
+def screen_problems(ax):
+    """Why no window can be driven or captured now. Only the user can change it."""
+    on_console, locked = ax.session()
+    if not on_console:
+        return ["This login session is not on the console. Ask the user to log in as this account at the Mac."]
+    if locked:
+        return ["The screen is locked. Ask the user to unlock it. caffeinate does not prevent the lock."]
+    return []
+
+
+def ready(argv):
+    if argv:
+        sys.exit("usage: mac.py ready")
+    if sys.platform != "darwin":
+        sys.exit("mac.py runs on macOS only")
+    ax = AX()
+    problems = screen_problems(ax)
+    settings = "Ask the user to allow the terminal in System Settings > Privacy & Security >"
+    if not ax.ax.AXIsProcessTrusted():
+        problems.append(f"No Accessibility access. {settings} Accessibility.")
+    if not ax.cg.CGPreflightScreenCaptureAccess():
+        problems.append(f"No Screen Recording access. {settings} Screen & System Audio Recording.")
+    for p in problems:
+        print(f"FAIL  {p}")
+    if problems:
+        print("Do not run GUI checks. Report them as skipped, with this reason.")
+        return 1
+    print("ready: this session can drive and capture Mac apps")
+    return 0
+
+
+def lock(argv):
+    """One GUI run at a time for this account. The lock ends with this process, also after a crash."""
+    wait = 3600
+    if argv[:1] == ["--wait"] and len(argv) > 1 and argv[1].isdigit():
+        wait, argv = int(argv[1]), argv[2:]
+    if not argv or argv[0].startswith("-"):
+        sys.exit("usage: mac.py lock [--wait SECONDS] CMD [ARG...]")
+    path = os.environ.get("BASELINE_GUI_LOCK") or f"/tmp/baseline-gui-{os.getuid()}.lock"
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    end, told = time.monotonic() + wait, False
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            holder = os.pread(fd, 500, 0).decode("utf-8", "replace").strip() or "another process"
+            if time.monotonic() >= end:
+                sys.exit(f"The GUI is still in use after {wait} s by {holder}. The command did not run.")
+            if not told:
+                print(f"waiting for the GUI, in use by {holder}", file=sys.stderr, flush=True)
+                told = True
+            time.sleep(1)
+    os.ftruncate(fd, 0)
+    os.pwrite(fd, f"process {os.getpid()} in {Path.cwd()}".encode(), 0)
+    # The screen can lock during the wait. A run on a locked screen gives false failures.
+    problems = screen_problems(AX()) if sys.platform == "darwin" else []
+    if problems:
+        sys.exit(f"{problems[0]} The command did not run.")
+    try:
+        proc = subprocess.Popen(argv)
+    except OSError as e:
+        sys.exit(f"{argv[0]}: {e.strerror}")
+    signal.signal(signal.SIGTERM, lambda *_: proc.terminate())
+    try:
+        code = proc.wait()
+    except KeyboardInterrupt:
+        code = proc.wait()
+    return code if code >= 0 else 128 - code
 
 
 def pid_arg(argv, usage, count=1):
@@ -347,7 +431,7 @@ def quit_app(argv):
 
 
 def main(argv):
-    commands = {"launch": launch, "windows": windows, "tree": tree, "press": press, "set": set_field,
+    commands = {"ready": ready, "lock": lock, "launch": launch, "windows": windows, "tree": tree, "press": press, "set": set_field,
                 "shot": shot, "record": record, "quit": quit_app}
     cmd, rest = (argv[0], argv[1:]) if argv else ("", [])
     if cmd not in commands:

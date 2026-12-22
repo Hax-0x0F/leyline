@@ -61,7 +61,7 @@ publish)
         on && /^## \[/ { exit }
         on { print }
     ' CHANGELOG.md > "$notes"
-    git push origin main "v$version"
+    git push --atomic origin main "v$version"
     if [ -d .github/workflows ]; then
         gh release create "v$version" --title "v$version" --notes-file "$notes"
     else

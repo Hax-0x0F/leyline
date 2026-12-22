@@ -48,18 +48,18 @@ left, open questions, and "check.sh passed on <HEAD hash>".
 - Do not restate `AGENTS.md` or this skill in a brief: the agent loads both. A brief holds only what is
   specific to the task. The post-edit hook checks the `Model:` line of files in `handoff/briefs/`.
 - Leave context size out of the brief. The prompt hook warns a task agent at its own threshold and lets it
-  commit the part it is on first; a stop rule in the brief makes it quit before any work is done.
+  commit the part it is on first. A stop rule in the brief makes it quit before any work is done.
 - `Mode:` replaces paragraphs about how to work. `autonomous`: decide small choices with the defaults,
   ask only on what the brief leaves open, never stop for confirmation. `guided`: stop after each milestone and
   report. `night`: autonomous within the limits in `HANDOFF.md`, see [Unattended runs](#unattended-runs).
 - Sequence numbers (ADRs, migrations) are assigned in the brief, one per task, so parallel tasks do not
   collide.
 - Simulator checks: name the `sim-driver` agent and what each step must show. The lock and the device
-  come from `.baseline/sim.py`; do not describe them in the brief.
+  come from `.baseline/sim.py`. Do not describe them in the brief.
 
 ### Start
 
-Run from the main checkout. Read every ID from the JSON responses; never guess one.
+Run from the main checkout. Read every ID from the JSON responses. Never guess one.
 
 ```sh
 herdr worktree create --cwd "$PWD" --branch <type>/<task> --base main --label <prefix>-<task> --no-focus
@@ -70,13 +70,13 @@ herdr agent wait <prefix>-<task> --timeout 7200000   # in the background, one pe
 herdr agent read <prefix>-<task> --source recent-unwrapped --lines 80
 ```
 
-- Agent: the one in the brief, `claude` by default; `pi` and `codex` when the brief or the user names them.
-- Agent flags come from the brief and the kind: `claude` takes `--model <model> --effort <effort>`; `pi` takes `--model <provider>/<model> --thinking <level>` (the same level names), `--permission-mode auto` always, and `--approve` once the repository is trusted in pi. Pass them after `--`.
+- Agent: the one in the brief, `claude` by default, `pi` and `codex` when the brief or the user names them.
+- Agent flags come from the brief and the kind: `claude` takes `--model <model> --effort <effort>`. `pi` takes `--model <provider>/<model> --thinking <level>` (the same level names), `--permission-mode auto` always, and `--approve` once the repository is trusted in pi. Pass them after `--`.
 - Model: the one in the brief. Default `sonnet`. `opus` only with its reason in the brief, as `Model: opus (migration)`: changes to the core, migrations, performance work, independent reviews, or the user asked for it. The coordinator itself stays on the user's model. Never put a model in a committed `settings.json`.
-- Effort: the one in the brief. Default `medium`. `high` for a bug fix in existing code, a migration or work with many edge cases; `low` for a sketch the user reviews next. Other models, and `xhigh` or `max`, only when the user names them.
+- Effort: the one in the brief. Default `medium`. `high` for a bug fix in existing code, a migration or work with many edge cases. `low` for a sketch the user reviews next. Other models, and `xhigh` or `max`, only when the user names them.
 - When a result falls short, change one thing per retry: first a sharper "Done when" with a check the agent can run, then one effort level up, then `opus` at a lower effort than before.
 - A `pi` agent runs the baseline checks only in a trusted project: pass `--approve` after `--` once the user has trusted
-  this repository in pi. In `auto` mode edits, tests and commits inside the worktree run without asking; `sudo`
+  this repository in pi. In `auto` mode edits, tests and commits inside the worktree run without asking. `sudo`
   and writes outside the worktree stop the agent as `blocked`. Without `--permission-mode auto`, pi starts in
   `default` and blocks on its first command that changes anything.
 - Use `--trust-repository` only after the user has checked the repository. Never skip an agent's permission checks.
@@ -123,15 +123,16 @@ herdr pane that it has the permissions it needs:
 
 ```sh
 security show-keychain-info ~/Library/Keychains/login.keychain-db   # locked: prompts in every pane
-osascript -e 'tell application "System Events" to get name of every UI element of (first process whose frontmost is true)'
-python3 -I -c 'import ctypes; print(ctypes.cdll.LoadLibrary("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics").CGPreflightScreenCaptureAccess())'   # False: no Screen Recording
+python3 -I .baseline/mac.py ready   # Apple stack: console session, screen lock, Accessibility, Screen Recording
 ```
 
-- If a check fails, stop and tell the user which permission is missing. Never skip the GUI run silently or
+- Agents share one screen. Each GUI run of a Mac app goes through `python3 -I .baseline/mac.py lock <command>`,
+  which waits for its turn and stops when the screen is locked. Do not describe the lock in the brief.
+- If a check fails, stop and tell the user what is missing. Never skip the GUI run silently or
   answer the system dialog.
 - A locked keychain, or a dialog that names `sshd-keygen-wrapper`, means the herdr server was started from
   an SSH session: its panes inherit that session. The user restarts the server from a local terminal.
-- Real secrets still stay out of panes; synthetic vaults and lab credentials may run there. See `AGENTS.md`.
+- Real secrets still stay out of panes. Synthetic vaults and lab credentials may run there. See `AGENTS.md`.
 
 ### Unattended runs
 
@@ -139,6 +140,8 @@ When the user lets work go on without them (overnight), write the grant in the A
 `handoff/HANDOFF.md` before starting: what is allowed (merges, pushes, worktree removal), how many agents
 run at once, the usage budget they named, and when it ends.
 
+- Before each agent start, check the free disk space with `df -h .`. A full disk stops every agent.
+- When a usage limit stops the agents, set a wake-up for its reset time. Then resume each stopped agent.
 - Stay inside the grant. When a limit is near or cannot be measured, stop starting new work.
 - Anything the grant does not name waits for the user, with the question in `HANDOFF.md`.
 - End with a short report in `HANDOFF.md`: what merged, what is waiting, what failed.
@@ -152,8 +155,8 @@ run at once, the usage budget they named, and when it ends.
   never a fixed path that another agent may also use.
 - Data that exists only in the main checkout (`original/`, `work/`) is reached through the paths your brief or the project's scripts give.
 - Run narrow tests while working, `scripts/check.sh --fast` before each commit and the full check once before
-  your last commit, again only after a fix. Run it in your tool's background mode and wait for the
-  notification; no `sleep`, no `&`.
+  your last commit, again only after a fix. Run it in your tool's background mode. Write
+  the final report only after its result arrives.
 - Split commits by feature, so each one builds and passes its tests.
 - End the report as the brief says, with the HEAD hash on which `scripts/check.sh` passed.
 

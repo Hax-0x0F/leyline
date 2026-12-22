@@ -103,8 +103,9 @@ uvx --quiet ruff@0.17.6 check .
 uvx --quiet ruff@0.17.6 format --check .
 step "Spelling"
 uvx --quiet codespell@2.4.3
-# codespell skips hidden folders, so check the project skills by name.
-git ls-files -z --cached --others --exclude-standard -- .claude/skills |
+# codespell skips hidden folders, so check the project skills by name. The
+# vendored asd-ste100 skill is hash-protected and lists word endings.
+git ls-files -z --cached --others --exclude-standard -- .claude/skills ':!.claude/skills/asd-ste100' |
   xargs -0 uvx --quiet codespell@2.4.3 --check-hidden
 step "Neutrality, boundaries and links"
 uv run --quiet scripts/test_check_repo.py

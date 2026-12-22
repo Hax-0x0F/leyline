@@ -60,11 +60,13 @@ def denylist() -> list[str]:
     return [term.strip().casefold() for term in path.read_text(encoding="utf-8").splitlines() if term.strip()]
 
 
-def line_problems(line: str) -> list[str]:
+def line_problems(line: str, vendored: bool = False) -> list[str]:
     found = []
     if HOME.search(line):
         found.append("home directory path")
-    for match in EMAIL.finditer(line):
+    # A vendored file keeps upstream's sample addresses, as in the baseline's
+    # own check. Every other rule still applies to it.
+    for match in [] if vendored else EMAIL.finditer(line):
         domain = match[1].lower()
         # SSH algorithm names such as sk-ssh-ed25519@openssh.com look like addresses.
         if domain == "openssh.com":
@@ -119,6 +121,12 @@ def link_problems(path: Path, line: str) -> list[str]:
     return found
 
 
+def is_vendored(path: Path) -> bool:
+    """A folder between the file and the repo root holds a VENDORED file."""
+    folders = [folder for folder in path.parents if folder.is_relative_to(ROOT)]
+    return any((folder / "VENDORED").exists() for folder in folders)
+
+
 def main() -> int:
     private = denylist()
     names = git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
@@ -138,11 +146,12 @@ def main() -> int:
         except UnicodeDecodeError:
             continue
         check_objects = path.suffix.lower() in OBJECT_SUFFIXES and not may_hold_objects(name)
+        vendored = is_vendored(path)
         in_code_block = False
         for number, line in enumerate(text.splitlines(), 1):
             if path.suffix.lower() == ".md" and line.lstrip().startswith("```"):
                 in_code_block = not in_code_block
-            problems = [] if path.resolve() == THIS else line_problems(line)
+            problems = [] if path.resolve() == THIS else line_problems(line, vendored)
             if check_objects and not in_code_block and OBJECT.match(line):
                 problems.append("Leyline object outside examples and fixtures")
             if any(term in line.casefold() for term in private):

@@ -51,7 +51,7 @@ python3 -I .baseline/feedback.py show <id>
 2. Reproduce from the steps and settings: same language, text size and appearance. A jump while typing or
    scrolling goes to the `apple-ui-check` skill, whose layout test then guards the fix.
 3. Fix it with a test that fails before and passes after.
-4. `feedback.py done <id> <commit>`. In the tracker, describe the problem in your own words; never attach the
+4. `feedback.py done <id> <commit>`. In the tracker, describe the problem in your own words. Never attach the
    report, its screenshot or its log.
 
 Reports from testers arrive as zips (mail, AirDrop, an issue attachment): the user puts them in

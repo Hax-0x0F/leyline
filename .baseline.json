@@ -1,6 +1,6 @@
 {
   "modules": {
-    "core": 7,
+    "core": 8,
     "herdr": 5,
     "app": 3,
     "apple": 6,
@@ -9,8 +9,8 @@
   },
   "host": "github",
   "tracker": "issues",
-  "release": "424f0f0",
-  "applied": "2026-12-16",
+  "release": "a300367",
+  "applied": "2026-12-22",
   "claude_settings": true,
   "stack": [
     "apple",
@@ -21,6 +21,7 @@
   "requires": {
     "skills": {
       "humanizer": "vendored in .claude/skills",
+      "asd-ste100": "vendored in .claude/skills",
       "write-docs": "managed in .claude/skills",
       "apple-hig": "https://github.com/justinwetch/HIGAgentSkills",
       "apple-design": "ask the baseline maintainer"
@@ -71,32 +72,40 @@
     "context_warn_tokens": 300000
   },
   "managed": {
-    ".baseline/README.md": "5fea37d4dff7480bf94c2182bc9bc37433433254995149377e83089870321579",
-    ".baseline/agent_hook.py": "1bae4019ae30ad8c9a8ffe01bcb0e6a02da91319343b5cf15bf0862431e1f66a",
-    ".baseline/check_repo.py": "db28103b92b634916587a3cd96d09a26d55c070924de296074b9e881517bb7d7",
+    ".baseline/README.md": "2fac5d689d5498426470d6830d3ea302f6cc862d7c1b172088311087ae397cf9",
+    ".baseline/agent_hook.py": "0abb19bac6c2af19181882858ae034507b542dbeb9eb8055dc62eafd2ee80e59",
+    ".baseline/check_repo.py": "054a453afcaf4e5af6579323cf46ff971a0d97764b5141f6ce1c4f74c4aa24f0",
     ".baseline/commit_lint.py": "f95990b1a3abbe2a07a3b2a6a696d81bdcaaf31d24c8440487b026b05a2fe830",
-    ".baseline/common.py": "388a9d93c15994801d9baec1004902cef73e5e15f231016cdbfd3589b33ff93c",
-    ".baseline/docs_lint.py": "e8664ba8cf2d9201db193cf2e8fdfbdc745d095f5b848d461ae32878bea22560",
+    ".baseline/common.py": "5daed9dad005dbd69a3d551b7382eedb49d2d77a379859503661ebc9457b4f47",
+    ".baseline/docs_lint.py": "df0976d28ee7959970ffcfe6eb19f15cdc6ef3d8b37db003ffb089e153aa27d1",
     ".baseline/feedback.py": "7d94de85b486b8f433984b4d2449c7c94041dd08a60afbcf6e65b864e2699a8b",
     ".baseline/layout_diff.py": "4b90d8fd3c5dcb726509ac38d86206756d3762570e1d7675e16ab0242e13180d",
-    ".baseline/mac.py": "a0e5d3e666be7355e195e37660dffb783c1b0266738f9c49407dbf5fda8c5f21",
+    ".baseline/mac.py": "554d74473e0e8d6c82715902f7e3416b29c983d79041ad9137ae72ffcbcc322f",
     ".baseline/sim.py": "40a909892e9aaf66bed294de375a6a7cf259b48dc009edec589b3cc3a7c6f6b8",
+    ".baseline/test_run.py": "fd27694eb4286a715973feaebfaf7b9c14d15c70b80eebc10407140c4eec95e9",
     ".baseline/xcstrings_merge.py": "31e04691f42e5133f58ce7e1100fc4ebaca83111e6208baa5b2516c1fdce19f9",
     ".claude/agents/design-review.md": "1d408d19394e3bfc8f23b08816a5817a6a2f1ee379463dbbb8cac47a9192e2a4",
     ".claude/agents/explore.md": "d771994c8aaddd68022fa9a0f485a9f0cee680f58ef1bb456ec8f186e711e1a2",
-    ".claude/agents/sim-driver.md": "c0b2a60e263003ae5abbb04cffed4d148906edc34c1b53cb8de023341ea03abe",
+    ".claude/agents/sim-driver.md": "21cfdd914220e44e925b4117b77c9fb63f61e94aaea775d8dd0e9f59c86ac1cd",
     ".claude/skills/app-feedback/FeedbackReporter.swift": "3af533a5aef1bb1e84803b334b839f0e83cc5ff1d70a50799d2fd1e5c435b798",
-    ".claude/skills/app-feedback/SKILL.md": "141182d6ed9e07c96be39600a653826cc21a723cdbe49335d7a7de5e028919aa",
+    ".claude/skills/app-feedback/SKILL.md": "8e73ec860be9351885233bb59931465be74e4655899b32db272ba6be91ce47ea",
     ".claude/skills/apple-ui-check/LayoutRecorder.swift": "24d1300654cc20eda42dc4f88ad512849d40803b9aa551db716fffd306d73569",
-    ".claude/skills/apple-ui-check/SKILL.md": "a724ca59fe3a68406716c859892a35f7b027aff10591011b9e667b78788d3253",
+    ".claude/skills/apple-ui-check/SKILL.md": "5abd3f0968c1b7de87e91268936edc146b66b8f72ff0e8d658fa2a580372de15",
+    ".claude/skills/asd-ste100/LICENSE": "d3c674e8592076c9021a59b55177adbcba6fd7e1710082becb922522b22ec672",
+    ".claude/skills/asd-ste100/SKILL.md": "07611cf6960f5a3af927cf05bd15d67badd290b7cef3487d13bc6527b2633703",
+    ".claude/skills/asd-ste100/VENDORED": "cc499c17ae54e97f684dd0fd77e14592e16af98c3dd9c6152c9dcf3057cd6244",
+    ".claude/skills/asd-ste100/examples/before-after.md": "54ed6e53c2674d1d068fc2b7c870667abea2faa1d5a5743c100b987e5b57361a",
+    ".claude/skills/asd-ste100/examples/linter-edge-cases.md": "b6cc08af876014453b0c72d26ee4bfaeed1e9a154b5046947392752911ce1774",
+    ".claude/skills/asd-ste100/references/writing-rules.md": "4b92c86bf803f9f54e069767d34dc7356fbb95fb52a3f28476093917c608c102",
+    ".claude/skills/asd-ste100/scripts/ste-lint.py": "79f70640579e0068894d1309197399ac2ea0db6628d188a9e28f35354971d387",
     ".claude/skills/humanizer/LICENSE": "4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96",
     ".claude/skills/humanizer/SKILL.md": "3013910ef5433dab12f0d2b86d9cf9e3421a253ef986518a68ef07aa29629bdc",
     ".claude/skills/humanizer/VENDORED": "4b4787a585b5ebd6b95ad2e9859ffa2ca493042c17fce5b01d5bb60e8d0ce254",
-    ".claude/skills/repo-herdr/SKILL.md": "de6d9d4de9d218657bec5d4626a79cb118775a424f111e2caa3692c15dbbd8f4",
-    ".claude/skills/write-docs/SKILL.md": "0d5cc3bd54f2d4ac5712014c0fecf5eb151ed78ff37c30eb8122356b8a7736f9",
+    ".claude/skills/repo-herdr/SKILL.md": "14e1fee02df21bb8733d7c0c6ca9a666d4db974b413c2c48c0b03836753d392c",
+    ".claude/skills/write-docs/SKILL.md": "54912a20588e1017d9c227f7ed057a44d6812859f75d6e1a25ceac8d5330e593",
     ".githooks/commit-msg": "a55fab90276edc0c2deaedb8cb3c6204284a62a12062d3cc6937e875f594aea4",
     ".githooks/pre-commit": "add02c15f4f27011ae6c6810c3f8271c404355f19eb6571fe32b75ab233af492",
     ".pi/extensions/baseline/index.ts": "b353bf3ce413a04d264b297d927a6d8d4b71106b940813feac1f7ce8b0ee4b3d",
-    "AGENTS.md#block": "bb19be87d72e13ea1593d260fdd9de6f0920710d0c6b820b417834ff527808a7"
+    "AGENTS.md#block": "31372a5bfc41e97917605af94929c39f01aee526a9e9bef627a579016bcd1f6c"
   }
 }

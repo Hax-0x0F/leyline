@@ -73,7 +73,29 @@ struct OverviewTable: View {
 
     @State private var order = [KeyPathComparator(\Row.name, comparator: .localizedStandard)]
     @State private var selection: String?
-    private static let rowHeight: CGFloat = 28
+    static let rowHeight: CGFloat = 28
+    /// A row whose words take a second line is this much higher.
+    static let secondLine: CGFloat = 12
+    /// The columns' ideal widths that decide how the words wrap. With the
+    /// others they fill the page of the default window (ADR 0033, section 8).
+    static let loginWidth: CGFloat = 84
+    static let reachabilityWidth: CGFloat = 183
+
+    /// Whether the row's words need a second line at the ideal widths. The
+    /// reachability cell has its mark before the words.
+    static func twoLines(_ row: Row) -> Bool {
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        func wider(_ text: String, than room: CGFloat) -> Bool {
+            (text as NSString).size(withAttributes: [.font: font]).width > room
+        }
+        return wider(ReachabilityText.cell(row.state), than: reachabilityWidth - 30)
+            || row.resource.noEntry && wider(L("No access entries"), than: loginWidth - 4)
+    }
+
+    /// The header, the table's padding and every row.
+    static func height(_ rows: [Row]) -> CGFloat {
+        rows.reduce(36) { $0 + rowHeight + (twoLines($1) ? secondLine : 0) }
+    }
 
     private var rows: [Row] {
         resources.map { r in
@@ -99,7 +121,7 @@ struct OverviewTable: View {
                     }
                     .lineLimit(1)
                 }
-                .width(min: 100, ideal: 160)
+                .width(min: 100, ideal: 131)
                 TableColumn(L("Address"), value: \.address, comparator: .localizedStandard) { row in
                     Text(row.address).lineLimit(1).help(row.address)
                 }
@@ -123,18 +145,21 @@ struct OverviewTable: View {
                     .accessibilityLabel(row.resource.loginWords ?? row.login)
                     }
                 }
-                .width(min: 60, ideal: 90)
+                .width(min: 60, ideal: Self.loginWidth)
                 TableColumn(L("Reachability"), value: \.reachability) { row in
-                    ReachabilityLabel(state: row.state).lineLimit(1).help(row.reachability)
+                    ReachabilityLabel(state: row.state, inCell: true)
+                        .help(row.reachability)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(row.reachability)
                 }
-                .width(min: 90, ideal: 145)
+                .width(min: 90, ideal: Self.reachabilityWidth)
                 TableColumn(L("Last Connected"), value: \.lastSort) { row in
                     Text(row.last.map(Format.dateAndTime) ?? L("Never"))
                         .foregroundStyle(row.last == nil ? .secondary : .primary).lineLimit(1)
                         .help(row.last.map(Format.dateAndTime) ?? L("Never"))
                 }
                 // A date with its time, in English too ("12/22/2026, 12:15 PM").
-                .width(min: 80, ideal: 160)
+                .width(min: 80, ideal: 146)
                 TableColumn(L("Connect")) { row in
                     // With no access entry, the next step takes Connect's
                     // place.
@@ -165,14 +190,14 @@ struct OverviewTable: View {
                             .accessibilityIdentifier("overview.connect.\(row.id)")
                     }
                 }
-                .width(min: 64, ideal: 70)
+                .width(min: 64, ideal: 66)
             }
             .contextMenu(forSelectionType: String.self) { _ in } primaryAction: { ids in
                 if let file = ids.first { open(file) }
             }
             // As high as its rows, so the page scrolls and the table does so
             // only sideways, in a narrow tab.
-            .frame(height: CGFloat(resources.count) * Self.rowHeight + 36)
+            .frame(height: Self.height(rows))
             .accessibilityIdentifier("overview.table")
         }
     }

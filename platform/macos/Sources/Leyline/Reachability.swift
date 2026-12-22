@@ -233,6 +233,13 @@ enum ReachabilityText {
         return state.mark == .unknown ? reason : Lf("%@: %@", self.state(state.mark), reason)
     }
 
+    /// The table cell's words: the reason alone, since the mark beside it
+    /// already says the state in its shape (ADR 0033, section 4, "Port 22
+    /// refused"). The cell's help and VoiceOver have the whole text.
+    static func cell(_ state: ReachabilityCenter.State) -> String {
+        reason(state.why) ?? text(state)
+    }
+
     static func symbol(_ mark: ReachabilityMark) -> String {
         switch mark {
         case .reachable: "circle.fill"
@@ -253,10 +260,13 @@ enum ReachabilityText {
 /// The mark and its words, for the details and the overview table.
 struct ReachabilityLabel: View {
     let state: ReachabilityCenter.State
+    /// In a table cell: shorter words, on two lines where they need them.
+    var inCell = false
 
     var body: some View {
         Label {
-            Text(ReachabilityText.text(state))
+            Text(inCell ? ReachabilityText.cell(state) : ReachabilityText.text(state))
+                .lineLimit(inCell ? 2 : nil)
         } icon: {
             Image(systemName: ReachabilityText.symbol(state.mark))
                 .foregroundStyle(Color(nsColor: ReachabilityText.color(state.mark)))

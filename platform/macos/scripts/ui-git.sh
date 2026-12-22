@@ -831,6 +831,9 @@ wait_log "$n" "alert shown title=\"$(t 'Who is the author of your changes?')\""
 sleep 0.3
 # A save's question is a sheet of the main window, not an alert of the app.
 "$ui" alert | grep -qF 'window="main.window"' || fail "the author question is not a sheet of the main window: $("$ui" alert)"
+# It says that the change is saved already, and what Cancel leaves.
+"$ui" alert | grep -qF "$(t 'Your change is saved; it goes into the history once you set an author, so Cancel only leaves it waiting. Everyone who gets your changes sees the name and address, which Leyline keeps for this workspace on this computer.')" || fail "the question does not say that the change is saved: $("$ui" alert)"
+shot git-author-question
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "git auto queued"
 wait_line "state=needsAuthor action=setAuthor"
@@ -1080,6 +1083,7 @@ n=$(lines)
 wait_log "$n" "alert shown title="
 sleep 0.3
 "$ui" alert | grep -qF 'window="main.window"' || fail "the author question is not a sheet of the main window"
+shot git-author-question-pl
 "$ui" alert-press 1 >/dev/null
 wait_line "state=needsAuthor action=setAuthor"
 post git-menu | grep -qF "git menu Synchronizacja: Wyślij… | Pobierz zmiany | Sprawdź zmiany | Dodaj do historii… | Szczegóły synchronizacji" \

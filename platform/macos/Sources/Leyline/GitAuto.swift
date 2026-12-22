@@ -479,7 +479,7 @@ extension GitAutoWork {
                 // bridge): `NSApp.mainWindow` is nil while the app is not
                 // active, which a save can outlive.
                 let main = NSApp.windows.first { $0.identifier?.rawValue == "main.window" }
-                return await GitModels.shared.model(id).askForAuthor(in: NSApp.mainWindow ?? main ?? NSApp.keyWindow)
+                return await GitModels.shared.model(id).askForAuthor(in: NSApp.mainWindow ?? main ?? NSApp.keyWindow, afterSave: true)
             },
             refresh: { await GitModels.shared.model(id).refresh(quiet: true) },
             mayFetch: {

@@ -6661,6 +6661,22 @@
         }
       }
     },
+    "Your change is saved; it goes into the history once you set an author, so Cancel only leaves it waiting. Everyone who gets your changes sees the name and address, which Leyline keeps for this workspace on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your change is saved; it goes into the history once you set an author, so Cancel only leaves it waiting. Everyone who gets your changes sees the name and address, which Leyline keeps for this workspace on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiana jest zapisana i trafi do historii, gdy ustawisz autora; jeśli anulujesz, na to poczeka. Imię i adres widzi każdy, kto dostanie Twoje zmiany, a Leyline przechowuje je dla tego obszaru roboczego na tym komputerze."
+          }
+        }
+      }
+    },
     "Your own words, shown before each send. Kept on this computer only; Leyline cannot see who reads the server.": {
       "localizations": {
         "en": {

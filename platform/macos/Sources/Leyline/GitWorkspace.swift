@@ -517,10 +517,14 @@ final class GitWorkspaceModel {
 
     /// The alert that asks for the author: name and e-mail address. Save
     /// is dimmed until both can be an author (HIG, Alerts and Text fields).
-    static func authorAlert(_ local: GitLocalInfo?) -> (NSAlert, AuthorFields) {
+    /// `afterSave`: a save asks, which is written already and only waits for
+    /// its place in the history (`GitAuto`), also after Cancel.
+    static func authorAlert(_ local: GitLocalInfo?, afterSave: Bool = false) -> (NSAlert, AuthorFields) {
         let alert = NSAlert()
         alert.messageText = LG("Who is the author of your changes?")
-        alert.informativeText = LG("Each change in the history carries a name and an e-mail address, and everyone who gets your changes sees them. Leyline keeps them for this workspace on this computer only.")
+        alert.informativeText = afterSave
+            ? LG("Your change is saved; it goes into the history once you set an author, so Cancel only leaves it waiting. Everyone who gets your changes sees the name and address, which Leyline keeps for this workspace on this computer.")
+            : LG("Each change in the history carries a name and an e-mail address, and everyone who gets your changes sees them. Leyline keeps them for this workspace on this computer only.")
         let save = alert.addButton(withTitle: LG("Save"))
         alert.addButton(withTitle: LG("Cancel")).keyEquivalent = "\u{1b}"
         let fields = AuthorFields(name: local?.authorName ?? "", email: local?.authorEmail ?? "", save: save)
@@ -532,12 +536,12 @@ final class GitWorkspaceModel {
     /// Asks for the author on behalf of a save that waits for one: the
     /// alert belongs to `host`, the window the save was made in. `false`
     /// when the person cancelled or the logins cannot be read.
-    func askForAuthor(in host: NSWindow?) async -> Bool {
+    func askForAuthor(in host: NSWindow?, afterSave: Bool = false) async -> Bool {
         guard let logins = await logins(quiet: true) else { return false }
         let previous = alertHost
         alertHost = host
         defer { alertHost = previous }
-        return await askAuthor(logins: logins)
+        return await askAuthor(logins: logins, afterSave: afterSave)
     }
 
     /// Runs `operation` for a click on the sidebar's git line: its sheets
@@ -549,9 +553,9 @@ final class GitWorkspaceModel {
     }
 
     /// Asks for the author the first time an operation needs one.
-    private func askAuthor(logins: Logins) async -> Bool {
+    private func askAuthor(logins: Logins, afterSave: Bool = false) async -> Bool {
         while true {
-            let (alert, fields) = Self.authorAlert(local)
+            let (alert, fields) = Self.authorAlert(local, afterSave: afterSave)
             Self.debugAuthorFields = fields
             let answer = Alerts.index(await Alerts.run(alert, in: sheetWindow))
             Self.debugAuthorFields = nil
@@ -625,12 +629,18 @@ final class AuthorFields: NSStackView, NSTextFieldDelegate {
         self.name.stringValue = name
         self.email.stringValue = email
         orientation = .vertical
-        spacing = 8
+        alignment = .leading
+        spacing = 4
+        // A label above each field: a placeholder goes away as soon as the
+        // person types (HIG, Text fields).
         for (field, label) in [(self.name, LG("Name")), (self.email, LG("E-mail address"))] {
-            field.placeholderString = label
+            let title = NSTextField(labelWithString: label)
             field.setAccessibilityLabel(label)
+            field.setAccessibilityTitleUIElement(title)
             field.delegate = self
+            addArrangedSubview(title)
             addArrangedSubview(field)
+            setCustomSpacing(10, after: field)
             field.widthAnchor.constraint(equalToConstant: 260).isActive = true
         }
         setFrameSize(fittingSize)

@@ -36,9 +36,10 @@ The one call outside that queue is the fetch of the fetch by itself.
   form or deletion calls git. Undo of a deletion is a new commit. A save
   that the core refused is not committed.
 - **The author:** the first save without an author asks once, in the
-  window of the save, with the same alert as the commit sheet. Cancel keeps
-  the save on disk and leaves the commit waiting; later saves wait without
-  asking again, and the line offers **Set Author…**. The commit of the
+  window of the save. The alert is the commit sheet's, with a text that says
+  the change is saved already and waits for the history, also after Cancel.
+  Cancel keeps the save on disk and leaves the commit waiting; later saves
+  wait without asking again, and the line offers **Set Author…**. The commit of the
   workspace that Add Your First Device makes never asks: it waits, and the
   person's next save asks. A workspace without a server shows the waiting
   author too. An author given in any place commits what waited, in the order

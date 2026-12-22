@@ -232,8 +232,10 @@ The one call outside that queue is the fetch of the fetch by itself.
   Workspace uses the first git that Settings offers, Apple's included,
   without asking ([making workspaces](making-workspaces.md)); the warning
   stays here, in Settings and in the sidebar's git line.
-- **The line is one row high.** A long text is cut at the end and shown in
-  full in the tooltip and to VoiceOver.
+- **The line is one row of two lines of text:** the words, and the step's
+  button under them; without a step the words may take both. The tooltip and
+  VoiceOver have the whole text, also where the row has fewer words
+  ("Changes are waiting").
 - **Secrets:** a commit by itself makes a secret that the check missed part
   of a local commit as well as of the file; the push sheet still lists
   every commit before anything leaves (ADR 0029, section 1).
@@ -255,7 +257,7 @@ From the local copy of the HIG (release 2026-09-27, Apple's pages of
   the default; a changed host key offers only OK.
 - *Sidebars:* the git line is a row of the sidebar, under its workspace's
   header, away from the bottom; it is not selectable and has no tab. It
-  never moves a row below it: it is one row high for every state.
+  never moves a row below it: it has one height for every state.
 - *Toolbars:* there is no Git item; the commands are in the Sync menu, and
   the line has the one next step.
 - *Progress indicators:* fetch, pull and push show what they do, and

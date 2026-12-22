@@ -1505,6 +1505,22 @@
         }
       }
     },
+    "Changes are waiting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes are waiting"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Czekają zmiany od innych"
+          }
+        }
+      }
+    },
     "Changes are waiting to be combined": {
       "localizations": {
         "en": {

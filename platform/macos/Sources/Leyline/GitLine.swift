@@ -164,6 +164,12 @@ struct GitLine: Equatable {
     var text: String
     var action: GitLineAction?
     var detail: String?
+    /// Fewer words for the row, where `text` is longer than the sidebar at
+    /// its default width. The tooltip and VoiceOver have `text`.
+    var short: String? = nil
+
+    /// What the row reads.
+    var shown: String { short ?? text }
 
     /// The whole line for VoiceOver: text, details and the step.
     var spoken: String {
@@ -195,12 +201,10 @@ struct GitLine: Equatable {
             return GitLine(text: LGf("%lld files not in history", Int64(count)), action: .commit,
                            detail: LGf("These files are not in the history yet: %@. Add to History… records them with your description.", GitText.list(paths)))
         case .diverged:
-            return GitLine(text: waiting, action: .get,
-                           detail: LG("The server and this computer both have new changes. Get Changes brings them together."))
+            return waiting(detail: LG("The server and this computer both have new changes. Get Changes brings them together."))
         case .waitingForFiles:
-            return GitLine(text: waiting, action: .get,
-                           detail: LGf("Changes from others wait for files with changes that are not in the history: %@.", GitText.list(facts.waitingPaths)))
-        case .serverChanges: return GitLine(text: waiting, action: .get)
+            return waiting(detail: LGf("Changes from others wait for files with changes that are not in the history: %@.", GitText.list(facts.waitingPaths)))
+        case .serverChanges: return waiting(detail: nil)
         case .oldGit:
             return GitLine(text: LG("Update git to get changes"), action: .get,
                            detail: LG("Leyline does not get changes by itself because this git lacks a security fix; install a current git."))
@@ -219,7 +223,9 @@ struct GitLine: Equatable {
         }
     }
 
-    @MainActor private static var waiting: String { LG("Changes from others are waiting") }
+    @MainActor private static func waiting(detail: String?) -> GitLine {
+        GitLine(text: LG("Changes from others are waiting"), action: .get, detail: detail, short: LG("Changes are waiting"))
+    }
 
     /// Why a fetch needs a person, in a few words; the details have the
     /// whole sentence.
@@ -246,10 +252,13 @@ struct GitLine: Equatable {
 }
 
 /// The git line's row: a short text and, when there is a next step, a small
-/// button. The text never wraps (the sidebar's rows have one height); the
-/// tooltip and VoiceOver have the whole explanation.
+/// button under it. Without a step the text may take both lines. The row has
+/// one height in every state, so no other row moves when the state changes;
+/// the tooltip and VoiceOver have the whole explanation.
 @MainActor
 final class GitStatusCell: NSTableCellView {
+    /// Two lines of small text.
+    static let rowHeight: CGFloat = 34
     let workspaceID: UUID
     private let label = NSTextField(labelWithString: "")
     private let button = NSButton(title: "", target: nil, action: nil)
@@ -266,7 +275,7 @@ final class GitStatusCell: NSTableCellView {
         // Supporting text (HIG, Color): the line must read quieter than the
         // rows it sits above. The step keeps the link colour.
         label.textColor = .secondaryLabelColor
-        label.lineBreakMode = .byTruncatingTail
+        label.cell?.truncatesLastVisibleLine = true
         label.translatesAutoresizingMaskIntoConstraints = false
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         label.allowsExpansionToolTips = true
@@ -284,21 +293,19 @@ final class GitStatusCell: NSTableCellView {
         button.setContentHuggingPriority(.required, for: .horizontal)
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
         button.setAccessibilityIdentifier("sidebar.gitline.action")
-        // The step sits at the trailing edge. Gravity areas, not a spacer
-        // view, so no width is lost twice to spacing and the text clips
-        // later.
-        let stack = NSStackView()
-        stack.orientation = .horizontal
-        stack.spacing = 5
-        stack.addView(label, in: .leading)
-        stack.addView(button, in: .trailing)
+        // The step is under the text, so that each has the row's width: side
+        // by side the text was cut at the sidebar's default width.
+        let stack = NSStackView(views: [label, button])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 1
         stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.setClippingResistancePriority(.defaultLow, for: .horizontal)
         addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.widthAnchor.constraint(equalTo: stack.widthAnchor),
         ])
         setAccessibilityIdentifier("sidebar.gitline")
         setAccessibilityRole(.group)
@@ -327,8 +334,15 @@ final class GitStatusCell: NSTableCellView {
     var current: GitLine { line }
 
     func update() {
-        line = GitLine.of(.live(workspaceID))
-        label.stringValue = line.text
+        show(GitLine.of(.live(workspaceID)))
+    }
+
+    func show(_ line: GitLine) {
+        self.line = line
+        label.stringValue = line.shown
+        label.maximumNumberOfLines = line.action == nil ? 2 : 1
+        label.lineBreakMode = line.action == nil ? .byWordWrapping : .byTruncatingTail
+        label.setAccessibilityValue(line.text)
         button.isHidden = line.action == nil
         let title = line.action?.title ?? ""
         button.attributedTitle = NSAttributedString(string: title, attributes: [

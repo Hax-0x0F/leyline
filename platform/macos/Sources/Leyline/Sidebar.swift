@@ -438,6 +438,11 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         D(workspace.url.lastPathComponent) + "\n" + D(workspace.url.path)
     }
 
+    func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
+        if case .git? = (item as? SidebarNode)?.kind { return GitStatusCell.rowHeight }
+        return outlineView.rowHeight
+    }
+
     func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
         SidebarRowView()
     }

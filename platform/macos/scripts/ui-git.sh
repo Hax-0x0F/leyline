@@ -698,7 +698,7 @@ launch2() {
 shot() { "$ui" snapshot "$1-$appearance${2:+-$2}" --window >/dev/null; }
 # The line changes state and the rows below must stay where they were: the
 # frames of every sidebar row are kept at the first call and compared at each
-# later one (the line is one row high in every state, and never wraps).
+# later one (the line's row has one height in every state).
 layout_check() {
   "$ui" sidebar-layout start "$1" | sed -n 's/^.*LAYOUT //p' | python3 -I -c '
 import json, sys

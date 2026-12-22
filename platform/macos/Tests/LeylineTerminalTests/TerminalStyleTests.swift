@@ -101,6 +101,33 @@ import Testing
         #expect(reported?.0 == view.gridSize.cols)
     }
 
+    /// The cells and the grid of a view of 800 by 400 pt. The numbers are
+    /// those that measuring a laid out "W" gave.
+    @Test(arguments: [(TerminalFont.systemName, 11.0, 7.0, 13.0, 114, 30), (TerminalFont.systemName, 13.0, 8.0, 16.0, 100, 25),
+                      (TerminalFont.systemName, 24.0, 15.0, 29.0, 53, 13), ("Menlo", 11.0, 6.5, 13.0, 123, 30),
+                      ("Menlo", 13.0, 8.0, 16.0, 100, 25), ("Menlo", 24.0, 14.5, 28.0, 55, 14)])
+    func theFontSetsTheCellsAndTheGrid(font: String, size: Double, width: Double, height: Double, cols: Int, rows: Int) {
+        let view = TerminalView(engine: TerminalEngine(cols: 80, rows: 24))
+        view.setFrameSize(NSSize(width: 800, height: 400))
+        view.style = style(.system, size: size, font: font)
+        #expect(view.cellSize == CGSize(width: width, height: height))
+        #expect(view.gridSize.cols == cols)
+        #expect(view.gridSize.rows == rows)
+    }
+
+    /// A view made after the last one went still measures its cells: each
+    /// pool releases the system's font with its view. A text layout of the
+    /// "W" raised within these views in every run (docs/testing.md).
+    @Test func viewsMadeOneAfterAnotherMeasureTheirCells() {
+        var widths: Set<CGFloat> = []
+        for _ in 0..<10_000 {
+            autoreleasepool {
+                _ = widths.insert(TerminalView(engine: TerminalEngine(cols: 20, rows: 3)).cellSize.width)
+            }
+        }
+        #expect(widths == [8])
+    }
+
     @Test func aMissingFontFallsBack() {
         #expect(TerminalFont.families().first == TerminalFont.systemName)
         let fallback = TerminalFont.resolve("No Such Font", size: 13)

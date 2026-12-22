@@ -162,7 +162,16 @@ public final class TerminalView: NSView, NSTextInputClient {
     }
 
     private func measureCells() {
-        let advance = ("W" as NSString).size(withAttributes: [.font: font]).width
+        // From the font's glyph, without a text layout. On macOS 27.2 a layout
+        // can raise with the system's monospaced font after all holders of
+        // that font released it, as when the last terminal view goes
+        // (docs/testing.md). The width is the same.
+        var letter: UniChar = 0x57 // W
+        var glyph = CGGlyph()
+        let advance: CGFloat = CTFontGetGlyphsForCharacters(font, &letter, &glyph, 1)
+            ? CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, nil, 1)
+            // A font without a W: the layout finds another font for it.
+            : ("W" as NSString).size(withAttributes: [.font: font]).width
         // Whole pixels of a Retina screen, so cell backgrounds meet, and as
         // near the font's own advance as that allows.
         cellSize = CGSize(width: max(1, (advance * 2).rounded() / 2), height: ceil(font.ascender - font.descender + font.leading))

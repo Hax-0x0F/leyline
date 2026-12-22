@@ -61,6 +61,50 @@ and a window that is never ordered is not constrained. So a test of a window's
 size does not order it on screen. It forces layout with `layoutIfNeeded`, and
 its failure message names the window's frame and the machine's screens.
 
+## A text layout that raises
+
+On macOS 27.2 (build 26B123), a text layout with the system's monospaced font
+can raise after every holder of that font released it. The terminal tests did
+this, and ended now and then. The terminal view now takes its cell width from
+the font's glyph, without a layout. A missing GUI session is not the cause.
+
+This raised within 10,000 rounds in each of 35 runs, at 11, 13 and 24 pt, in
+a program without tests and without Leyline's code:
+
+```swift
+for _ in 0..<100_000 {
+    autoreleasepool {
+        let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+        _ = ("W" as NSString).size(withAttributes: [.font: font])
+    }
+}
+```
+
+The exception is `NSInvalidArgumentException`, "attempt to insert nil object
+from objects[0]", in CoreText's `TAttributes::ApplyFont`.
+`NSAttributedString.size()` raised too. Observed on 2026-12-22, each without
+an exception:
+
+- the font kept alive outside the pool (10 runs of 100,000),
+- Menlo instead of the system's font (5 runs),
+- `draw(at:withAttributes:)` instead of `size` (5 runs),
+- no pool (1,000,000 rounds),
+- the width from the glyph's advance (1,000,000 rounds). It is equal to the
+  laid-out width for 20 fixed-pitch families at 18 sizes.
+
+`TerminalStyleTests.viewsMadeOneAfterAnotherMeasureTheirCells` makes and
+releases 10,000 terminal views. With the old measuring, the terminal tests
+ended with the exception in 30 of 30 runs; now 30 of 30 passed.
+
+These are hypotheses, not checked:
+
+- CoreText or AppKit keeps something for a font that is gone. The cause inside
+  macOS was not found.
+- In the app, the same can happen where the font is released and made again:
+  before this change when the last terminal tab closed and a new one opened,
+  and in the connection bar, which still measures a label with this font.
+  Neither was seen in the app.
+
 ## RouterOS CHR
 
 Run CHR as a virtual machine, not in a container. Use one router for reads and

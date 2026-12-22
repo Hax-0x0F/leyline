@@ -4,10 +4,16 @@ import Testing
 
 // Settings panes fit their content (issue #125; HIG, Settings).
 extension NoteEditingTests {
-    @Test func theSettingsWindowTakesEachPanesHeight() async throws {
+    /// On a screen of the test's own, and on one with no room, as a runner
+    /// without a display reports: never the machine's.
+    @Test(arguments: [NSRect(x: 0, y: 0, width: 1440, height: 900), .zero])
+    func theSettingsWindowTakesEachPanesHeight(screen: NSRect) async throws {
         _ = NSApplication.shared
         let settings = SettingsWindowController.shared
         let window = try #require(settings.window)
+        let machines = settings.visibleScreen
+        settings.visibleScreen = { _ in screen }
+        defer { settings.visibleScreen = machines }
         // A frame saved by an earlier run must not decide the outcome.
         window.setFrameAutosaveName("")
         settings.select(.vaults)
@@ -24,7 +30,7 @@ extension NoteEditingTests {
         }
         // Files holds one stepper and its note; Git has two groups.
         let files = try await height(of: .files) { $0 < 300 }
-        #expect(files < 300, "Files is \(files) pt high")
+        #expect(files > 50 && files < 300, "Files is \(files) pt high")
         let git = try await height(of: .git) { $0 > files + 100 }
         #expect(git > files + 100, "Git is \(git) pt high")
         // Back to a pane that was laid out before.
@@ -44,5 +50,10 @@ extension NoteEditingTests {
         // Longer than the screen: as high as the screen, and the pane scrolls.
         #expect(SettingsWindowSize.frame(window, content: 2000, chrome: 80, screen: screen)
             == NSRect(x: 100, y: 40, width: 620, height: 800))
+        // No room at all: the content decides, and the top edge stays.
+        for none in [NSRect.zero, NSRect(x: 0, y: 0, width: 1440, height: 80)] {
+            #expect(SettingsWindowSize.frame(window, content: 200, chrome: 80, screen: none)
+                == NSRect(x: 100, y: 520, width: 620, height: 280))
+        }
     }
 }

@@ -1021,9 +1021,15 @@ enum SettingsWindowSize {
     /// `frame` of the window resized for `content` points, with `chrome`
     /// points of title bar and toolbar above them. The top edge stays where
     /// it is. The window is never higher than `screen`, where the pane
-    /// scrolls, and never reaches below it.
+    /// scrolls, and never reaches below it. A screen with no room below the
+    /// chrome, as a session without a display reports, limits nothing: the
+    /// window would otherwise shrink to nothing.
     static func frame(_ frame: NSRect, content: CGFloat, chrome: CGFloat, screen: NSRect) -> NSRect {
-        let height = min((content + chrome).rounded(.up), screen.height)
+        let wanted = (content + chrome).rounded(.up)
+        guard screen.height > chrome else {
+            return NSRect(x: frame.minX, y: frame.maxY - wanted, width: frame.width, height: wanted)
+        }
+        let height = min(wanted, screen.height)
         return NSRect(x: frame.minX, y: max(frame.maxY - height, screen.minY), width: frame.width, height: height)
     }
 }
@@ -1067,6 +1073,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     /// The height of each pane's content, as last laid out.
     private var contentHeights: [SettingsPane: CGFloat] = [:]
     private let heights = PaneHeights()
+    /// The room the window may take. A test gives its own, so it does not
+    /// depend on the screen of the machine it runs on.
+    var visibleScreen: (NSWindow) -> NSRect = { ($0.screen ?? NSScreen.main)?.visibleFrame ?? .zero }
 
     private init() {
         tabs.tabStyle = .toolbar
@@ -1132,10 +1141,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     /// Gives the window the size of the shown pane's content.
     private func fit() {
-        guard let window, let content = contentHeights[pane], content > 0,
-              let screen = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+        guard let window, let content = contentHeights[pane], content > 0 else { return }
         let chrome = window.frame.height - window.contentLayoutRect.height
-        let frame = SettingsWindowSize.frame(window.frame, content: content, chrome: chrome, screen: screen)
+        let frame = SettingsWindowSize.frame(window.frame, content: content, chrome: chrome,
+                                             screen: visibleScreen(window))
         guard abs(frame.height - window.frame.height) >= 1 else { return }
         window.setFrame(frame, display: true,
                         animate: window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)

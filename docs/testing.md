@@ -42,12 +42,19 @@ when a cargo test binary prints no `test result:`. The cargo tests in
 `scripts/check.sh` are not wrapped in it yet.
 
 A second case, on 2026-12-22 in CI (run 51051763108, the macOS job): the test
-process of the app's tests ended with no summary. The likely cause is a test
-that made an `NSOpenPanel` on a runner without a GUI session. This is a
-hypothesis until a run there passes: the log shows two ViewBridge errors for
-the listeners that the first open panel of a process asks for, and on a Mac
-with a GUI session the same test passes. A test makes no file panel. It reads
-the values that the app applies to the panel (`PublicKeyPanel.Setup`).
+process of the app's tests ended with no summary. The cause was a test that
+made an `NSOpenPanel` on a runner without a GUI session, as far as a later run
+shows: run 51104163926, without that panel, ran all the tests to the end. The
+log of the first run has two ViewBridge errors for the listeners that the first
+open panel of a process asks for, and on a Mac with a GUI session the same test
+passed. A test makes no file panel. It reads the values that the app applies to
+the panel (`PublicKeyPanel.Setup`).
+
+The later run failed one test, of the settings window, with every pane 0 pt
+high. The window is never higher than its screen, and an empty screen frame
+gives the same failure on a Mac with a display; that the runner reports such a
+frame is a hypothesis. A test does not use the machine's screen: it gives
+`SettingsWindowController.visibleScreen` the frame it wants.
 
 ## RouterOS CHR
 

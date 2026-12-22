@@ -60,8 +60,10 @@ enum SSHDebug {
             }
             if let user = info["user"], picker.user.isEnabled { picker.user.stringValue = user }
             if let password = info["password"], picker.password.isEnabled { picker.password.stringValue = password }
+            // Text set here sends no change to the field's delegate.
+            picker.update()
             let focus = (picker.popup.window?.firstResponder as? NSView).map(Self.focusName) ?? "-"
-            log("logins picker rows=\(picker.popup.itemTitles.map(\.debugDescription)) selected=\((picker.popup.titleOfSelectedItem ?? "-").debugDescription) user=\(picker.user.stringValue.debugDescription) remember=\(picker.remember.isEnabled) note=\(picker.rememberNote.stringValue.debugDescription) focus=\(focus)")
+            log("logins picker rows=\(picker.popup.itemTitles.map(\.debugDescription)) selected=\((picker.popup.titleOfSelectedItem ?? "-").debugDescription) user=\(picker.user.stringValue.debugDescription) remember=\(!picker.remember.isHidden) connect=\(picker.connect?.isEnabled ?? false) note=\(picker.rememberNote.stringValue.debugDescription) focus=\(focus)")
         case "ssh-state":
             guard let s = main.selectedSession else { log("error the selected tab is not a session"); return true }
             // The sidebar's width changes the terminal's size, so the UI

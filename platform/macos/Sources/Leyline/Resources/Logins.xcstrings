@@ -620,23 +620,23 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten identyfikator ma więcej niż jeden wpis w sejfie, więc żaden nie jest używany."
+            "value": "Kilka wpisów sejfu ma ten identyfikator, więc żaden nie jest użyty."
           }
         }
       }
     },
-    "Neither the workspace nor your own settings suggest a login for this access entry.": {
+    "No login is suggested for this access entry.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neither the workspace nor your own settings suggest a login for this access entry."
+            "value": "No login is suggested for this access entry."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ani obszar roboczy, ani Twoje ustawienia nie podpowiadają logowania dla tego dostępu."
+            "value": "Dla tego dostępu nie ma podpowiedzi logowania."
           }
         }
       }
@@ -972,7 +972,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klucza, który wskazuje logowanie, nie ma w Twoim agencie SSH."
+            "value": "Klucza z tego logowania nie ma w Twoim agencie SSH."
           }
         }
       }
@@ -1089,34 +1089,34 @@
         }
       }
     },
-    "The server rejected the last login. Leyline stopped after that one attempt; choose a login, or try the same one again.": {
+    "The server rejected the last login, and Leyline stopped there.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The server rejected the last login. Leyline stopped after that one attempt; choose a login, or try the same one again."
+            "value": "The server rejected the last login, and Leyline stopped there."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Serwer odrzucił ostatnie logowanie. Leyline zatrzymał się po tej jednej próbie; wybierz logowanie albo spróbuj tego samego jeszcze raz."
+            "value": "Serwer odrzucił ostatnie logowanie i Leyline się zatrzymał."
           }
         }
       }
     },
-    "The suggested login cannot be read, so nothing is suggested.": {
+    "The suggested login cannot be read.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The suggested login cannot be read, so nothing is suggested."
+            "value": "The suggested login cannot be read."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie można odczytać podpowiadanego logowania, więc nic nie jest podpowiadane."
+            "value": "Nie można odczytać podpowiadanego logowania."
           }
         }
       }
@@ -1217,18 +1217,18 @@
         }
       }
     },
-    "The vault entry’s user name differs from the one the workspace names, so its password may belong to another account. Nothing was read.": {
+    "The vault entry is for another user name. Nothing was read.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The vault entry’s user name differs from the one the workspace names, so its password may belong to another account. Nothing was read."
+            "value": "The vault entry is for another user name. Nothing was read."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nazwa użytkownika we wpisie w sejfie różni się od tej z obszaru roboczego, więc hasło może należeć do innego konta. Nic nie zostało odczytane."
+            "value": "Wpis w sejfie ma inną nazwę użytkownika. Nic nie odczytano."
           }
         }
       }
@@ -1292,7 +1292,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sejf, który wskazuje logowanie, nie jest skonfigurowany na tym komputerze."
+            "value": "Sejf z tego logowania nie jest skonfigurowany na tym komputerze."
           }
         }
       }
@@ -1345,34 +1345,34 @@
         }
       }
     },
-    "The workspace asks for your own login, but you have not set one up on this computer.": {
+    "The workspace asks for your own login; none is set up here.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The workspace asks for your own login, but you have not set one up on this computer."
+            "value": "The workspace asks for your own login; none is set up here."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Obszar roboczy wymaga Twojego własnego logowania, ale nie skonfigurowano go na tym komputerze."
+            "value": "Obszar roboczy wymaga Twojego logowania, a tu go nie ma."
           }
         }
       }
     },
-    "The workspace suggests only a user name. Leyline never adds your own key or password to it: choose a login.": {
+    "Only a user name is suggested; Leyline adds no key or password.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The workspace suggests only a user name. Leyline never adds your own key or password to it: choose a login."
+            "value": "Only a user name is suggested; Leyline adds no key or password."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Obszar roboczy podpowiada tylko nazwę użytkownika. Leyline nigdy nie dodaje do niej Twojego klucza ani hasła: wybierz logowanie."
+            "value": "Jest tylko nazwa użytkownika; Leyline nie doda klucza ani hasła."
           }
         }
       }
@@ -1457,18 +1457,18 @@
         }
       }
     },
-    "This login was emergency access before. Choose it again yourself before it is used automatically.": {
+    "This login was emergency access; choose it yourself once.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This login was emergency access before. Choose it again yourself before it is used automatically."
+            "value": "This login was emergency access; choose it yourself once."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "To logowanie było wcześniej dostępem awaryjnym. Wybierz je ponownie sam, zanim będzie używane automatycznie."
+            "value": "To był dostęp awaryjny; wybierz to logowanie sam jeden raz."
           }
         }
       }
@@ -2129,34 +2129,34 @@
         }
       }
     },
-    "Your own login for this slot does not have the login method that this access entry needs.": {
+    "Your login for this slot lacks the needed method.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your own login for this slot does not have the login method that this access entry needs."
+            "value": "Your login for this slot lacks the needed method."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Twoje własne logowanie dla tego miejsca logowania nie ma metody logowania, której wymaga ten dostęp."
+            "value": "W tym miejscu logowania brakuje potrzebnej metody."
           }
         }
       }
     },
-    "This access entry logs in with a password only, so the login’s key, certificate or Kerberos ticket cannot be used. Nothing was sent.": {
+    "This access entry takes only a password. Nothing was sent.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This access entry logs in with a password only, so the login’s key, certificate or Kerberos ticket cannot be used. Nothing was sent."
+            "value": "This access entry takes only a password. Nothing was sent."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten dostęp loguje tylko hasłem, więc nie można użyć klucza, certyfikatu ani biletu Kerberos tego logowania. Nic nie zostało wysłane."
+            "value": "Ten dostęp przyjmuje tylko hasło. Nic nie zostało wysłane."
           }
         }
       }
@@ -2365,6 +2365,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zapamiętać można tylko wpis z sejfu."
+          }
+        }
+      }
+    },
+    "Leyline already filled a password here; it will not do it again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline already filled a password here; it will not do it again."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline już wypełnił tu hasło i nie zrobi tego ponownie sam."
           }
         }
       }

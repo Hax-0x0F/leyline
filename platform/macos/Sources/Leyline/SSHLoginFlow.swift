@@ -231,25 +231,25 @@ enum SSHLoginFlow {
 
     static func pickerText(_ code: String) -> String {
         switch code {
-        case "stopped": LL("The server rejected the last login. Leyline stopped after that one attempt; choose a login, or try the same one again.")
-        case "nothing-to-use": LL("Neither the workspace nor your own settings suggest a login for this access entry.")
-        case "suggestion-unknown": LL("The suggested login cannot be read, so nothing is suggested.")
-        case "slot-not-mapped": LL("The workspace asks for your own login, but you have not set one up on this computer.")
-        case "method-not-in-slot": LL("Your own login for this slot does not have the login method that this access entry needs.")
+        case "stopped": LL("The server rejected the last login, and Leyline stopped there.")
+        case "nothing-to-use": LL("No login is suggested for this access entry.")
+        case "suggestion-unknown": LL("The suggested login cannot be read.")
+        case "slot-not-mapped": LL("The workspace asks for your own login; none is set up here.")
+        case "method-not-in-slot": LL("Your login for this slot lacks the needed method.")
         case "slot-has-no-method": LL("Your own login has no method set up.")
-        case "user-only": LL("The workspace suggests only a user name. Leyline never adds your own key or password to it: choose a login.")
+        case "user-only": LL("Only a user name is suggested; Leyline adds no key or password.")
         case "no-user-name": LL("The vault entry has no user name. Type the login by hand.")
         case "item-user-differs":
-            LL("The vault entry’s user name differs from the one the workspace names, so its password may belong to another account. Nothing was read.")
+            LL("The vault entry is for another user name. Nothing was read.")
         case "item-missing": LL("The vault entry that the login names cannot be found.")
         case "item-deleted": LL("The vault entry that the login names is deleted.")
         case "item-ambiguous": LL("More than one vault entry has this id, so none is used.")
         case "vault-not-mapped": LL("The vault that the login names is not set up on this computer.")
         case "vault-unavailable": LL("The vault cannot be reached now.")
-        case "choose-again": LL("This login was emergency access before. Choose it again yourself before it is used automatically.")
+        case "choose-again": LL("This login was emergency access; choose it yourself once.")
         case "method-off": LL("The login method is not available in this version.")
         case "password-only":
-            LL("This access entry logs in with a password only, so the login’s key, certificate or Kerberos ticket cannot be used. Nothing was sent.")
+            LL("This access entry takes only a password. Nothing was sent.")
         case "key-not-in-agent": LL("The key that the login names is not in your SSH agent.")
         case "person-asked": LL("Choose the login for this connection.")
         case "already-filled":
@@ -584,16 +584,32 @@ enum SSHLoginFlow {
         case unlock(String)
     }
 
-    /// The picker's text: why it opened, what is tried, and, for SSH, where
-    /// keys come from when the agent offers none (issue #94). Emergency
-    /// access is named only when the picker lists some (issue #89).
-    static func pickerInfo(reason: String, accessName: String, emergencyListed: Bool, ssh: Bool,
-                           agentKeys: [SSHPublicKey], agent: AgentState) -> String {
-        var text = pickerText(reason)
-        if reason == "person-asked", emergencyListed { text += " " + LL("Emergency access is listed apart.") }
-        var parts = [text, LLf("%@: Leyline tries the chosen login only once.", accessName)]
-        if ssh, agentKeys.isEmpty { parts.append(agentText(agent)) }
-        return parts.joined(separator: "\n\n")
+    /// The one line above the picker's fields: why it opened (HIG, Alerts:
+    /// informative text as short as possible). "person-asked" says nothing
+    /// the title does not, except that emergency access is listed apart
+    /// when the picker lists some (issue #89). The other facts go beside
+    /// the control they are about, not into a block of text here.
+    static func pickerLine(reason: String, emergencyListed: Bool) -> String {
+        switch reason {
+        case "person-asked": emergencyListed ? LL("Emergency access is listed apart.") : ""
+        // The tab says more: there the server may have rejected it.
+        case "already-filled": LL("Leyline already filled a password here; it will not do it again.")
+        default: pickerText(reason)
+        }
+    }
+
+    /// Where keys come from, under the pop-up, for SSH when the agent offers
+    /// none (issue #94). Not where the access entry takes only a password.
+    static func keysNote(reason: String, ssh: Bool, agentKeys: [SSHPublicKey], agent: AgentState) -> String? {
+        guard ssh, agentKeys.isEmpty, reason != "password-only" else { return nil }
+        return agentText(agent)
+    }
+
+    /// Why a typed user name cannot be used, as the field's hint and as the
+    /// alert's text.
+    static func userNameHint(web: Bool, rdp: Bool) -> String {
+        rdp ? LR("Type a user name without control characters, not starting with a hyphen.")
+            : web ? LL("Type a user name without control characters.") : LS("Type a user name without spaces, control characters or the characters % ' \" ` $ ; & | < > ( ) { } * ? ! ~ [ ] #, and not starting with a hyphen.")
     }
 
     /// The SSH agent that the app was started with (`SSHLocal.agentSocket`).
@@ -622,8 +638,9 @@ enum SSHLoginFlow {
         }
     }
 
-    /// Why Remember is on or off for the chosen row: a disabled checkbox
-    /// says why (issue #89; HIG, Toggles: a disabled control's reason).
+    /// Why Remember is offered or not for the chosen row. The checkbox is
+    /// hidden where it cannot be used; this line keeps the reason on screen
+    /// (issue #89).
     static func rememberNote(_ row: PickerRow?) -> String {
         switch row {
         case .entry(_, false)?: LL("Leyline then chooses this vault entry first for this access entry, on this computer.")
@@ -633,22 +650,24 @@ enum SSHLoginFlow {
         }
     }
 
-    /// The picker (glossary: Log In As…): the unlocked vaults' entries, with
-    /// emergency access on this resource apart, the agent's keys, and
-    /// manual entry. Its search asks the core, off the main thread; locked
-    /// vaults are offered for unlocking.
-    static func picker(reason: String, prefill: String?, slot: String? = nil, logins: Logins, agentKeys: [SSHPublicKey],
-                       resourceFile: String, resourceName: String, accessName: String, web: Bool = false,
-                       rdp: Bool = false, window: NSWindow?) async -> PickerChoice {
-        let statuses = await offMain { logins.vaultStatuses() }
-        let results = await offMain { logins.pickerSearch(resourceFile: resourceFile, query: "", limit: 50) }
+    /// What the picker's sheet is made of.
+    struct PickerSheet {
+        let alert: NSAlert
+        let model: PickerModel
+        /// `nil` with no unlocked vault: there is nothing to search.
+        let search: NSSearchField?
+    }
+
+    /// The picker's sheet, with no rows yet (`PickerModel.fill`).
+    static func pickerSheet(reason: String, prefill: String?, slot: String?, resourceName: String, accessName: String,
+                            web: Bool, rdp: Bool, emergencyListed: Bool, searchable: Bool, agent: AgentState,
+                            agentKeys: [SSHPublicKey]) -> PickerSheet {
         let ssh = !web && !rdp
         let alert = NSAlert()
         // No ellipsis: the title names what the sheet is for (issue #89;
         // HIG, Alerts: a title that describes the situation).
         alert.messageText = LLf("Choose a login for %@", resourceName)
-        alert.informativeText = pickerInfo(reason: reason, accessName: accessName, emergencyListed: !results.emergency.isEmpty,
-                                           ssh: ssh, agentKeys: agentKeys, agent: ssh ? .current : .available)
+        alert.informativeText = pickerLine(reason: reason, emergencyListed: emergencyListed)
 
         let search = NSSearchField()
         search.placeholderString = LL("Search unlocked vaults")
@@ -664,55 +683,18 @@ enum SSHLoginFlow {
         let password = secureField(LL("Password"), identifier: "logins.picker.password")
         let remember = NSButton(checkboxWithTitle: LL("Remember for this access entry"), target: nil, action: nil)
         remember.setAccessibilityIdentifier("logins.picker.remember")
-        let rememberNote = NSTextField(wrappingLabelWithString: "")
-        rememberNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        rememberNote.textColor = .secondaryLabelColor
-        rememberNote.preferredMaxLayoutWidth = 320
-        rememberNote.setAccessibilityIdentifier("logins.picker.remember-note")
-        for view in [search, popup, user, rememberNote] as [NSView] {
-            view.widthAnchor.constraint(greaterThanOrEqualToConstant: 320).isActive = true
+        func note(_ text: String, _ identifier: String) -> NSTextField {
+            let label = NSTextField(wrappingLabelWithString: text)
+            label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            label.textColor = .secondaryLabelColor
+            label.preferredMaxLayoutWidth = 320
+            label.setAccessibilityIdentifier(identifier)
+            return label
         }
-
-        let model = PickerModel(popup: popup, user: user, password: password, remember: remember, rememberNote: rememberNote)
-        model.fill(results: results, keys: agentKeys,
-                   locked: statuses.filter { !$0.unlocked }.map(\.vault))
-        search.target = model
-        search.action = #selector(PickerModel.searchChanged(_:))
-        model.search = { query in
-            let found = await offMain { logins.pickerSearch(resourceFile: resourceFile, query: query, limit: 50) }
-            model.fill(results: found, keys: agentKeys, locked: statuses.filter { !$0.unlocked }.map(\.vault))
-        }
-
-        // The search goes over unlocked vaults only: with none unlocked it
-        // has nothing to find, and is left out. Without a label: its
-        // placeholder says what it searches (issue #89; HIG, Search fields).
-        let searchable = statuses.contains(where: \.unlocked)
-        var rows: [(String?, NSView)] = searchable ? [(nil, search)] : []
-        rows += [
-            (LL("Log in with:"), popup),
-            (LL("User name:"), user),
-            (LL("Password:"), password),
-            (nil, remember),
-            (nil, rememberNote),
-        ]
-        let grid = labelledGrid(rows)
-        alert.accessoryView = grid
-        // A pop-up button takes focus only with keyboard navigation on, so
-        // focus goes to the first field that needs typing (issue #89).
-        alert.window.initialFirstResponder = model.firstField(search: searchable ? search : nil)
-        alert.addButton(withTitle: web ? LL("Fill") : LL("Connect"))
-        alert.addButton(withTitle: LL("Cancel"))
-        // The third button, if any: trying the same login again after a
-        // stop, or setting up the personal login that is not set up here.
-        if reason == "stopped" { alert.addButton(withTitle: LL("Try the Same Login Again")) }
-        if let slot, reason == "slot-not-mapped" { alert.addButton(withTitle: LLf("Set Up Your Login for “%@”…", D(slot))) }
-        SSHDebugHooks.picker = model
-        defer { SSHDebugHooks.picker = nil }
-
+        let keys = keysNote(reason: reason, ssh: ssh, agentKeys: agentKeys, agent: agent).map { note($0, "logins.picker.keys") }
         // A web page takes any user name without control characters; OpenSSH
-        // has its own rules.
-        // An RDP user name goes to the helper as one argument, also as
-        // DOMAIN\user or user@domain.
+        // has its own rules. An RDP user name goes to the helper as one
+        // argument, also as DOMAIN\user or user@domain.
         let valid: (String) -> Bool = if rdp {
             { RDPAddressRule.userIsValid($0) }
         } else if web {
@@ -720,6 +702,73 @@ enum SSHLoginFlow {
         } else {
             { sshUserIsValid(user: $0) }
         }
+        let hint = note(userNameHint(web: web, rdp: rdp), "logins.picker.user-hint")
+        let rememberNote = note("", "logins.picker.remember-note")
+        let once = note(LLf("%@: Leyline tries the chosen login only once.", accessName), "logins.picker.once")
+        for view in [search, popup, user, rememberNote, hint, once] + [keys].compactMap({ $0 }) as [NSView] {
+            view.widthAnchor.constraint(greaterThanOrEqualToConstant: 320).isActive = true
+        }
+
+        let model = PickerModel(popup: popup, user: user, password: password, remember: remember,
+                                rememberNote: rememberNote, userHint: hint)
+        model.valid = valid
+
+        // The search goes over unlocked vaults only: with none unlocked it
+        // has nothing to find, and is left out. Without a label: its
+        // placeholder says what it searches (issue #89; HIG, Search fields).
+        var rows: [(String?, NSView)] = searchable ? [(nil, search)] : []
+        rows.append((LL("Log in with:"), popup))
+        if let keys { rows.append((nil, keys)) }
+        rows += [
+            (LL("User name:"), user),
+            (nil, hint),
+            (LL("Password:"), password),
+            (nil, remember),
+            (nil, rememberNote),
+            (nil, once),
+        ]
+        let grid = labelledGrid(rows)
+        model.grid = grid
+        alert.accessoryView = grid
+        model.connect = alert.addButton(withTitle: web ? LL("Fill") : LL("Connect"))
+        alert.addButton(withTitle: LL("Cancel"))
+        // The third button, if any: trying the same login again after a
+        // stop, or setting up the personal login that is not set up here.
+        if reason == "stopped" { alert.addButton(withTitle: LL("Try the Same Login Again")) }
+        if let slot, reason == "slot-not-mapped" { alert.addButton(withTitle: LLf("Set Up Your Login for “%@”…", D(slot))) }
+        model.alert = alert
+        return PickerSheet(alert: alert, model: model, search: searchable ? search : nil)
+    }
+
+    /// The picker (glossary: Log In As…): the unlocked vaults' entries, with
+    /// emergency access on this resource apart, the agent's keys, and
+    /// manual entry. Its search asks the core, off the main thread; locked
+    /// vaults are offered for unlocking.
+    static func picker(reason: String, prefill: String?, slot: String? = nil, logins: Logins, agentKeys: [SSHPublicKey],
+                       resourceFile: String, resourceName: String, accessName: String, web: Bool = false,
+                       rdp: Bool = false, window: NSWindow?) async -> PickerChoice {
+        let statuses = await offMain { logins.vaultStatuses() }
+        let results = await offMain { logins.pickerSearch(resourceFile: resourceFile, query: "", limit: 50) }
+        let ssh = !web && !rdp
+        let sheet = pickerSheet(reason: reason, prefill: prefill, slot: slot, resourceName: resourceName,
+                                accessName: accessName, web: web, rdp: rdp, emergencyListed: !results.emergency.isEmpty,
+                                searchable: statuses.contains(where: \.unlocked), agent: ssh ? .current : .available,
+                                agentKeys: agentKeys)
+        let (alert, model) = (sheet.alert, sheet.model)
+        model.fill(results: results, keys: agentKeys,
+                   locked: statuses.filter { !$0.unlocked }.map(\.vault))
+        sheet.search?.target = model
+        sheet.search?.action = #selector(PickerModel.searchChanged(_:))
+        model.search = { query in
+            let found = await offMain { logins.pickerSearch(resourceFile: resourceFile, query: query, limit: 50) }
+            model.fill(results: found, keys: agentKeys, locked: statuses.filter { !$0.unlocked }.map(\.vault))
+        }
+        // A pop-up button takes focus only with keyboard navigation on, so
+        // focus goes to the first field that needs typing (issue #89).
+        alert.window.initialFirstResponder = model.firstField(search: sheet.search)
+        SSHDebugHooks.picker = model
+        defer { SSHDebugHooks.picker = nil }
+
         while true {
             let index = Alerts.index(await Alerts.run(alert, in: window))
             if index == 2 {
@@ -727,26 +776,27 @@ enum SSHLoginFlow {
                 return .trySameAgain
             }
             guard index == 0 else { return .cancel }
-            let name = user.stringValue
+            let name = model.user.stringValue
             switch model.selected {
             case let .entry(entry, emergency)?:
-                return .vaultEntry(entry, remember: remember.state == .on && !emergency)
+                return .vaultEntry(entry, remember: model.remember.state == .on && !emergency)
             case let .unlock(vault)?:
                 return .unlock(vault: vault)
-            case let .key(key)? where valid(name):
+            case let .key(key)? where model.valid(name):
                 return .key(fingerprint: key.fingerprint, user: name)
-            case .typedHere? where valid(name):
-                let bytes = LoginRules.bytes(password.stringValue)
-                password.stringValue = ""
+            case .typedHere? where model.valid(name):
+                let bytes = LoginRules.bytes(model.password.stringValue)
+                model.password.stringValue = ""
                 return .typedHere(user: name, password: bytes)
             case nil:
                 // Not a choice; never a silent cancel. The picker stays.
                 continue
             default:
+                // Connect is dimmed until the name can be used; this stays
+                // for a press that gets through anyway.
                 let problem = NSAlert()
                 problem.messageText = LS("This user name cannot be used")
-                problem.informativeText = rdp ? LR("Type a user name without control characters, not starting with a hyphen.")
-                    : web ? LL("Type a user name without control characters.") : LS("Type a user name without spaces, control characters or the characters % ' \" ` $ ; & | < > ( ) { } * ? ! ~ [ ] #, and not starting with a hyphen.")
+                problem.informativeText = userNameHint(web: web, rdp: rdp)
                 problem.addButton(withTitle: LS("OK"))
                 _ = await Alerts.run(problem, in: window)
             }
@@ -756,27 +806,76 @@ enum SSHLoginFlow {
 
 /// The picker's popup and the fields that depend on its choice.
 @MainActor
-final class PickerModel: NSObject {
+final class PickerModel: NSObject, NSTextFieldDelegate {
     let popup: NSPopUpButton
     let user: NSTextField
     let password: NSSecureTextField
     let remember: NSButton
     /// Says why Remember is on or off.
     let rememberNote: NSTextField
+    /// Says why the typed user name cannot be used.
+    let userHint: NSTextField
+    /// Whether a typed user name can be used for this kind of tab.
+    var valid: (String) -> Bool = { _ in true }
+    /// The sheet's Connect or Fill.
+    weak var connect: NSButton? { didSet { update() } }
+    /// The sheet and its grid, laid out again when a row shows or hides.
+    weak var alert: NSAlert?
+    weak var grid: NSGridView?
     private(set) var rows: [SSHLoginFlow.PickerRow?] = []
     var search: ((String) async -> Void)?
     private var pending: Task<Void, Never>?
 
     init(popup: NSPopUpButton, user: NSTextField, password: NSSecureTextField, remember: NSButton,
-         rememberNote: NSTextField = NSTextField(labelWithString: "")) {
+         rememberNote: NSTextField = NSTextField(labelWithString: ""),
+         userHint: NSTextField = NSTextField(labelWithString: "")) {
         self.popup = popup
         self.user = user
         self.password = password
         self.remember = remember
         self.rememberNote = rememberNote
+        self.userHint = userHint
         super.init()
         popup.target = self
         popup.action = #selector(choiceChanged(_:))
+        user.delegate = self
+    }
+
+    func controlTextDidChange(_ obj: Notification) { update() }
+
+    /// Whether the chosen row can be used as the fields are now.
+    var canConnect: Bool {
+        switch selected {
+        case .entry?, .unlock?: true
+        case .key?, .typedHere?: valid(user.stringValue)
+        case nil: false
+        }
+    }
+
+    /// Shows only what can be used with the chosen row: Connect dimmed
+    /// until the user name can be used (HIG, Entering data), Remember only
+    /// for a vault entry, and why a typed name is refused.
+    func update() {
+        connect?.isEnabled = canConnect
+        let typing: Bool = switch selected {
+        case .key?, .typedHere?: true
+        default: false
+        }
+        var changed = show(userHint, typing && !user.stringValue.isEmpty && !valid(user.stringValue))
+        changed = show(remember, remember.isEnabled) || changed
+        guard changed, let grid else { return }
+        grid.layoutSubtreeIfNeeded()
+        grid.setFrameSize(grid.fittingSize)
+        alert?.layout()
+    }
+
+    /// Shows or hides a view and its grid row; whether that changed.
+    private func show(_ view: NSView, _ shown: Bool) -> Bool {
+        let row = grid?.cell(for: view)?.row
+        let was = !(row?.isHidden ?? view.isHidden)
+        view.isHidden = !shown
+        row?.isHidden = !shown
+        return was != shown
     }
 
     var selected: SSHLoginFlow.PickerRow? {
@@ -870,7 +969,16 @@ final class PickerModel: NSObject {
         if case .entry(_, false)? = row { canRemember = true }
         remember.isEnabled = canRemember
         if !canRemember { remember.state = .off }
-        rememberNote.stringValue = SSHLoginFlow.rememberNote(row)
+        let note = SSHLoginFlow.rememberNote(row)
+        let grew = rememberNote.stringValue != note
+        rememberNote.stringValue = note
+        update()
+        // A note of another length changes the sheet's height too.
+        if grew, let grid {
+            grid.layoutSubtreeIfNeeded()
+            grid.setFrameSize(grid.fittingSize)
+            alert?.layout()
+        }
     }
 
     /// The field that gets focus when the picker opens: the search when

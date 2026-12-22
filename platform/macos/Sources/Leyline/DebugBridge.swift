@@ -306,7 +306,7 @@ enum DebugBridge {
                 // Facts are labels. A secure field (a vault password filled in
                 // and made read-only) or a bezeled field is never a fact, and
                 // its value must not reach the log.
-                guard !(field is NSSecureTextField), !field.isBezeled, !field.isEditable else { return [] }
+                guard !(field is NSSecureTextField), !field.isBezeled, !field.isEditable, !field.isHidden else { return [] }
                 return field.stringValue.isEmpty ? [] : [field.stringValue]
             }
             return view.subviews.flatMap(labels(in:))

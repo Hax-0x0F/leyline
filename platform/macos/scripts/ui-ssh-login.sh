@@ -6,7 +6,8 @@
 #
 #   1. the login sheet with an agent that holds no key: one way to type a
 #      password, no search without an unlocked vault, focus in the user
-#      name, Remember off with its reason, and where keys come from;
+#      name, Connect dimmed until there is one, Remember hidden with its
+#      reason on screen, where keys come from, and one attempt only;
 #   2. a server that accepts only keys: the password is never sent (no
 #      attempt on the server), and the bar says that a password cannot work,
 #      with one button to log in again, no cursor and a note over the empty
@@ -162,7 +163,8 @@ launch() {
 }
 
 # Waits for the picker after the line count given and checks it: one row
-# to type a password, focus in the user name, Remember off.
+# to type a password, focus in the user name, Remember hidden, Connect
+# dimmed while the user name is empty.
 check_picker() {
   wait_log "$1" "logins step picker reason=$2"
   wait_log "$1" "alert shown"
@@ -171,6 +173,8 @@ check_picker() {
   echo "$picker" | grep -qF "rows=[\"\\\"$3\\\"\"]" || fail "the picker should offer only \"$3\": $picker"
   echo "$picker" | grep -q "remember=false" || fail "Remember is on: $picker"
   echo "$picker" | grep -q "focus=logins.picker.user" || fail "focus is not in the user name: $picker"
+  echo "$picker" | grep -q "connect=false" || fail "Connect is offered without a user name: $picker"
+  "$ui" alert | grep -qF "$only_once" || fail "the sheet does not promise one attempt: $("$ui" alert)"
 }
 
 # The bar's state: no cursor, and the note over the empty terminal.
@@ -185,7 +189,11 @@ check_failed() {
 for lang in en pl; do
   echo "== $lang: launch"
   launch "$lang"
-  if [ "$lang" = en ]; then type_row="Type a password"; else type_row="Wpisz hasło"; fi
+  if [ "$lang" = en ]; then
+    type_row="Type a password"; only_once="Leyline tries the chosen login only once."
+  else
+    type_row="Wpisz hasło"; only_once="Leyline próbuje wybranego logowania tylko raz."
+  fi
 
   echo "== $lang 1. the login sheet without agent keys"
   mode keys
@@ -203,7 +211,7 @@ for lang in en pl; do
   "$ui" snapshot "ssh-login-no-keys-$lang" --window >/dev/null
 
   echo "== $lang 2. a server that accepts only keys"
-  "$ui" logins-picker typed-here carol "$pw" >/dev/null
+  "$ui" logins-picker typed-here carol "$pw" | grep -q "connect=true" || fail "Connect stays dimmed with a user name"
   "$ui" alert-press 0 >/dev/null
   wait_state "ended:rejected"
   "$ui" ssh-state | grep -q "refusal=keys-only" || fail "the refusal is not keys-only: $("$ui" ssh-state)"

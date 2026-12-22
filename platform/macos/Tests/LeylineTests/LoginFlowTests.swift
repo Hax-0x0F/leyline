@@ -279,25 +279,111 @@ import Testing
     }
 
     /// Issue #94 and #89: the picker says where keys come from when the
-    /// agent offers none, and names emergency access only when it lists
-    /// some.
+    /// agent offers none, under the pop-up, and names emergency access only
+    /// when it lists some. A web or RDP picker says nothing about SSH keys,
+    /// and neither does an entry that takes only a password.
     @Test func thePickerSaysWhereKeysComeFrom() {
-        let none = SSHLoginFlow.pickerInfo(reason: "person-asked", accessName: "SSH", emergencyListed: false, ssh: true,
-                                           agentKeys: [], agent: .available)
-        #expect(none.contains(SSHLoginFlow.agentText(.available)))
-        #expect(none.contains("ssh-add") && none.contains("~/.ssh/config"))
-        #expect(!none.contains(LL("Emergency access is listed apart.")))
-        let listed = SSHLoginFlow.pickerInfo(reason: "person-asked", accessName: "SSH", emergencyListed: true, ssh: true,
-                                             agentKeys: [], agent: .none)
-        #expect(listed.contains(LL("Emergency access is listed apart.")))
-        #expect(listed.contains(SSHLoginFlow.agentText(.none)))
-        // A web or RDP picker says nothing about SSH keys.
-        let web = SSHLoginFlow.pickerInfo(reason: "nothing-to-use", accessName: "Web", emergencyListed: false, ssh: false,
-                                          agentKeys: [], agent: .available)
-        #expect(!web.contains("ssh-add"))
-        for agent in [SSHLoginFlow.AgentState.none, .unusable, .available] {
-            #expect(SSHLoginFlow.agentText(agent) != SSHLoginFlow.agentText(.available) || agent == .available)
+        let none = SSHLoginFlow.keysNote(reason: "person-asked", ssh: true, agentKeys: [], agent: .available)
+        #expect(none == SSHLoginFlow.agentText(.available))
+        #expect(none?.contains("ssh-add") == true && none?.contains("~/.ssh/config") == true)
+        #expect(SSHLoginFlow.keysNote(reason: "nothing-to-use", ssh: true, agentKeys: [], agent: .none) == SSHLoginFlow.agentText(.none))
+        #expect(SSHLoginFlow.keysNote(reason: "nothing-to-use", ssh: false, agentKeys: [], agent: .available) == nil)
+        #expect(SSHLoginFlow.keysNote(reason: "password-only", ssh: true, agentKeys: [], agent: .available) == nil)
+        #expect(SSHLoginFlow.pickerLine(reason: "person-asked", emergencyListed: false).isEmpty)
+        #expect(SSHLoginFlow.pickerLine(reason: "person-asked", emergencyListed: true) == LL("Emergency access is listed apart."))
+    }
+
+    private func sheet(reason: String = "nothing-to-use", web: Bool = false, rdp: Bool = false,
+                       entries: [PickerEntry] = []) -> SSHLoginFlow.PickerSheet {
+        let sheet = SSHLoginFlow.pickerSheet(reason: reason, prefill: nil, slot: nil, resourceName: "lab01", accessName: "SSH",
+                                             web: web, rdp: rdp, emergencyListed: false, searchable: false, agent: .available,
+                                             agentKeys: [])
+        sheet.model.fill(results: PickerResults(entries: entries, emergency: []), keys: [], locked: [])
+        return sheet
+    }
+
+    private func typed(_ sheet: SSHLoginFlow.PickerSheet, _ name: String) {
+        sheet.model.user.stringValue = name
+        sheet.model.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: sheet.model.user))
+    }
+
+    private func views(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + views($0) } }
+
+    private func shownNote(_ sheet: SSHLoginFlow.PickerSheet, _ identifier: String) -> NSTextField? {
+        views(sheet.alert.accessoryView!).compactMap { $0 as? NSTextField }
+            .first { $0.accessibilityIdentifier() == identifier && !$0.isHiddenOrHasHiddenAncestor }
+    }
+
+    /// One line at most above the fields, in every language, and the
+    /// promise of one attempt stays on the sheet (issue #125, D1).
+    @Test func thePickerHasOneLineAboveTheFields() throws {
+        let catalogue = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Leyline/Resources/Logins.xcstrings")
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: catalogue)) as? [String: Any])
+        let strings = try #require(json["strings"] as? [String: [String: Any]])
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        for code in SSHLoginFlow.pickerCodes {
+            for emergency in [false, true] {
+                let line = SSHLoginFlow.pickerLine(reason: code, emergencyListed: emergency)
+                if line.isEmpty { continue }
+                // The key is the English text.
+                let key = try #require(strings.keys.first { LL($0) == line }, "\(code)")
+                let pl = (((strings[key]?["localizations"] as? [String: Any])?["pl"] as? [String: Any])?["stringUnit"]
+                    as? [String: Any])?["value"] as? String
+                for text in [key, try #require(pl, "\(code)")] {
+                    let width = (text as NSString).size(withAttributes: [.font: font]).width
+                    #expect(width <= 410, "\(code): \(text) is \(Int(width)) pt")
+                }
+            }
         }
+        let sheet = sheet()
+        sheet.alert.layout()
+        #expect(sheet.alert.informativeText == SSHLoginFlow.pickerLine(reason: "nothing-to-use", emergencyListed: false))
+        #expect(shownNote(sheet, "logins.picker.once")?.stringValue == LLf("%@: Leyline tries the chosen login only once.", "SSH"))
+        #expect(shownNote(sheet, "logins.picker.keys")?.stringValue == SSHLoginFlow.agentText(.available))
+        // The keys note sits under the pop-up, above the user name.
+        let grid = try #require(sheet.alert.accessoryView as? NSGridView)
+        let row = { (view: NSView) in try #require(grid.index(of: try #require(grid.cell(for: view)?.row))) }
+        let keys = try #require(shownNote(sheet, "logins.picker.keys"))
+        #expect(try row(keys) == row(sheet.model.popup) + 1)
+        #expect(try row(sheet.model.user) == row(keys) + 1)
+    }
+
+    /// Connect is dimmed until the user name can be used, for SSH, web and
+    /// RDP; a name that is refused says why on the sheet (D2).
+    @Test func connectWaitsForAUsableUserName() {
+        for (web, rdp, refused) in [(false, false, "two words"), (true, false, "tab\there"), (false, true, "-flag")] {
+            let sheet = sheet(web: web, rdp: rdp)
+            let connect = sheet.model.connect!
+            #expect(connect.title == (web ? LL("Fill") : LL("Connect")))
+            #expect(!connect.isEnabled, "web=\(web) rdp=\(rdp)")
+            #expect(shownNote(sheet, "logins.picker.user-hint") == nil)
+            typed(sheet, "alice")
+            #expect(connect.isEnabled)
+            typed(sheet, refused)
+            #expect(!connect.isEnabled, "\(refused)")
+            #expect(shownNote(sheet, "logins.picker.user-hint")?.stringValue == SSHLoginFlow.userNameHint(web: web, rdp: rdp))
+            typed(sheet, "")
+            #expect(!connect.isEnabled)
+            #expect(shownNote(sheet, "logins.picker.user-hint") == nil)
+        }
+    }
+
+    /// Remember shows only where it can be used; where not, the reason
+    /// stays on the sheet (D2).
+    @Test func rememberShowsOnlyForAVaultEntry() {
+        let sheet = sheet(entries: [entry("1", user: "ops")])
+        let remember = sheet.model.remember
+        #expect(!remember.isHidden && sheet.model.connect!.isEnabled)
+        sheet.model.popup.selectItem(at: sheet.model.rows.firstIndex { $0 == .typedHere }!)
+        sheet.model.choiceChanged(nil)
+        #expect(remember.isHiddenOrHasHiddenAncestor)
+        #expect(shownNote(sheet, "logins.picker.remember-note")?.stringValue
+            == LL("A typed password is used for this connection only and never saved."))
+        sheet.model.popup.selectItem(at: sheet.model.rows.firstIndex { $0 == .entry(entry("1", user: "ops"), emergency: false) }!)
+        sheet.model.choiceChanged(nil)
+        #expect(!remember.isHiddenOrHasHiddenAncestor)
     }
 
     /// Issue #10: VoiceOver could choose a section header, and Connect then

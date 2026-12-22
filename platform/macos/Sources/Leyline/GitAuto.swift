@@ -102,6 +102,10 @@ struct GitAutoWork {
     /// Whether a fetch may run now: nothing runs by hand, the repository
     /// opens, has an upstream and its git has the security fix.
     var mayFetch: @MainActor () -> Bool
+    /// Keeps the saves that no commit took yet, and reads them back, so
+    /// that a quit does not leave their files out of the history for good.
+    var keep: @MainActor ([GitAutoWorkspace.Save]) -> Void = { _ in }
+    var kept: @MainActor () -> [GitAutoWorkspace.Save] = { [] }
 }
 
 /// The saves that wait to be committed, and the fetch by itself, of one git
@@ -116,7 +120,7 @@ final class GitAutoWorkspace {
     /// server, so the wait ends here.
     nonisolated static let fetchSeconds: UInt32 = 60
 
-    struct Save: Equatable {
+    struct Save: Equatable, Codable {
         let paths: [String]
         let message: String
     }
@@ -154,6 +158,10 @@ final class GitAutoWorkspace {
         self.id = id
         self.work = work
         self.changed = changed ?? { NotificationCenter.default.post(name: .gitStatusChanged, object: id) }
+        // What waited at the last quit is committed first, without a
+        // question until the person's next save.
+        queue = work.kept()
+        askLater = !queue.isEmpty
     }
 
     // MARK: Commits
@@ -164,7 +172,9 @@ final class GitAutoWorkspace {
         guard !paths.isEmpty else { return }
         self.askLater = askLater
         if !askLater, !authorAsked { waitingForAuthor = false }
-        queue.append(Save(paths: paths, message: message))
+        let save = Save(paths: paths, message: message)
+        queue.append(save)
+        work.keep(work.kept() + [save])
         changed()
         drain()
     }
@@ -192,6 +202,9 @@ final class GitAutoWorkspace {
             switch await work.commit(first.paths, first.message) {
             case .success:
                 queue.removeFirst()
+                var left = work.kept()
+                if let done = left.firstIndex(of: first) { left.remove(at: done) }
+                work.keep(left)
                 commitStop = nil
             case .failure(.NoAuthor):
                 // Ask once: the first save was the person's own action.
@@ -207,6 +220,7 @@ final class GitAutoWorkspace {
             case let .failure(failure):
                 // The files stay written; Add to History… in the Sync menu
                 // still records them by hand.
+                // They stay kept: the next launch tries them again.
                 queue.removeAll()
                 commitStop = failure
                 return
@@ -232,6 +246,7 @@ final class GitAutoWorkspace {
     /// Starts the fetch by itself: now, then every `fetchInterval`.
     func start() {
         guard loop == nil else { return }
+        if !queue.isEmpty { drain() }
         loop = Task { [weak self] in
             await self?.work.refresh()
             while !Task.isCancelled {
@@ -378,6 +393,8 @@ extension GitAutoWork {
         // The repository the fetch by itself runs on: the model may open
         // another one meanwhile, after a save read the workspace again.
         let fetching = FetchingRepo()
+        // By folder, not by the workspace's id: the paths are this copy's.
+        let folder = WorkspaceStore.shared.workspace(id)?.url.path
         return GitAutoWork(
             commit: { paths, message in
                 let model = GitModels.shared.model(id)
@@ -463,8 +480,31 @@ extension GitAutoWork {
                 guard model.busy == nil, GitPlace.git != nil, case .ready = model.availability else { return false }
                 if model.version?.lacksSecurityFix == true { return false }
                 return model.status?.merging != true
-            }
+            },
+            keep: { if let folder { GitWaitingSaves.keep($0, for: folder) } },
+            kept: { folder.map { GitWaitingSaves.kept(for: $0) } ?? [] }
         )
+    }
+}
+
+/// The saves of each workspace folder that no commit took yet, in this
+/// app's preferences: paths and one-line messages, never a file's text.
+@MainActor
+enum GitWaitingSaves {
+    static let key = "LeylineSavesNotCommitted"
+
+    static func kept(for folder: String, _ defaults: UserDefaults = LocalDefaults.store) -> [GitAutoWorkspace.Save] {
+        all(defaults)[folder] ?? []
+    }
+
+    static func keep(_ saves: [GitAutoWorkspace.Save], for folder: String, _ defaults: UserDefaults = LocalDefaults.store) {
+        var all = all(defaults)
+        all[folder] = saves.isEmpty ? nil : saves
+        if all.isEmpty { defaults.removeObject(forKey: key) } else { defaults.set(try? JSONEncoder().encode(all), forKey: key) }
+    }
+
+    private static func all(_ defaults: UserDefaults) -> [String: [GitAutoWorkspace.Save]] {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([String: [GitAutoWorkspace.Save]].self, from: $0) } ?? [:]
     }
 }
 

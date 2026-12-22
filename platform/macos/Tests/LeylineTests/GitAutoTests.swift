@@ -40,8 +40,13 @@ final class FakeGitWork {
                 return authorAnswer
             },
             refresh: { [self] in refreshes += 1 },
-            mayFetch: { [self] in mayFetch })
+            mayFetch: { [self] in mayFetch },
+            keep: { [self] in kept = $0 },
+            kept: { [self] in kept })
     }
+
+    /// What outlives the workspace's queue, as the app's preferences do.
+    var kept: [GitAutoWorkspace.Save] = []
 
     /// Whether commits need an author the stand-in does not have yet.
     var authorRequired = false
@@ -54,6 +59,25 @@ final class FakeGitWork {
 }
 
 @MainActor @Suite struct GitAutoQueueTests {
+    /// The commit of a new workspace waits for an author. A quit must not
+    /// leave its files out of the history: a later push would miss them.
+    @Test func aCommitThatWaitsForAnAuthorSurvivesAQuit() async {
+        let fake = FakeGitWork()
+        let first = fake.make()
+        first.saved(paths: ["leyline.yml", "spaces/main/space.yml"], message: "Add workspace", askLater: true)
+        await first.settled()
+        #expect(first.waitingForAuthor && fake.authorQuestions == 0)
+
+        // The app starts again, and the person's next save asks.
+        let second = fake.make()
+        #expect(second.queue == first.queue)
+        second.saved(paths: ["spaces/main/resources/a.yml"], message: "Add resource A")
+        await second.settled()
+        #expect(fake.authorQuestions == 1)
+        #expect(fake.commits.map(\.message) == ["Add workspace", "Add resource A"])
+        #expect(fake.kept.isEmpty)
+    }
+
     @Test func eachSaveIsOneCommitInTheOrderOfTheSaves() async {
         let fake = FakeGitWork()
         fake.authorGiven = true

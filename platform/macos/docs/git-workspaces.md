@@ -43,14 +43,18 @@ The one call outside that queue is the fetch of the fetch by itself.
   person's next save asks. A workspace without a server shows the waiting
   author too. An author given in any place commits what waited, in the order
   of the saves. A commit that fails
-  for another reason drops the queue: the files stay written, and the line
-  says "Saved, not committed" with **Details…**. The Commit… command of the
-  Sync menu still commits files by hand.
-- **Saved files not committed:** the queue lives only while the app runs.
-  Whatever no commit took, such as a save whose commit failed before a
-  later one worked, or saves that waited for the author when the app quit,
-  stays visible: when no commit is queued and the status lists changes in
-  Leyline's files, the line says "2 files not in history" with
+  for another reason drops the queue for this run: the files stay written,
+  and the line says "Saved, not in history" with **Details…**. **Add to
+  History…** in the Sync menu still commits files by hand.
+- **Saves that no commit took yet** are kept in the app's preferences by
+  workspace folder (paths and messages, never a file's text), so a quit does
+  not leave them out: the next launch commits them, without asking for an
+  author before the person's next save. Without this a new workspace could
+  reach a server without its `leyline.yml`.
+- **Saved files not committed:** whatever no commit took, such as a save
+  whose commit failed, stays visible in a workspace with a server: when no
+  commit is queued and the status lists changes in Leyline's files, the line
+  says "2 files not in history" with
   **Add to History…**, which opens the commit sheet. It comes after the
   server's changes and before "changes not sent". Files that are not Leyline's do
   not count.

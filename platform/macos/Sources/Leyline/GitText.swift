@@ -36,7 +36,7 @@ enum GitText {
         case .Detached: LG("No branch is checked out, so Leyline runs no git operations here. Check out a branch with another tool.")
         case .NoUpstream: LG("This workspace has no server to send to or get changes from yet. Saves are still kept here.")
         case let .HttpsNotYet(url): LGf("The HTTPS address %@ needs an access token on this computer.", D(GitRules.shownURL(url)))
-        case let .UnsupportedRemote(url): LGf("Leyline cannot use the remote’s address %@. It reaches SSH remotes, written as ssh://user@host/path or user@host:path, and HTTPS remotes, written as https://host/path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the form with a colon.", D(GitRules.shownURL(url)))
+        case let .UnsupportedRemote(url): LGf("Leyline cannot use the address %@. It reaches SSH servers, written as ssh://user@host/path or user@host:path, and HTTPS servers, written as https://host/path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the form with a colon.", D(GitRules.shownURL(url)))
         case .PasswordInUrl: LG("The remote’s address holds a password after the user name. Leyline never takes a password from an address and runs no git operations with it. Remove the password with another tool; Leyline never edits this file.")
         case let .NotBound(url): GitHTTPS.isHTTPS(url)
             ? LGf("No access token is kept for %@ on this computer. Add one first.", D(GitRules.shownURL(url)))

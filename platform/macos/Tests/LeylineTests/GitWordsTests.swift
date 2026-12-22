@@ -45,7 +45,6 @@ import Testing
             "Choose git to commit, pull and push git workspaces. Everything else works without it.",
             "Each remote gets only the key bound to it in the workspace’s git window. Host keys are kept in Leyline’s own list for git on this computer, never in your ~/.ssh/known_hosts. Your ~/.ssh/config still applies.",
             "Leyline commits, pulls and pushes git workspaces with this program, with every way for a repository to start other programs turned off. It runs git --version before each operation, so an update of git needs no new choice.",
-            "Leyline cannot use the remote’s address %@. It reaches SSH remotes, written as ssh://user@host/path or user@host:path, and HTTPS remotes, written as https://host/path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the form with a colon.",
             "The remote’s address holds a password after the user name. Leyline never takes a password from an address and runs no git operations with it. Remove the password with another tool; Leyline never edits this file.",
             "Make an access token on your git server with read and write access to repositories, only to this one if the server can. Leyline keeps it in your keychain and gives it to %@ only.",
         ]),
@@ -84,7 +83,7 @@ import Testing
     private static let connect = #"\b(po|z|roz)?łąc[zł]"#
     /// Keys of Git.xcstrings whose "łącz" is about reaching a server.
     private static let reaching: Set<String> = [
-        "Leyline cannot use the remote’s address %@. It reaches SSH remotes, written as ssh://user@host/path or user@host:path, and HTTPS remotes, written as https://host/path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the form with a colon.",
+        "Leyline cannot use the address %@. It reaches SSH servers, written as ssh://user@host/path or user@host:path, and HTTPS servers, written as https://host/path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the form with a colon.",
         "The server could not be reached. Leyline tries again in a few minutes.",
         "The server could not be reached: %@",
         "The server is not reached over SSH.",

@@ -65,6 +65,22 @@
         }
       }
     },
+    "%@: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@"
+          }
+        }
+      }
+    },
     "%@: the check found %@": {
       "localizations": {
         "en": {
@@ -629,6 +645,22 @@
         }
       }
     },
+    "Check reachability in %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check reachability in %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdzaj osiągalność w: %@"
+          }
+        }
+      }
+    },
     "Check Report": {
       "localizations": {
         "en": {
@@ -689,6 +721,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Raport kontroli: %@: %@"
+          }
+        }
+      }
+    },
+    "Checks off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks off"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdzanie wyłączone"
           }
         }
       }
@@ -1733,6 +1781,22 @@
         }
       }
     },
+    "Leyline opens a connection to each address and port and closes it at once. It sends nothing and never logs in. A device may record each check. The setting stays on this computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline opens a connection to each address and port and closes it at once. It sends nothing and never logs in. A device may record each check. The setting stays on this computer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline otwiera połączenie z każdym adresem i portem i od razu je zamyka. Niczego nie wysyła i nigdy się nie loguje. Urządzenie może zapisać każde sprawdzenie. Ustawienie zostaje na tym komputerze."
+          }
+        }
+      }
+    },
     "Links to other spaces": {
       "localizations": {
         "en": {
@@ -1989,6 +2053,22 @@
         }
       }
     },
+    "Name not found": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name not found"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie znaleziono nazwy"
+          }
+        }
+      }
+    },
     "Name:": {
       "localizations": {
         "en": {
@@ -2097,6 +2177,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Brak dostępów"
+          }
+        }
+      }
+    },
+    "No answer in %lld s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No answer in %lld s"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak odpowiedzi przez %lld s"
           }
         }
       }
@@ -2229,6 +2325,22 @@
         }
       }
     },
+    "No route to the host": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No route to the host"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak trasy do hosta"
+          }
+        }
+      }
+    },
     "No workspace is open": {
       "localizations": {
         "en": {
@@ -2241,6 +2353,150 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie otwarto obszaru roboczego"
+          }
+        }
+      }
+    },
+    "Not checked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie sprawdzono"
+          }
+        }
+      }
+    },
+    "Not checked until the first Connect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked until the first Connect"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie sprawdzono przed pierwszym połączeniem"
+          }
+        }
+      }
+    },
+    "Not checked: behind a jump host": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked: behind a jump host"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie sprawdzono: za jump hostem"
+          }
+        }
+      }
+    },
+    "Not checked: no address": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked: no address"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie sprawdzono: brak adresu"
+          }
+        }
+      }
+    },
+    "Not checked: reached through a connector": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked: reached through a connector"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie sprawdzono: dostęp przez konektor"
+          }
+        }
+      }
+    },
+    "Not checked: the route cannot be read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked: the route cannot be read"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie sprawdzono: nie można odczytać trasy"
+          }
+        }
+      }
+    },
+    "Not checked: the route is chosen at Connect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked: the route is chosen at Connect"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie sprawdzono: trasę wybiera się przy łączeniu"
+          }
+        }
+      }
+    },
+    "Not checked: the route is outside Leyline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked: the route is outside Leyline"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie sprawdzono: trasa jest poza Leyline"
+          }
+        }
+      }
+    },
+    "Not checked: this computer’s own address": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked: this computer’s own address"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie sprawdzono: adres tego komputera"
           }
         }
       }
@@ -2385,6 +2641,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Otwórz"
+          }
+        }
+      }
+    },
+    "Open a workspace to set its checks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a workspace to set its checks."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz obszar roboczy, aby ustawić sprawdzanie."
           }
         }
       }
@@ -2693,6 +2965,38 @@
         }
       }
     },
+    "Port %lld answered": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port %lld answered"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port %lld odpowiada"
+          }
+        }
+      }
+    },
+    "Port %lld refused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port %lld refused"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port %lld odrzuca połączenie"
+          }
+        }
+      }
+    },
     "Problem": {
       "localizations": {
         "en": {
@@ -2785,6 +3089,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "RDP"
+          }
+        }
+      }
+    },
+    "Reachability": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reachability"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Osiągalność"
+          }
+        }
+      }
+    },
+    "Reachable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reachable"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Osiągalny"
           }
         }
       }
@@ -3605,6 +3941,22 @@
         }
       }
     },
+    "The check failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The check failed"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdzenie się nie powiodło"
+          }
+        }
+      }
+    },
     "The check found %@. The check report lists them.": {
       "localizations": {
         "en": {
@@ -3829,6 +4181,22 @@
         }
       }
     },
+    "The setting could not be saved. Check that the keychain is unlocked.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The setting could not be saved. Check that the keychain is unlocked."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się zapisać ustawienia. Sprawdź, czy pęk kluczy jest odblokowany."
+          }
+        }
+      }
+    },
     "The space's defaults cannot be read: %@.": {
       "localizations": {
         "en": {
@@ -4017,6 +4385,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wpisz nazwę, adres, identyfikator lub słowa z notatki."
+          }
+        }
+      }
+    },
+    "Unreachable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreachable"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieosiągalny"
           }
         }
       }

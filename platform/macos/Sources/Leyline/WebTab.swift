@@ -322,6 +322,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
             state = .waitingForConsent
             return
         }
+        ReachabilityCenter.shared.personConnects(to: target.host)
         Alerts.task(owner: alertOwner) { [self] in await load() }
     }
 

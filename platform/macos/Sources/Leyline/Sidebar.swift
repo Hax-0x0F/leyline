@@ -138,7 +138,28 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             scroll.bottomAnchor.constraint(equalTo: v.bottomAnchor),
         ])
         view = v
+        NotificationCenter.default.addObserver(self, selector: #selector(reachabilityChanged), name: ReachabilityCenter.changed, object: nil)
         reload()
+    }
+
+    /// Updates the marks of the rows that have views, without a reload.
+    @objc private func reachabilityChanged() {
+        outline.enumerateAvailableRowViews { _, row in
+            guard let node = outline.item(atRow: row) as? SidebarNode, case let .resource(w, r) = node.kind,
+                  let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell else { return }
+            cell.setReachability(ReachabilityCenter.shared.state(w.id, resource: r.id))
+        }
+    }
+
+    /// The resources whose rows are on screen, by workspace.
+    var shownResources: [(LoadedWorkspace, [String])] {
+        let rows = outline.rows(in: outline.visibleRect)
+        var found: [UUID: (LoadedWorkspace, [String])] = [:]
+        for row in rows.location..<(rows.location + rows.length) {
+            guard let node = outline.item(atRow: row) as? SidebarNode, case let .resource(w, r) = node.kind, let id = r.id else { continue }
+            found[w.id, default: (w, [])].1.append(id)
+        }
+        return Array(found.values)
     }
 
     // MARK: Tree
@@ -377,6 +398,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             )
             cell.setProblems(r.problems, extra: r.status == .discovered ? L("Discovered, not confirmed by a person") : nil)
             cell.toolTip = [r.name, r.address, r.platform].compactMap { $0.map(D) }.joined(separator: " · ")
+            cell.setReachability(ReachabilityCenter.shared.state(w.id, resource: r.id))
             return cell
         }
     }
@@ -587,6 +609,9 @@ final class SidebarRowView: NSTableRowView {
 final class SidebarCell: NSTableCellView {
     private let status = NSImageView()
     private var statusText: String?
+    /// A resource's reachability mark, the only round mark in a row.
+    private let mark = NSImageView()
+    private var markText: String?
     /// The workspace's name, on its header row.
     private var header: String?
     /// Controls at the trailing edge, after the status: a resource's access
@@ -633,7 +658,10 @@ final class SidebarCell: NSTableCellView {
         status.isHidden = true
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        views += [text, spacer, status]
+        mark.setContentHuggingPriority(.required, for: .horizontal)
+        mark.setContentCompressionResistancePriority(.required, for: .horizontal)
+        mark.isHidden = true
+        views += [text, spacer, mark, status]
         if let accessory {
             self.accessory = accessory
             views.append(accessory)
@@ -672,6 +700,7 @@ final class SidebarCell: NSTableCellView {
         var visible = 3 // the name, the spacer and the buttons
         if let icon = imageView { others += icon.fittingSize.width; visible += 1 }
         if !status.isHidden { others += status.fittingSize.width; visible += 1 }
+        if !mark.isHidden { others += mark.fittingSize.width; visible += 1 }
         let name = min(ceil(text.attributedStringValue.size().width) + 4, Self.nameReserve)
         let room = bounds.width - 6 - others - CGFloat(visible - 1) * 5 - name
         let fit: SidebarAccessButtons.Fit
@@ -685,6 +714,19 @@ final class SidebarCell: NSTableCellView {
         buttons.fit = fit
     }
 
+    func setReachability(_ state: ReachabilityCenter.State) {
+        let text = ReachabilityText.text(state)
+        guard text != markText || mark.isHidden else { return }
+        markText = text
+        mark.image = NSImage(systemSymbolName: ReachabilityText.symbol(state.mark), accessibilityDescription: text)?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .regular))
+        mark.contentTintColor = ReachabilityText.color(state.mark)
+        mark.toolTip = text
+        mark.setAccessibilityIdentifier("sidebar.reachability")
+        mark.isHidden = false
+        needsLayout = true
+    }
+
     func setProblems(_ counts: ProblemCounts, extra: String?) {
         let symbol: String?
         let color: NSColor
@@ -695,7 +737,8 @@ final class SidebarCell: NSTableCellView {
             symbol = "exclamationmark.triangle.fill"
             color = .systemOrange
         } else if extra != nil {
-            symbol = "questionmark.circle"
+            // Not round: only the reachability mark is.
+            symbol = "questionmark.diamond"
             color = .secondaryLabelColor
         } else {
             symbol = nil
@@ -715,6 +758,6 @@ final class SidebarCell: NSTableCellView {
     }
 
     override func accessibilityLabel() -> String? {
-        [textField?.stringValue ?? header, imageView?.image?.accessibilityDescription, statusText].compactMap { $0 }.joined(separator: ", ")
+        [textField?.stringValue ?? header, imageView?.image?.accessibilityDescription, markText, statusText].compactMap { $0 }.joined(separator: ", ")
     }
 }

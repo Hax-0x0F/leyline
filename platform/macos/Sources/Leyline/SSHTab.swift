@@ -432,6 +432,7 @@ final class SSHTabController: NSViewController {
     /// confirmed for this connection (decided on 2026-12-02).
     func connect(logInAs: Bool = false) {
         guard canConnect else { return }
+        ReachabilityCenter.shared.personConnects(to: target.host)
         // The last connection's key exchange and refusal say nothing about
         // the next.
         keyExchange = nil

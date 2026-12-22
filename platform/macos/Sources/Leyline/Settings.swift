@@ -976,6 +976,7 @@ enum SettingsPane: String {
     case vaults
     case logins
     case terminal
+    case reachability
     case files
     case git
 }
@@ -1022,10 +1023,10 @@ final class SettingsTabs: NSTabViewController {
     }
 }
 
-/// The standard settings window (App menu, ⌘,), with five panes: Vaults
+/// The standard settings window (App menu, ⌘,), with six panes: Vaults
 /// (where vaults are, the bw program and the automatic lock), Logins (the
 /// person's own logins for personal login slots), Terminal
-/// (TerminalPane.swift), Files (backups of
+/// (TerminalPane.swift), Reachability (Reachability.swift), Files (backups of
 /// `.leyline` files) and Git (GitSettings.swift). Minimise and zoom
 /// are off.
 @MainActor
@@ -1040,6 +1041,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             (.vaults, LT("Vaults"), "lock.rectangle.stack", AnyView(SettingsView(model: model))),
             (.logins, LT("Logins"), "person.badge.key", AnyView(LoginsPaneView(model: model))),
             (.terminal, LT("Terminal"), "terminal", AnyView(TerminalPaneView(store: .shared))),
+            (.reachability, L("Reachability"), "dot.radiowaves.left.and.right", AnyView(ReachabilityPaneView())),
             (.files, LT("Files"), "doc.on.doc", AnyView(FilesPaneView())),
             (.git, LG("Git"), "arrow.triangle.branch", AnyView(GitSettingsPane())),
         ]

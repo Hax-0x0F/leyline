@@ -345,6 +345,7 @@ final class RDPTabController: NSViewController, RDPPrompts {
 
     func connect(logInAs: Bool = false) {
         guard connection.canConnect else { return }
+        ReachabilityCenter.shared.personConnects(to: connection.target.host)
         connection.desktop = currentDesktopSize()
         surfaces = []
         desktopView.show(nil)

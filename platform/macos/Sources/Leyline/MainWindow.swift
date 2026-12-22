@@ -147,7 +147,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
         w.acceptOpenDrops()
 
-        sidebar.onSelect = { [weak self] content in self?.show(content) }
+        sidebar.onSelect = { [weak self] content in
+            self?.show(content)
+            if case let .resource(w, file) = content, let workspace = WorkspaceStore.shared.workspace(w),
+               let id = workspace.resourceNode(file)?.id {
+                ReachabilityCenter.shared.check(workspace, [id])
+            }
+        }
+        ReachabilityCenter.shared.shown = { [weak self] in self?.shownResources ?? [] }
+        ReachabilityCenter.shared.start()
         sidebar.onSelectWorkspace = { [weak self] w in self?.showEmptyState(w) }
         sidebar.onOpenResource = { [weak self] w, r, access, newTab in self?.openResource(w, r, access: access, newTab: newTab) }
         sidebar.onLogInAs = { [weak self] w, r, access in self?.openAccess(w, file: r.file, accessID: access, logInAs: true) }
@@ -196,6 +204,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         sidebar.reload()
         render()
         window?.toolbar?.validateVisibleItems()
+        ReachabilityCenter.shared.keep(open)
+        // After the window has laid out the rows.
+        DispatchQueue.main.async { ReachabilityCenter.shared.checkShown() }
+    }
+
+    /// The resources on screen: the sidebar's rows, and those of each
+    /// overview that a tab group shows.
+    private var shownResources: [(LoadedWorkspace, [String])] {
+        var shown = sidebar.shownResources
+        for group in layout.groups {
+            guard let tab = group.selected.flatMap({ tabByID[$0] }), case let .overview(w, space, locationFile) = tab.content,
+                  let workspace = WorkspaceStore.shared.workspace(w), let node = workspace.space(space) else { continue }
+            let ids = OverviewTable.resources(node, locationFile: locationFile).compactMap(\.id)
+            shown.append((workspace, ids))
+        }
+        return shown
     }
 
     /// The one rule for what the session area shows when there is nothing
@@ -717,7 +741,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             let resourceID = node?.id
             let view = ResourceView(details: details, actions: actions, children: children,
                                     canHaveChildren: resourceID != nil, notes: NoteMention.naming(id: resourceID, in: core),
-                                    workspaceID: workspace.id, sessions: openSessions,
+                                    workspaceID: workspace.id, resourceID: resourceID, sessions: openSessions,
                                     childSymbol: { Format.resourceSymbol($0, in: workspace) },
                                     chooseEntry: { entries in
                                         guard let w = WorkspaceStore.shared.workspace(workspace.id) else { return nil }

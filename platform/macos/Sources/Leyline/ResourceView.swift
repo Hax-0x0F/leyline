@@ -20,6 +20,8 @@ struct ResourceView: View {
     var linkedAccess: String?
     /// The workspace, and the sessions open now, for the state under the name.
     var workspaceID: UUID?
+    /// The resource's id, which reachability results are kept under.
+    var resourceID: String?
     var sessions: OpenSessions?
     /// A child resource's symbol, as its sidebar row has it.
     var childSymbol: (ResourceNode) -> String = { Format.resourceSymbol(category: $0.category, type: $0.resourceType) }
@@ -230,6 +232,11 @@ struct ResourceView: View {
                 }
                 if let address = fields.address {
                     Text(D(address)).textSelection(.enabled).accessibilityIdentifier("resource.address")
+                }
+                if let workspaceID {
+                    ReachabilityLabel(state: ReachabilityCenter.shared.state(workspaceID, resource: resourceID))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("resource.reachability")
                 }
                 if hasSession {
                     Label(L("Session open"), systemImage: "checkmark.circle")

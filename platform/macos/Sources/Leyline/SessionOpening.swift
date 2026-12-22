@@ -614,6 +614,7 @@ extension MainWindowController {
         case let .refused(reason):
             refuse(name: resourceName, text: SessionOpening.refusalText(reason), debug: SessionOpening.debugName(reason))
         case let .ready(target):
+            ReachabilityCenter.shared.personConnects(to: target.host)
             guard let url = VNCLink.url(host: target.host, port: target.port) else {
                 refuse(name: resourceName, text: SessionOpening.refusalText(SshRefusal.hostInvalid), debug: "host-invalid")
                 return

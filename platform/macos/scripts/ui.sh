@@ -58,6 +58,9 @@
 #   ui.sh object-add-access <protocol> | object-remove-access <n> | object-add-defaults <protocol>
 #   ui.sh object-menu <object id> | object-menu-run <object id> <n or title>   the sidebar row's New, Edit and Delete items
 #   ui.sh object-add-link | object-remove-link <n>   a link to another space in the open form
+#   ui.sh reachability <object id> "<reachable|unreachable|unknown> [answered|refused|no-answer|jump|off|until-connect] [number]"
+#                                    sets a resource's result as a check would
+#   ui.sh reachability-check | reachability-state   checks the shown resources now; lists their results
 #   ui.sh sidebar-tree                 the sidebar's rows, indented by level, with > or v when they can open
 #   ui.sh sidebar-drop <file> <object id>   drops a resource's row on a row, as a drag that ends there
 #   ui.sh sidebar-hover <object id|none>   shows a resource row's access buttons as the pointer over it would
@@ -349,6 +352,9 @@ object-menu-run) request action=object-menu-run "id_value=${1:?object id}" "valu
 object-validate) request action=object-menu-validate "value=${1:?new-space, new-resource, new-location, edit-space, edit-resource, edit-location or delete}" ;;
 object-add-link) request action=object-add-link ;;
 object-remove-link) request action=object-remove-link "value=${1:?index, from 0}" ;;
+reachability) request action=reachability "id_value=${1:?object id}" "value=${2:?mark [reason] [number]}" ;;
+reachability-check) request action=reachability-check ;;
+reachability-state) done_pattern='reachability done' request action=reachability-state ;;
 sidebar-tree) request action=sidebar-tree ;;
 sidebar-drop) request action=sidebar-drop "value=${1:?resource file}" "id_value=${2:?target object id}" ;;
 sidebar-hover) request action=sidebar-hover "id_value=${1:?object id or none}" ;;

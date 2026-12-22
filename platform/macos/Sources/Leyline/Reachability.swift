@@ -22,7 +22,11 @@ final class ReachabilityCenter {
     struct State: Equatable {
         var mark: ReachabilityMark
         var why: ReachabilityWhy?
+        /// Why a check that ran says nothing about the resource.
+        var gap: Gap?
     }
+
+    enum Gap: Equatable { case noEntry, unreadable }
 
     /// By workspace, then by resource id.
     private var results: [UUID: [String: State]] = [:]
@@ -83,9 +87,31 @@ final class ReachabilityCenter {
             }.value
             // The workspace may have closed, or the checks been turned off.
             guard WorkspaceStore.shared.workspace(workspace.id) != nil, enabled[workspace.id] != false else { return }
-            for r in found { results[workspace.id, default: [:]][r.resource] = State(mark: r.summary.mark, why: r.summary.why) }
-            post()
+            record(found, due: due, in: workspace.id) { id in
+                WorkspaceStore.shared.workspace(workspace.id).map { Self.hasNoEntry($0, id) } ?? false
+            }
         }
+    }
+
+    /// Whether the resource with this id can be read and has no access
+    /// entry.
+    static func hasNoEntry(_ workspace: LoadedWorkspace, _ id: String) -> Bool {
+        workspace.tree.spaces.contains { space in
+            ResourceTree.resource(id: id, in: space).map { SessionOpening.entries(workspace, $0.file)?.isEmpty == true } ?? false
+        }
+    }
+
+    /// Keeps what a check found. The core answers nothing for a resource
+    /// without an access entry, which is said, and for one whose file cannot
+    /// be read, which is only "Not checked". Both are due again at the next
+    /// round, when that may have changed.
+    func record(_ found: [ResourceReachability], due: [String], in workspace: UUID, noEntry: (String) -> Bool) {
+        for r in found { results[workspace, default: [:]][r.resource] = State(mark: r.summary.mark, why: r.summary.why) }
+        for id in Set(due).subtracting(found.map(\.resource)) {
+            results[workspace, default: [:]][id] = State(mark: .unknown, why: nil, gap: noEntry(id) ? .noEntry : .unreadable)
+            checked[workspace]?[id] = nil
+        }
+        post()
     }
 
     private func checker(for workspace: LoadedWorkspace) -> ReachabilityChecker {
@@ -193,9 +219,17 @@ enum ReachabilityText {
         }
     }
 
-    /// The mark's VoiceOver label and the text in the details and the table.
+    /// The mark's VoiceOver label and the text in the details and the
+    /// table's help. "Not checked" always says why.
     static func text(_ state: ReachabilityCenter.State) -> String {
-        guard let reason = reason(state.why) else { return self.state(state.mark) }
+        guard let reason = reason(state.why) else {
+            guard state.mark == .unknown else { return self.state(state.mark) }
+            return switch state.gap {
+            case .noEntry: L("Not checked: no access entries")
+            case .unreadable: self.state(.unknown)
+            case nil: L("Not checked yet")
+            }
+        }
         return state.mark == .unknown ? reason : Lf("%@: %@", self.state(state.mark), reason)
     }
 

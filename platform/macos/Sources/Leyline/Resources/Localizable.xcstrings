@@ -2773,6 +2773,22 @@
         }
       }
     },
+    "Not checked yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked yet"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeszcze nie sprawdzono"
+          }
+        }
+      }
+    },
     "Not checked: behind a jump host": {
       "localizations": {
         "en": {
@@ -2785,6 +2801,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie sprawdzono: za jump hostem"
+          }
+        }
+      }
+    },
+    "Not checked: no access entries": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked: no access entries"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie sprawdzono: brak dostępów"
           }
         }
       }

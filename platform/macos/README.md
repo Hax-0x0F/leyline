@@ -108,7 +108,7 @@ Keychain and Local Network. CI keeps the ad hoc signature.
   workspace with errors still opens, with unreadable files listed.
 - **Settings** (⌘,) sets up the open workspace's vaults on this computer,
   the `bw` program and the automatic lock time ([Settings](docs/ssh-tab.md#settings)).
-- **Reasons:** a resource without an access entry says so, also in the overview
+- **Reasons:** no access entry and "Not checked" say why, also in the overview
   table (with **Add**).
 - Every string is in English and Polish
   ([Localizable.xcstrings](Sources/Leyline/Resources/Localizable.xcstrings)).

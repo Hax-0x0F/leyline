@@ -34,5 +34,8 @@ extension NoteEditingTests {
         #expect(rows.filter(\.noEntry).map(\.name) == ["lone01", "unknown-192-0-2-50"])
         #expect(rows.contains { $0.id.hasSuffix("broken01.yml") && !$0.canConnect })
 
+        #expect(ReachabilityCenter.hasNoEntry(workspace, lone))
+        #expect(!ReachabilityCenter.hasNoEntry(workspace, broken))
+        #expect(!ReachabilityCenter.hasNoEntry(workspace, "eeeeeeee-0000-4000-8000-000000000024"))
     }
 }

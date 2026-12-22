@@ -2993,22 +2993,6 @@
         }
       }
     },
-    "Nothing is set here, so these defaults are not saved.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nothing is set here, so these defaults are not saved."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nic tu nie ustawiono, więc te wartości domyślne nie zostaną zapisane."
-          }
-        }
-      }
-    },
     "Nothing was changed.": {
       "localizations": {
         "en": {
@@ -4637,6 +4621,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "To nadal jest w Koszu: %@."
+          }
+        }
+      }
+    },
+    "These defaults are saved once you set a value here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These defaults are saved once you set a value here."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te wartości domyślne zapiszą się, gdy coś tu ustawisz."
           }
         }
       }

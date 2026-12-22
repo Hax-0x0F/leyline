@@ -28,12 +28,11 @@ Entering and leaving the form works as for notes
   gives the same reason. The window's title is the space and location; its
   subtitle is the workspace, when more than one is open.
 - **Edit…, Save, Cancel:** **Edit…** in the bar, File › Edit… (⌘I, only while
-  no text editor has focus), or the same items in the sidebar's context
-  menu, show the form in a **sheet** over the window, with **Cancel** (Esc)
-  and **Save** (⌘S) at its bottom. The details stay under it. Cancel asks
-  before it discards changes. While the form has changes, the tab's close
-  button and the window's close button have a dot, and closing the tab, the
-  workspace or the window, or quitting, asks first.
+  no text editor has focus), or the sidebar's context menu show the form in a
+  **sheet** headed New or Edit and the kind, with **Cancel** (Esc) and
+  **Save** (⌘S). Cancel asks before it discards changes. While the form has
+  changes, the tab's and window's close buttons have a dot, and closing the
+  tab, workspace or window, or quitting, asks first.
 - **New Space…, New Location… and New Resource…** (File menu, the toolbar's
   New menu and the sidebar's context menu; New Location… is also under
   **More** in a space's bar and the last item of the resource form's Location
@@ -41,13 +40,13 @@ Entering and leaving the form works as for notes
   no alert first (issue #110). The form says which workspace the object goes
   to. The space is a field of a new resource's and location's form, preset
   from where the person is, and a resource's parent choices follow it. An
-  empty name is refused at Save, with a message at the field. Unlike New
-  Note, nothing is written yet: the file (and a new space's folder) is made
+  empty name is refused at Save, at the field. Unlike New Note, nothing is
+  written yet: the file (and a new space's folder) is made
   at the first Save, at a path the core suggests from the name in the form at
   that moment. The form has no tab; once saved, the new object shows in the
   preview tab. Cancel and Don't Save leave nothing on disk. A new resource
-  starts as a device without access entries. New Space… works in a
-  workspace without spaces too.
+  starts as a device without access entries. New Space… works without spaces
+  too.
 - **A location's form** has a space's fields: name, description, tags and
   the defaults for access entries of the resources at that location. Its
   file is `spaces/<space>/locations/<name>.yml`. **New Location…** in a
@@ -64,7 +63,7 @@ Entering and leaving the form works as for notes
   **Remove Access Entry** removes it; the core refuses reordering. A space:
   name, description, tags, and the defaults of each protocol: port, route and
   login for `ssh`, `rdp` and `winbox`, and the route only for the others.
-  Defaults with nothing set say that they are not saved. The core keeps every
+  Defaults with nothing set say when they are saved. The core keeps every
   other field of the file as it is. Outer spaces of typed text are dropped, but a value written
   by hand with outer spaces is neither a change nor rewritten until the
   person changes it.

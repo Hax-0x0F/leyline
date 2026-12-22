@@ -49,6 +49,12 @@ final class ObjectFormSheet: NSWindowController {
         cancelButton.keyEquivalent = "\u{1b}"
 
         let root = NSView()
+        // A macOS sheet shows no window title, so the form says what it is
+        // for (HIG, Sheets).
+        let title = NSTextField(labelWithString: heading)
+        title.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        title.setAccessibilityIdentifier("object.heading")
+        title.translatesAutoresizingMaskIntoConstraints = false
         host.translatesAutoresizingMaskIntoConstraints = false
         let line = NSBox()
         line.boxType = .separator
@@ -57,11 +63,15 @@ final class ObjectFormSheet: NSWindowController {
         buttons.orientation = .horizontal
         buttons.spacing = 12
         buttons.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(title)
         root.addSubview(host)
         root.addSubview(line)
         root.addSubview(buttons)
         NSLayoutConstraint.activate([
-            host.topAnchor.constraint(equalTo: root.topAnchor),
+            title.topAnchor.constraint(equalTo: root.topAnchor, constant: 20),
+            title.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -20),
+            host.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 4),
             host.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             host.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             host.bottomAnchor.constraint(equalTo: line.topAnchor),

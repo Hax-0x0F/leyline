@@ -75,6 +75,9 @@ extension NoteEditingTests {
         await main.createSpace(in: workspace)
         let space = try #require(main.selectedObject)
         #expect(space.isNew)
+        // A macOS sheet shows no window title: the sheet says what it is for.
+        let sheetViews = try #require(space.sheet?.window?.contentView).subviews
+        #expect(sheetViews.contains { ($0 as? NSTextField)?.stringValue == LO("New Space") })
         // The form is in a sheet, and has no bar of its own.
         #expect(space.sheet != nil || main.window?.sheets.isEmpty != false)
         space.model?.name = "branch"

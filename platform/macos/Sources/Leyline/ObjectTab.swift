@@ -446,6 +446,12 @@ final class ObjectTabController: NSViewController {
         showForm(model, workspace)
     }
 
+    /// What the form's sheet is for.
+    private var sheetHeading: String {
+        if isNew { return isResource ? LO("New Resource") : isLocation ? LO("New Location") : LO("New Space") }
+        return isResource ? LO("Edit Resource") : isLocation ? LO("Edit Location") : LO("Edit Space")
+    }
+
     private func showForm(_ model: ObjectFormModel, _ workspace: LoadedWorkspace) {
         fillChoices(model, workspace)
         self.model = model
@@ -466,7 +472,7 @@ final class ObjectTabController: NSViewController {
             newLocation: isResource && workspace.writing.refusal == nil ? { [weak self] in Task { await self?.newLocationFromForm() } } : nil
         )
         let sheet = ObjectFormSheet(
-            form: AnyView(form.onExitCommand { [weak self] in self?.cancelEditing(nil) }), heading: objectName,
+            form: AnyView(form.onExitCommand { [weak self] in self?.cancelEditing(nil) }), heading: sheetHeading,
             onSave: { [weak self] in self?.saveObject(nil) }, onCancel: { [weak self] in self?.cancelEditing(nil) }
         )
         self.sheet = sheet

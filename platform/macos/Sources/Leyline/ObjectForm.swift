@@ -999,8 +999,9 @@ struct DefaultRowSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if row.isEmpty {
-                Label(LO("Nothing is set here, so these defaults are not saved."), systemImage: "info.circle")
-                    .foregroundStyle(.secondary)
+                // How it works, not a fault: no symbol, and the words of help.
+                Text(LO("These defaults are saved once you set a value here."))
+                    .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("object.defaults.\(FieldPointer.name(of: row.proto)).empty")
             }

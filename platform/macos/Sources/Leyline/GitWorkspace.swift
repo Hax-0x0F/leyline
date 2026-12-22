@@ -315,6 +315,7 @@ final class GitWorkspaceModel {
         running = repo
         cancelling = false
         DebugBridge.log("git run \(kind)")
+        var tokenTried = false
         while true {
             let result = await NoteWrites.shared.git { try work(repo, logins) }
             guard case let .failure(failure) = result else { return result }
@@ -329,6 +330,7 @@ final class GitWorkspaceModel {
             case .NoAuthor:
                 guard await askAuthor(logins: logins) else { return nil }
             default:
+                if let again = await replaceRefusedToken(failure, repo: repo, logins: logins, tried: &tokenTried) { if again { continue } else { return nil } }
                 DebugBridge.log("git failed \(Self.code(failure))")
                 if refuse(failure) {
                     await tell(LG("Leyline runs no git operations here"), GitText.failure(failure))

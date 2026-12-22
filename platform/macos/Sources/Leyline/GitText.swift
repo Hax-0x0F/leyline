@@ -66,7 +66,8 @@ enum GitText {
         case let .Forbidden(argument): LGf("Leyline refused to run git with %@. This is a bug in Leyline.", D(argument))
         case .Cancelled: LG("Cancelled. Git and its ssh were stopped.")
         case let .TimedOut(seconds): LGf("Git took longer than %lld seconds and was stopped.", Int64(seconds))
-        case let .Failed(message): LGf("Git failed: %@", D(message))
+        case let .Failed(message): GitHTTPS.refusedHost(message).map { LGf("The server did not accept the token for %@.", D($0)) }
+            ?? LGf("Git failed: %@", D(message))
         case let .LocalState(message): LGf("Leyline could not keep this setting on this computer: %@", D(message))
         case .UnknownToken: LG("This host key question is no longer open. Try again.")
         case .NotFromFolder: LG("Git operations work only for a workspace folder, not a .leyline file.")

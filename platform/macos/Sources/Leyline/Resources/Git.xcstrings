@@ -6024,6 +6024,70 @@
           }
         }
       }
+    },
+    "The server did not accept the token for %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not accept the token for %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer nie przyjął tokenu dla %@"
+          }
+        }
+      }
+    },
+    "The server did not accept the token for %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not accept the token for %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer nie przyjął tokenu dla %@."
+          }
+        }
+      }
+    },
+    "It may have expired, been revoked, or lack read and write access to this repository.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It may have expired, been revoked, or lack read and write access to this repository."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mógł wygasnąć, zostać odwołany albo nie ma prawa odczytu i zapisu tego repozytorium."
+          }
+        }
+      }
+    },
+    "Replace Token…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace Token…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamień token…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

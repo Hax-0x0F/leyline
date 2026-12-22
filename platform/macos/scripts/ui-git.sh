@@ -264,7 +264,8 @@ EOF
 chmod 755 "$test_dir/fake-ssh"
 
 # The chosen git: says 2.54.0, which lacks the fix, and runs the real one.
-# Over HTTPS nothing reaches a network: the server refuses every login.
+# Over HTTPS nothing reaches a network: the server takes one token, the one
+# in https-good, and serves the local bare repository for it.
 cat >"$test_dir/git" <<EOF
 #!/bin/sh
 if [ "\$1" = --version ]; then echo 'git version 2.54.0'; exit 0; fi
@@ -279,8 +280,19 @@ done
 if [ -n "\$net" ] && [ -n "\$url" ]; then
   "\$GIT_ASKPASS" "Password for 'https://example.com': " >'$test_dir/https-answer' 2>/dev/null
   "\$GIT_ASKPASS" "Password for 'https://example.net': " >'$test_dir/https-other' 2>/dev/null
-  echo "fatal: Authentication failed for '\$url'" >&2
-  exit 128
+  if [ "\$(cat '$test_dir/https-answer')" != "\$(cat '$test_dir/https-good')" ]; then
+    echo "fatal: Authentication failed for '\$url/'" >&2
+    exit 128
+  fi
+  n=\$#
+  while [ \$n -gt 0 ]; do
+    a="\$1"
+    shift
+    [ "\$a" = "\$url" ] && a='$test_dir/remote.git'
+    set -- "\$@" "\$a"
+    n=\$((n - 1))
+  done
+  GIT_ALLOW_PROTOCOL=file exec '$git' "\$@"
 fi
 exec '$git' "\$@"
 EOF
@@ -521,6 +533,7 @@ wait_log "$n" 'alert shown title="Leyline runs no git operations here"'
 g "$ws" config --unset filter.evil.clean
 echo "== 12a. an HTTPS remote: the token, kept, replaced and removed"
 token="synthetic-https-token-9f3b"
+printf '%s\n' "$token-new" >"$test_dir/https-good"
 g "$ws" remote set-url origin "https://example.com/lab.git"
 post git-refresh >/dev/null
 sleep 1
@@ -535,10 +548,27 @@ wait_log "$n" 'alert shown title="Access token for example.com"'
 "$ui" snapshot git-token --window >/dev/null
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" "git token saved host=example.com"
-# The fetch runs again with the token; this server refuses it.
-answer "$n" "The fetch did not finish" 0
+# The fetch runs again with the token; the server refuses it, and the alert
+# offers to replace it. Cancel stops there.
+wait_log "$n" "alert shown title=\"The server did not accept the token for example.com\" buttons=\[\"Replace Token…\", \"Cancel\"\]"
 [ "$(cat "$test_dir/https-answer")" = "$token" ] || fail "git did not get the token"
 [ ! -s "$test_dir/https-other" ] || fail "another host got an answer"
+sleep 0.3
+"$ui" snapshot git-token-refused --window >/dev/null
+"$ui" alert-press 1 >/dev/null
+sleep 0.5
+# Replace Token…, the right one, and the fetch runs once more and works.
+n=$(lines)
+post git-fetch >/dev/null
+go_on "$n"
+answer "$n" "The server did not accept the token for example.com" 0
+wait_log "$n" "git token step shown host=example.com kept=true replacing=true"
+sleep 0.3
+"$ui" alert-field "$token-new" >/dev/null
+"$ui" alert-press 0 >/dev/null
+wait_log "$n" "git token saved host=example.com"
+wait_log "$n" "git fetched"
+[ "$(cat "$test_dir/https-answer")" = "$token-new" ] || fail "git did not get the new token"
 # The git window's button for the key leads to the kept token.
 n=$(lines)
 "$ui" ax press git.key.choose >/dev/null

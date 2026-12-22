@@ -223,6 +223,7 @@ extension AppDelegate {
         let url = picked.url
         let progress = CloneProgressSheet(host: picked.view.host) { Task.detached { clone.cancel() } }
         progress.show(in: window)
+        var tokenReplaced = false
         while true {
             let key = keyFile
             let result = await offMain { () -> Result<ClonedInfo, NewRepoFailure> in
@@ -253,6 +254,15 @@ extension AppDelegate {
                     return
                 }
                 DebugBridge.log("clone host key confirmed \(prompt.fingerprint)")
+                progress.show(in: window)
+            // A refused token: offer a new one, then clone once more.
+            case let .failure(.Git(.Failed(message))) where https && !tokenReplaced && GitHTTPS.refusedHost(message) != nil:
+                progress.close()
+                tokenReplaced = true
+                guard await GitHTTPS.offerNewToken(for: url, host: GitHTTPS.refusedHost(message) ?? picked.view.host, in: window) else {
+                    await discard(clone, reason: nil, in: window)
+                    return
+                }
                 progress.show(in: window)
             case let .failure(failure):
                 progress.close()

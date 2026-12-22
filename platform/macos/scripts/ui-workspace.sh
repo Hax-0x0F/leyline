@@ -268,6 +268,10 @@ done
 if [ -n "\$net" ] && [ -n "\$url" ]; then
   "\$GIT_ASKPASS" "Password for 'https://example.com': " >'$test_dir/https-answer' 2>/dev/null
   "\$GIT_ASKPASS" "Password for 'https://example.net': " >'$test_dir/https-other' 2>/dev/null
+  if [ -f '$test_dir/https-refuse' ] || [ "\$(cat '$test_dir/https-answer')" != synthetic-https-token-7c1a ]; then
+    echo "fatal: Authentication failed for '\$url/'" >&2
+    exit 128
+  fi
   n=\$#
   while [ \$n -gt 0 ]; do
     a="\$1"
@@ -578,12 +582,21 @@ wait_alerts "$n" 2
 wait_log "$n" "git token step shown host=example.com kept=false"
 wait_alerts "$n" 3
 "$ui" snapshot "workspace-$lang-token" --window | tail -n 2 || true
-"$ui" alert-field "$token" >/dev/null
+"$ui" alert-field "$token-old" >/dev/null
 "$ui" alert >"$test_dir/token-alert.txt"
 grep -qF "$token" "$test_dir/token-alert.txt" && fail "the bridge reads the token from the alert"
 "$ui" snapshot "workspace-$lang-token-typed" --window | tail -n 2 || true
 "$ui" alert-press 0
 wait_log "$n" "git token saved host=example.com"
+# The server refuses it: Replace Token…, the new one, and one more try.
+wait_log "$n" "git token refused"
+wait_alerts "$n" 4
+"$ui" snapshot "workspace-$lang-token-refused" --window | tail -n 2 || true
+"$ui" alert-press 0
+wait_log "$n" "git token step shown host=example.com kept=true replacing=true"
+wait_alerts "$n" 5
+"$ui" alert-field "$token" >/dev/null
+"$ui" alert-press 0
 wait_log "$n" "clone done branch=main"
 wait_log "$n" 'workspace opened .* file=false writable=true git=true'
 [ "$(cat "$test_dir/https-answer")" = "$token" ] || fail "git did not get the token"
@@ -592,6 +605,18 @@ wait_log "$n" 'workspace opened .* file=false writable=true git=true'
   fail "the HTTPS clone has no remote"
 grep -rqF "$token" "$leyline/secure" && fail "the clone holds the token"
 grep -qF "$token" "$log" && fail "the bridge's log holds the token"
+# The server refuses the token now: the fetch by itself shows no window, only
+# the line says that it stopped and why.
+: >"$test_dir/https-refuse"
+sleep 2
+n=$(lines)
+post git-sync >/dev/null
+wait_log "$n" "git sync done .*paused=true"
+"$ui" alert | grep -q "alert none" || fail "the fetch by itself opened a window: $("$ui" alert)"
+"$ui" ax tree 60 | grep -qF "$(T 'The server did not accept the token for %@.' example.com | sed 's/\.$//')" ||
+  fail "the line does not say that the server refused the token"
+"$ui" snapshot "workspace-$lang-token-line" --window | tail -n 2 || true
+rm "$test_dir/https-refuse"
 
 echo "== 9. a clone with a symbolic link is refused"
 post git-key-next "$test_dir/lab.pub" >/dev/null

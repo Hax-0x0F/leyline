@@ -114,6 +114,11 @@ The one call outside that queue is the fetch of the fetch by itself.
   host only. For a kept token the step says `Saved for <host>`, with
   **Replace** and **Remove**. A removed token leaves an empty keychain item.
   The token is never logged, shown again or written to a file.
+- **A refused token** (git's 401 or 403 words, `GitHTTPS.refusedHost`):
+  after a send, get or join that a person started, an alert says that the
+  server did not accept the token for the host and offers **Replace Token…**,
+  then runs the operation once more. The fetch by itself opens no window: it
+  stops, and the line's details say the same.
 - **Host keys:** an unknown host key stops the operation and shows its
   type and fingerprint; **Trust and Continue** keeps it in Leyline's own
   known hosts file for git and runs the operation again, and Cancel is the

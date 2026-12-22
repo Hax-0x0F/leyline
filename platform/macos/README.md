@@ -104,11 +104,12 @@ Keychain and Local Network. CI keeps the ad hoc signature.
   the query, by its id, label or protocol, comes first: "pve ssh" opens the
   SSH entry of `pve` ([ADR 0020](../../docs/adr/0020-main-window.md#opening-a-resource)).
 - **Check report** (⇧⌘R, or the toolbar button that shows the counts as
-  text) lists every problem by file, with its line, field, message and fix.
+  text) lists every problem by file, with its line, field, message and fix. A
+  workspace with errors still opens, with unreadable files listed.
 - **Settings** (⌘,) sets up the open workspace's vaults on this computer,
   the `bw` program and the automatic lock time ([Settings](docs/ssh-tab.md#settings)).
-- A workspace with errors still opens. Files that cannot be read are listed
-  with their problems.
+- **Reasons:** a resource without an access entry says so, also in the overview
+  table (with **Add**).
 - Every string is in English and Polish
   ([Localizable.xcstrings](Sources/Leyline/Resources/Localizable.xcstrings)).
   Check problems: [Problems.xcstrings](Sources/Leyline/Resources/Problems.xcstrings), keyed by the core's text ids.
@@ -119,26 +120,25 @@ a double click keeps a document ([ADR 0033](../../docs/adr/0033-main-window-layo
 Sessions have tabs of their own, restored at launch without connecting. Only
 the focused window's selected tab has the accent colour.
 
-The session area holds one or more tab groups side by side (ADR 0020,
-Layout), each with its own tab bar, in a split view with thin draggable
-dividers (HIG, *Split views*). Dragging a tab about three points starts a
-drag (HIG, *Drag and drop*): onto another group's tab bar or the middle of
-its content moves it there, onto the leading or trailing quarter of a group
-makes a new group on that side, and the group shows where it would go. The
-Window menu has the same as commands: **Move Tab to New Group** (⌃⌘T, as
-Xcode's New Editor), **Move Tab to Previous Group** and **Next Group**
-(⌃⌥⌘[ and ⌃⌥⌘], which make a new group at the end when there is none) and
-**Move Focus to Previous Tab Group** and **Next Tab Group** (⌥⌘[ and ⌥⌘]).
-Xcode's focus key, ⌥⌘`, is the system's Focus window drawer (HIG,
-*Keyboards*), so it is not used. A tab's context menu has the move commands
-too. A group that loses its last tab closes. Only the group with focus
-shows the accent colour; a click in a group, or the keyboard moving into
-it, gives it focus, and the tree follows its selected tab. Show Next and
-Previous Tab move within the focused group. Opening something that already
-has a tab goes to that tab in whichever group it is. VoiceOver reads each
-group as "Tab Group 2 of 3" and its bar as "Tabs in Tab Group 2". Closing
-the window quits the app. See also
-[a workspace without spaces](docs/editing-objects.md#a-workspace-without-spaces).
+The session area holds one or more tab groups side by side (ADR 0020, Layout),
+each with its own tab bar, in a split view with thin draggable dividers (HIG,
+*Split views*). Dragging a tab about three points starts a drag (HIG, *Drag and
+drop*): onto another group's tab bar or the middle of its content moves it
+there, onto the leading or trailing quarter of a group makes a new group on that
+side, and the group shows where it would go. The Window menu has the same as
+commands: **Move Tab to New Group** (⌃⌘T, as Xcode's New Editor), **Move Tab to
+Previous Group** and **Next Group** (⌃⌥⌘[ and ⌃⌥⌘], which make a new group at
+the end when there is none) and **Move Focus to Previous Tab Group** and **Next
+Tab Group** (⌥⌘[ and ⌥⌘]). Xcode's focus key, ⌥⌘`, is the system's Focus window
+drawer (HIG, *Keyboards*), so it is not used. A tab's context menu has the move
+commands too. A group that loses its last tab closes. Only the group with focus
+shows the accent colour; a click in a group, or the keyboard moving into it,
+gives it focus, and the tree follows its selected tab. Show Next and Previous
+Tab move within the focused group. Opening something that already has a tab goes
+to that tab in whichever group it is. VoiceOver reads each group as "Tab Group 2
+of 3" and its bar as "Tabs in Tab Group 2". Closing the window quits the app.
+See also [a workspace without
+spaces](docs/editing-objects.md#a-workspace-without-spaces).
 
 ## What does not work yet
 

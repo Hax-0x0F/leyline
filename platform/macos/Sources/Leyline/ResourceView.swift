@@ -142,6 +142,13 @@ struct ResourceView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("resource.incomplete")
                 }
+                // Why there is no Connect; "+" below adds an entry (HIG,
+                // Writing: a clear next step).
+                if access.isEmpty {
+                    Text(LS("This resource has no access entries."))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("resource.noAccess")
+                }
                 ForEach(Array(access.enumerated()), id: \.offset) { _, entry in
                     ConnectRow(entry: entry, linked: entry.id == linkedAccess, prominent: entry.id == primary,
                                open: sessions?.isOpen(workspace: workspaceID ?? UUID(), file: details.file, access: entry.id) ?? false,

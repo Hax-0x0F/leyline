@@ -45,6 +45,8 @@ struct OverviewTable: View {
         var warning: String?
         /// Whether an access entry opens.
         var canConnect: Bool
+        /// The resource can be read and has no access entry.
+        var noEntry = false
     }
 
     /// A row with what this computer knows now, which the table sorts by.
@@ -65,6 +67,9 @@ struct OverviewTable: View {
     let resources: [Resource]
     let open: (String) -> Void
     let connect: (String) -> Void
+    /// Adds an access entry to a resource's file; `nil` where nothing can
+    /// be written.
+    var addAccess: ((_ file: String, _ proto: AccessProtocol) -> Void)?
 
     @State private var order = [KeyPathComparator(\Row.name, comparator: .localizedStandard)]
     @State private var selection: String?
@@ -100,6 +105,11 @@ struct OverviewTable: View {
                 }
                 .width(min: 80, ideal: 95)
                 TableColumn(L("Login"), value: \.login, comparator: .localizedStandard) { row in
+                    // Why Connect is not offered, in the row itself.
+                    if row.resource.noEntry {
+                        Text(L("No access entries")).foregroundStyle(.secondary).lineLimit(2)
+                            .help(LS("This resource has no access entries."))
+                    } else {
                     HStack(spacing: 4) {
                         // A symbol and the name alone, so it fits in every
                         // language; the words are its help and label.
@@ -111,6 +121,7 @@ struct OverviewTable: View {
                     .help(row.resource.loginWords ?? row.login)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(row.resource.loginWords ?? row.login)
+                    }
                 }
                 .width(min: 60, ideal: 90)
                 TableColumn(L("Reachability"), value: \.reachability) { row in
@@ -125,14 +136,34 @@ struct OverviewTable: View {
                 // A date with its time, in English too ("12/22/2026, 12:15 PM").
                 .width(min: 80, ideal: 160)
                 TableColumn(L("Connect")) { row in
-                    Button(L("Connect")) { connect(row.id) }
-                        // A button in a table cell is borderless by
-                        // default, which reads as dimmed text (HIG, Buttons).
+                    // With no access entry, the next step takes Connect's
+                    // place.
+                    if row.resource.noEntry, let addAccess {
+                        Menu(L("Add")) {
+                            Section(LO("Add Access Entry")) {
+                                ForEach(AccessProtocol.allForms, id: \.self) { p in
+                                    Button(Format.accessProtocol(p)) { addAccess(row.id, p) }
+                                }
+                            }
+                        }
+                        .menuStyle(.button)
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .disabled(!row.resource.canConnect)
-                        .accessibilityLabel(Lf("Connect to %@", row.name))
-                        .accessibilityIdentifier("overview.connect.\(row.id)")
+                        .fixedSize()
+                        .help(LO("Add Access Entry"))
+                        .accessibilityLabel(Lf("%@: %@", LO("Add Access Entry"), row.name))
+                        .accessibilityIdentifier("overview.addAccess.\(row.id)")
+                    } else {
+                        Button(L("Connect")) { connect(row.id) }
+                            // A button in a table cell is borderless by
+                            // default, which reads as dimmed text (HIG, Buttons).
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(!row.resource.canConnect)
+                            .help(row.resource.noEntry ? LS("This resource has no access entries.") : "")
+                            .accessibilityLabel(Lf("Connect to %@", row.name))
+                            .accessibilityIdentifier("overview.connect.\(row.id)")
+                    }
                 }
                 .width(min: 64, ideal: 70)
             }
@@ -158,14 +189,16 @@ struct OverviewTable: View {
     static func build(_ workspace: LoadedWorkspace, space: String, locationFile: String?) -> [Resource] {
         guard let node = workspace.space(space) else { return [] }
         return resources(node, locationFile: locationFile).map { r in
-            let entries = SessionOpening.entries(workspace, r.file) ?? []
+            let read = SessionOpening.entries(workspace, r.file)
+            let entries = read ?? []
             let entry = entries.first { SessionOpening.opens($0.protocol) } ?? entries.first
             let login = entry.map { Self.login($0.login) } ?? (name: "", words: nil)
             let count = r.problems.errors + r.problems.warnings
             return Resource(id: r.file, resourceID: r.id, name: D(r.name), symbol: Format.resourceSymbol(r, in: workspace),
                             colour: r.colour, address: r.address.map(D) ?? "", login: login.name, loginWords: login.words,
                             warning: count > 0 ? Format.counts(r.problems) : nil,
-                            canConnect: entries.contains { SessionOpening.opens($0.protocol) })
+                            canConnect: entries.contains { SessionOpening.opens($0.protocol) },
+                            noEntry: read?.isEmpty == true)
         }
     }
 

@@ -734,7 +734,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             let routeName = ObjectTabController.routeNames(core, space: space)
             let table = OverviewTable(workspaceID: workspace.id, workspaceDataID: workspace.dataID,
                                       resources: OverviewTable.build(workspace, space: space, locationFile: locationFile),
-                                      open: actions.openResource, connect: actions.connectResource)
+                                      open: actions.openResource, connect: actions.connectResource,
+                                      addAccess: actions.addAccess)
             let view = OverviewView(overview: overview, actions: actions, table: table,
                                     defaults: DefaultsRow.rows(defaults, routeName: routeName)) {
                 core.overview(space: space, locationFile: locationFile, eventLimit: 10_000)?.events ?? []

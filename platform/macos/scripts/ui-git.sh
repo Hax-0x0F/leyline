@@ -449,9 +449,15 @@ go_on "$n"
 wait_log "$n" "git pulled conflicts"
 wait_log "$n" "git merge preview"
 state_has "merging=true"
-# The conflict waits for the person: it is no error of the workspace.
-if "$ui" ax tree 60 | grep -q "toolbar.check"; then fail "the toolbar counts the conflict as a problem"; fi
-shot git-merge-waiting
+# The conflict waits for the person: it is no error of the workspace. The
+# two files that are not Leyline's stay as warnings. The sidebar's rows say
+# the counts; the toolbar button's AX label does not.
+rows="$("$ui" ax tree 60 | grep 'AXCell label=' || true)"
+row="$(printf '%s\n' "$rows" | grep 'label="Example workspace,' || true)"
+printf 'workspace row while the merge waits: %s\n' "$row"
+printf '%s\n' "$row" | grep -q "warnings" || fail "the workspace row does not count the two other files"
+if printf '%s\n' "$rows" | grep -q "[0-9] error"; then fail "the sidebar counts the conflict as an error"; fi
+"$ui" snapshot git-merge-waiting >/dev/null
 merge_state() { post git-merge-state; }
 merge_state | grep -qF 'open=1 byHand=["tool.txt"]' || fail "not one choice and one file by hand: $(merge_state)"
 merge_state | grep -qF 'canFinish=false' || fail "Finish is open before any choice"

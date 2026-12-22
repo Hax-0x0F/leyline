@@ -133,6 +133,13 @@ echo "== 1. change a resource"
 "$ui" open resource "$switch"
 "$ui" object-validate edit-resource | grep -q "enabled=true" || fail "Edit Resource is not enabled"
 edit "$switch"
+# The access entries come right after Address, before what says more about
+# the resource (issue #125).
+form="$("$ui" ax tree 40)"
+line_of() { printf '%s\n' "$form" | grep -nF -- "$1" | head -1 | cut -d: -f1; }
+[ "$(line_of object.field./address)" -lt "$(line_of object.access.0)" ] \
+  && [ "$(line_of object.access.0)" -lt "$(line_of object.field./category)" ] \
+  || fail "the access entries do not come right after Address"
 "$ui" object-set /address 192.0.2.12
 state_has 'changed=["/address"]'
 state_has "edited=true"

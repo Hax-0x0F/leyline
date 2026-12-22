@@ -569,12 +569,12 @@ struct ObjectFormView: View {
 
     // MARK: Resource
 
+    /// The access entries come right after the address they use; what says
+    /// more about the resource follows them.
     @ViewBuilder
     private var resourceSections: some View {
         Section(LO("Resource")) {
             field("name") { TextField(LO("Name"), text: $model.name).focused($nameFocused) }
-            descriptionField
-            colourField(none: LO("Same as the location or space"))
             spaceField
             field("type", help: LO("A device is a machine, physical or virtual. A service is something that runs on one, such as a website.")) {
                 Picker(LO("Type"), selection: $model.resourceType) {
@@ -590,6 +590,24 @@ struct ObjectFormView: View {
                 }
             }
             field("address") { TextField(LO("Address"), text: $model.address, prompt: Text(verbatim: "192.0.2.10")) }
+        }
+        ForEach($model.access) { $row in
+            let index = model.access.firstIndex { $0.uid == row.uid } ?? 0
+            AccessRowSection(model: model, row: $row, index: index, unlock: unlock, search: search)
+        }
+        Section {
+            Menu(LO("Add Access Entry")) {
+                ForEach(AccessProtocol.allForms, id: \.self) { p in
+                    Button(Format.accessProtocol(p)) { model.access.append(AccessRow(new: p)) }
+                }
+            }
+            .accessibilityIdentifier("object.access.add")
+            Text(LO("Access entries keep their order. A new one is added at the end."))
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        Section(LO("Details")) {
+            descriptionField
+            colourField(none: LO("Same as the location or space"))
             field("category", help: LO("The kind of thing, such as router or server. It picks the icon in the sidebar.")) {
                 comboBox(LO("Category"), text: $model.category, choices: model.categories, key: "category")
             }
@@ -605,21 +623,7 @@ struct ObjectFormView: View {
             field("parent") { idPicker(LO("Parent"), selection: $model.parent, choices: model.resources) }
             field("tags", help: LO("Separate tags with commas.")) { TextField(LO("Tags"), text: $model.tags) }
         }
-        ForEach($model.access) { $row in
-            let index = model.access.firstIndex { $0.uid == row.uid } ?? 0
-            AccessRowSection(model: model, row: $row, index: index, unlock: unlock, search: search)
-        }
         linkSection
-        Section {
-            Menu(LO("Add Access Entry")) {
-                ForEach(AccessProtocol.allForms, id: \.self) { p in
-                    Button(Format.accessProtocol(p)) { model.access.append(AccessRow(new: p)) }
-                }
-            }
-            .accessibilityIdentifier("object.access.add")
-            Text(LO("Access entries keep their order. A new one is added at the end."))
-                .font(.callout).foregroundStyle(.secondary)
-        }
     }
 
     // MARK: Links

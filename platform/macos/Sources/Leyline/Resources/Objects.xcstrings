@@ -145,6 +145,22 @@
         }
       }
     },
+    "A .leyline file has no Trash: only Undo brings this back, and only while Leyline stays open.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A .leyline file has no Trash: only Undo brings this back, and only while Leyline stays open."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik .leyline nie ma Kosza: przywróci to tylko polecenie Cofnij, i tylko dopóki Leyline jest otwarty."
+          }
+        }
+      }
+    },
     "A device is a machine, physical or virtual. A service is something that runs on one, such as a website.": {
       "localizations": {
         "en": {
@@ -1309,6 +1325,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opis"
+          }
+        }
+      }
+    },
+    "Details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szczegóły"
           }
         }
       }
@@ -4605,22 +4637,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "To nadal jest w Koszu: %@."
-          }
-        }
-      }
-    },
-    "A .leyline file has no Trash: only Undo brings this back, and only while Leyline stays open.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A .leyline file has no Trash: only Undo brings this back, and only while Leyline stays open."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plik .leyline nie ma Kosza: przywróci to tylko polecenie Cofnij, i tylko dopóki Leyline jest otwarty."
           }
         }
       }

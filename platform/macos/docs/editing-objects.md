@@ -55,13 +55,13 @@ Entering and leaving the form works as for notes
   location at once, because it is a file of its own, then chooses it in the
   form. The person's other changes to the form stay, and the resource's own
   file is not touched until Save.
-- **The form** holds the fields of the core's form. A resource: name, type,
-  status, address, category, platform, version, model, serial number,
-  location and parent (pop-ups of the space's locations and resources), tags
-  (separated by commas), links to other spaces, then each access entry: protocol, label, URL for
-  `web` or connector for `mcp`, host, port, route, login and the emergency
-  mark. **Add Access Entry** adds one at the end, and **Remove Access Entry**
-  removes it. There is no reordering, because the core refuses it. A space:
+- **The form** holds the fields of the core's form. A resource: name (and a
+  new one's space), type, status, address; each access entry: protocol, label,
+  URL (`web`) or connector (`mcp`), host, port, route, login, emergency mark;
+  under **Details**: description, colour, category, platform, version, model,
+  serial number, location, parent (pop-ups of the space's), comma-separated
+  tags; links to other spaces. **Add Access Entry** adds one at the end and
+  **Remove Access Entry** removes it; the core refuses reordering. A space:
   name, description, tags, and the defaults of each protocol: port, route and
   login for `ssh`, `rdp` and `winbox`, and the route only for the others.
   Defaults with nothing set say that they are not saved. The core keeps every

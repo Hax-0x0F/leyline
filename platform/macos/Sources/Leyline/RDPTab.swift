@@ -43,6 +43,7 @@ final class RDPTabController: NSViewController, RDPPrompts {
     /// What the tab shows while no session is on screen, and while it
     /// connects (ADR 0033, section 2).
     let overlay = SessionOverlayHost()
+    private let clock = SessionClock()
 
     init(connection: RDPConnection, resourceName: String, accessName: String) {
         self.connection = connection
@@ -160,6 +161,7 @@ final class RDPTabController: NSViewController, RDPPrompts {
             desktopView.heightAnchor.constraint(greaterThanOrEqualToConstant: 120),
         ])
         overlay.install(in: root, over: desktopView)
+        overlay.model.logInAs = { [weak self] in self?.logInAs(nil) }
         overlay.model.connect = { [weak self] in self?.connect() }
         overlay.model.cancel = { [weak self] in self?.connection.disconnect() }
         overlay.model.close = { [weak self] in
@@ -213,7 +215,26 @@ final class RDPTabController: NSViewController, RDPPrompts {
             if case .ended(.loginRefused) = state { model.connectTitle = LS("Log In Again…") } else { model.connectTitle = L("Reconnect") }
         }
         model.canConnect = connection.canConnect
+        // After a refusal, Log In Again… opens the picker already.
+        if case .ended(.loginRefused) = state { model.canLogInAs = false } else { model.canLogInAs = connection.canConnect }
         overlay.update()
+    }
+
+    /// The status line. While the overlay stands over a session that is not
+    /// connected, it says the state only: the overlay has the error and the
+    /// buttons (ADR 0033, section 3).
+    private func updateLine(_ text: String) {
+        if overlay.model.phase == .hidden {
+            bar.set(state: text, target: barTarget)
+            styleTarget()
+            return
+        }
+        for button in [actionButton, logInAsButton, disconnectButton] { button.isHidden = true }
+        let word = switch state {
+        case .checkingIdentity, .choosingLogin, .connecting: LS("Connecting…")
+        default: LS("Not connected")
+        }
+        bar.set(state: word, target: "")
     }
 
     private func stateChanged() {
@@ -242,9 +263,9 @@ final class RDPTabController: NSViewController, RDPPrompts {
         stopSharingButton.isHidden = !(running && connection.sharedNow.isOn)
         sharingLabel.stringValue = sharingText
         sharingLabel.setAccessibilityValue(sharingText)
-        bar.set(state: text, target: barTarget)
         updateOverlay(text)
-        styleTarget()
+        clock.update(connected: state == .connected) { [weak self] in self?.updateLine(text) }
+        updateLine(text)
         desktopView.acceptsInput = state == .connected
         desktopView.dimmed = state != .connected
         view.setAccessibilityLabel(text)
@@ -256,9 +277,11 @@ final class RDPTabController: NSViewController, RDPPrompts {
         DebugBridge.log("rdp state \(connection.debugState)")
     }
 
-    /// The bar's second part: the target and the access entry. Only the
-    /// target (`barAddress`) is set in monospace and never breaks.
-    var barTarget: String { LSf("%@ · %@", barAddress, accessName) }
+    /// The line after the state: the time connected, the address, the route
+    /// and the encryption. Only the address (`barAddress`) is monospaced.
+    var barTarget: String {
+        SessionLine.text(connectedAt: clock.connectedAt, address: barAddress, encryption: LS("Encrypted (TLS)"))
+    }
     /// Only the address is in monospace; the access entry after it is prose in
     /// the system font (HIG, Typography). The label belongs to the shared bar,
     /// so the styling is applied here, after `set`.
@@ -267,8 +290,11 @@ final class RDPTabController: NSViewController, RDPPrompts {
         let text = NSMutableAttributedString(string: label.stringValue, attributes: [
             .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor,
         ])
-        text.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
-                          range: NSRange(location: 0, length: min(barAddress.utf16.count, text.length)))
+        let address = (label.stringValue as NSString).range(of: barAddress)
+        if address.location != NSNotFound {
+            text.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
+                              range: address)
+        }
         label.attributedStringValue = text
         bar.invalidateLayoutForContent()
     }

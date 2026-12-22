@@ -82,6 +82,10 @@ is proposed, and no routes.
   are refused.
 - **The bar:** Back, Forward, Reload or Stop, a lock that says how the
   server's identity was checked, and the address, read-only and selectable.
+  Around the address it is the session status line (ADR 0033, section 3): the
+  state with the time connected before it, "Direct" and "Encrypted (HTTPS)" or
+  "Not encrypted (HTTP)" after it. Over a tab that loaded nothing it says the
+  state only.
   **Session** has Back (⌘[), Forward (⌘]) and Stop Loading (⌘.), and ⌘R is
   **Reload Page** in a web tab. The standard Edit menu makes ⌘V and the other
   editing keys work in pages (prototype 4's finding).

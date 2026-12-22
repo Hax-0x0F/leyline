@@ -75,20 +75,25 @@ connector entries are listed but do not open yet.
   menu after its entries (one item, or one per SSH and SFTP entry, named).
   It is the way to use an emergency access entry, which auto refuses with a
   text that names this command. Telnet has none: Leyline gives it no login.
-- **The bar** (`ConnectionBar`) says the state in words, with its symbol, and
-  the target (`user@host:port · access`) under it. It lays out its parts by
-  hand and is as high as its contents at its width: the state and the target
-  wrap inside the room the icon and the buttons leave (never below 120 pt) and
-  the bar grows by a line for each wrap, at any window width, for SSH, SFTP,
-  Telnet and VNC, in EN and PL. Nothing is cut with an ellipsis or clipped.
-  Both texts carry their words as the accessibility value (`ssh.state`,
-  `ssh.target`). Tests lay the bar out in a window at several widths.
-- **Key exchange** (issue #49): once an SSH login is accepted, a line under
-  the target names the key exchange that OpenSSH negotiated, such as
-  "Key exchange: mlkem768x25519-sha256" ("Wymiana kluczy: …" in PL, the
+- **The session status line** (`ConnectionBar`, ADR 0033, section 3) says
+  the state in words with its symbol, then the time connected, the address,
+  the route ("Direct": the core opens no other) and the encryption ("Encrypted
+  (SSH)", "Not encrypted (Telnet)"), with Disconnect, Connect or Reconnect and
+  Log In As… on the right. It is one line where there is room. It is laid out
+  by hand and is as high as its contents at its width: the parts wrap inside
+  the room the icon and the buttons leave (never below 120 pt), at any window
+  width, in EN and PL. Nothing is cut with an ellipsis or clipped. Both texts
+  carry their words as the accessibility value (`ssh.state`, `ssh.target`).
+  Tests lay the line out in a window at several widths.
+- **While the tab's overlay is up** (no session and an empty terminal, or
+  connecting), the line says the state only and has no buttons: the overlay
+  has the error, Connect or Reconnect, Log In As… and Close.
+- **Key exchange** (issue #49): once an SSH login is accepted, the line's
+  encryption part names the key exchange that OpenSSH negotiated, such as
+  "Encrypted (SSH, key exchange mlkem768x25519-sha256)" ("wymiana kluczy" in PL, the
   [glossary](../../../docs/glossary/working-on-connections.md#key-exchange)'s
-  term). The line shows the name only, raises no notification,
-  and stays until the next Connect. SFTP tabs have no such line, because
+  term). It shows the name only, raises no notification,
+  and stays until the next Connect. SFTP tabs do not name it, because
   `sftp` keeps no log file and the debug line would reach the terminal.
   OpenSSH logs the name at debug level 1 (`ssh -v`, `LogLevel=DEBUG1`) as
   `debug1: kex: algorithm: <name>`, from `choose_kex()` in `kex.c`. That
@@ -128,7 +133,7 @@ rules for both. The core decides every step; the shell only shows them.
 - **Steps:** `Confirm` is one screen and one click (account, method, what it uses, protocol, for a web entry the address with its scheme ([ADR 0028](../../../docs/adr/0028-slots-on-web-and-rdp.md)), then address, port and access entry); emergency access has its own screen, with Cancel as the default, which on the first use also shows the binding (method, what it uses), so one click confirms both and no second screen follows (issue #5). Both screens give the facts in one order (account, method, what it uses, protocol, web address, target with its port and access entry), and every use and the reminder after it show the port (issue #4); a locked vault asks for its password in a secure field, handed to the core as bytes and emptied at once (best effort), or offers **Unlock with Touch ID** when [quick unlock](quick-unlock.md) is ready for it; the picker (**Log In As…**, *Wybierz logowanie…*) searches the unlocked vaults, lists apart the emergency accounts of the same resource and never remembers them (a vault entry listed under Emergency access takes the emergency path: the core decides, not the shell; the emergency secret of another resource is an ordinary entry); sizes its labels to the language, offers the agent's keys, unlocking a locked vault, and manual entry: **Type a password** (`Wpisz hasło`), the one way to type a password, in the sheet's Password field (decided on 2026-12-14, issue #89; typing at OpenSSH's prompt is left only in the manual login form, used when the core's logins cannot be opened). The search field shows only when a vault is unlocked, focus starts in the first field that needs typing, Remember says why it is off, and with no agent key the sheet says where keys come from (the agent the app was started with; `~/.ssh/config` is never read) and how to add one with `ssh-add`. A vault entry is used with its own user name only. After a rejected login the picker also offers **Try the Same Login Again**. Every refusal and picker reason has EN and PL text (`Logins.xcstrings`).
 - **Delivery:** a vault password, or one typed in Leyline, goes to `ssh` only through the askpass helper: `hand_password` returns a socket path, and the tab starts OpenSSH with `SSH_ASKPASS` naming `Contents/Helpers/leyline-askpass`, `SSH_ASKPASS_REQUIRE=force` and `LEYLINE_ASKPASS_SOCKET`. Swift never sees the value. A key is the one key from the agent, as before. A password typed at OpenSSH's prompt stays there.
 - **Results:** the login seen as accepted, or OpenSSH's end, is recorded with `finish_attempt`: a rejection stops the entry (the next Connect opens the picker), and emergency access that worked shows the reminder that rules may require changing the password. The session record notes `delivered-password` for a handed password.
-- **Why a login was refused** (issue #94): after `Permission denied (<methods>)` the tab reads the server's list of methods (`SSHRefusal`). A password for a server that lists only `publickey` was never asked for by OpenSSH, so nothing was sent and the core records nothing: the bar says that the server accepts only keys and a password cannot work, apart from a wrong password. A key for a server without `publickey`, and a server with none of Leyline's methods, have their own words. After a refusal the bar offers one button, **Log In Again…**; when nothing was sent it opens the picker, because auto would choose the same login. Every failed connection has the same red symbol; a hard stop has the octagon. With no session the terminal hides its cursor, and an empty one shows a line that points to the bar.
+- **Why a login was refused** (issue #94): after `Permission denied (<methods>)` the tab reads the server's list of methods (`SSHRefusal`). A password for a server that lists only `publickey` was never asked for by OpenSSH, so nothing was sent and the core records nothing: the bar says that the server accepts only keys and a password cannot work, apart from a wrong password. A key for a server without `publickey`, and a server with none of Leyline's methods, have their own words. After a refusal the bar offers one button, **Log In Again…**; when nothing was sent it opens the picker, because auto would choose the same login. Every failed connection has the same red symbol; a hard stop has the octagon. With no session the terminal hides its cursor, and an empty one is covered by the overlay.
 
 ### Keyboard-interactive
 

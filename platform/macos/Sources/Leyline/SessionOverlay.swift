@@ -26,6 +26,9 @@ final class SessionOverlayModel {
     /// Connect, Reconnect or Log In Again…
     var connectTitle = L("Connect")
     var canConnect = true
+    /// Log In As…, where the entry has logins to choose from.
+    var canLogInAs = false
+    var logInAs: () -> Void = {}
     /// Notes that name the resource, shown below.
     var notes: [NoteMention] = []
 
@@ -75,6 +78,10 @@ struct SessionOverlayView: View {
                                 .buttonStyle(.borderedProminent)
                                 .keyboardShortcut(.defaultAction)
                                 .accessibilityIdentifier("session.connect")
+                        }
+                        if model.canLogInAs {
+                            Button(LL("Log In As…")) { model.logInAs() }
+                                .accessibilityIdentifier("session.logInAs")
                         }
                         Button(L("Close")) { model.close() }
                             .accessibilityIdentifier("session.close")

@@ -965,11 +965,13 @@ extension NoteEditingTests {
                     let context = "\(width) pt, \(buttons.count) buttons: \(state.prefix(20))"
                     // The bar is as high as its contents at its width.
                     #expect(abs(bar.frame.height - bar.fittingHeight(forWidth: width)) < 1, Comment(rawValue: context))
-                    #expect(bar.frame.height >= needState + needTarget + 12, Comment(rawValue: context))
+                    // The details stand beside the state where one line holds both.
+                    let beside = bar.stateLabel.frame.maxX <= bar.targetLabel.frame.minX
+                    #expect(bar.frame.height >= (beside ? max(needState, needTarget) : needState + needTarget) + 12, Comment(rawValue: context))
                     // Each label has the height of every line of its text, and sits inside the bar.
                     #expect(bar.stateLabel.frame.height >= needState, Comment(rawValue: context))
                     #expect(bar.targetLabel.frame.height >= needTarget, Comment(rawValue: context))
-                    #expect(bar.stateLabel.frame.minY >= 0 && bar.stateLabel.frame.maxY <= bar.targetLabel.frame.minY, Comment(rawValue: context))
+                    #expect(bar.stateLabel.frame.minY >= 0 && (bar.stateLabel.frame.maxY <= bar.targetLabel.frame.minY || bar.stateLabel.frame.maxX <= bar.targetLabel.frame.minX), Comment(rawValue: context))
                     #expect(bar.targetLabel.frame.maxY <= bar.bounds.height, Comment(rawValue: context))
                     // Nothing runs into the buttons or past the bar.
                     let shown = bar.buttons.filter { !$0.isHidden }
@@ -999,7 +1001,7 @@ extension NoteEditingTests {
         _ = window
         #expect(bar.targetLabel.frame.height >= Self.lineHeight(bar.targetLabel.font!) - 1)
         #expect(bar.targetLabel.frame.maxY <= bar.bounds.height)
-        #expect(bar.targetLabel.frame.minY >= bar.stateLabel.frame.maxY)
+        #expect(bar.targetLabel.frame.minY >= bar.stateLabel.frame.maxY || bar.targetLabel.frame.minX >= bar.stateLabel.frame.maxX)
     }
 
     @Test func theStateAndTheTargetHaveAnAccessibilityValue() {

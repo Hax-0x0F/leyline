@@ -30,7 +30,7 @@ final class TerminalSettingsStore {
     }
 
     /// Styles a new terminal, and keeps it up to date while it exists.
-    func attach(_ terminal: TerminalView, overlay: NSView) {
+    func attach(_ terminal: TerminalView, overlay: NSView? = nil) {
         terminals.add(terminal)
         terminal.overlay = overlay
         terminal.style = style

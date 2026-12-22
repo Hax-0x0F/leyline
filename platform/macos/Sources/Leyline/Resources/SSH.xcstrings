@@ -81,6 +81,38 @@
         }
       }
     },
+    "%lld h %lld min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld h %lld min"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld godz. %lld min"
+          }
+        }
+      }
+    },
+    "%lld min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        }
+      }
+    },
     "Access entry": {
       "localizations": {
         "en": {
@@ -289,6 +321,22 @@
         }
       }
     },
+    "Connecting…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Łączenie…"
+          }
+        }
+      }
+    },
     "Connecting… Leyline tries this one login once.": {
       "localizations": {
         "en": {
@@ -333,6 +381,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Połącz…"
+          }
+        }
+      }
+    },
+    "Direct": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bezpośrednio"
           }
         }
       }
@@ -445,6 +509,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dostęp awaryjny. Używaj go tylko w sytuacji awaryjnej. Twoje zasady mogą wymagać zmiany hasła po użyciu."
+          }
+        }
+      }
+    },
+    "Encrypted (HTTPS)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted (HTTPS)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szyfrowane (HTTPS)"
+          }
+        }
+      }
+    },
+    "Encrypted (SSH)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted (SSH)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szyfrowane (SSH)"
+          }
+        }
+      }
+    },
+    "Encrypted (SSH, key exchange %@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted (SSH, key exchange %@)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szyfrowane (SSH, wymiana kluczy %@)"
+          }
+        }
+      }
+    },
+    "Encrypted (TLS)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted (TLS)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szyfrowane (TLS)"
           }
         }
       }
@@ -897,6 +1025,38 @@
         }
       }
     },
+    "Not encrypted (HTTP)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not encrypted (HTTP)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieszyfrowane (HTTP)"
+          }
+        }
+      }
+    },
+    "Not encrypted (Telnet)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not encrypted (Telnet)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieszyfrowane (Telnet)"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "en": {
@@ -1181,6 +1341,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sesja"
+          }
+        }
+      }
+    },
+    "Stopped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatrzymano"
           }
         }
       }
@@ -1661,6 +1837,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wpisz nazwę użytkownika bez spacji, znaków sterujących i znaków % ' \" ` $ ; & | < > ( ) { } * ? ! ~ [ ] #, która nie zaczyna się od łącznika."
+          }
+        }
+      }
+    },
+    "under 1 min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "under 1 min"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "poniżej 1 min"
           }
         }
       }

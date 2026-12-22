@@ -279,7 +279,10 @@ in New Tab and Log In As….
   that type none (and Control combinations) as scan codes. Command stays
   with the Mac's menus. The desktop follows the tab's size in pixels, with
   the display's scale, 0.4 s after the window stops changing (`resize`).
-- **The bar** says each state in words with a symbol: checking the
+- **The session status line** says each state in words with a symbol, then
+  the time connected, the address, "Direct" and "Encrypted (TLS)"; while the
+  overlay covers a tab that is not connected it says the state only. The
+  states: checking the
   server's identity, choosing the login, connecting, connected, the
   connection was lost, reconnecting (attempt n of m), and how it ended
   (disconnected, the server ended it, the login or the account refused,

@@ -795,7 +795,7 @@ wait_log "$n" "logins step refused reason=emergency-never-automatic"
 wait_state stopped
 "$ui" ssh-state | grep -qF "Session › Log In As…" || fail "the refusal does not name Session › Log In As…: $("$ui" ssh-state)"
 "$ui" ssh-state | grep -qF "Log In As….." && fail "the refusal has a doubled full stop"
-"$ui" ax tree 14 | grep -q "id=ssh.logInAs" || fail "the bar does not offer Log In As…"
+"$ui" ax tree 14 | grep -q "id=\(ssh\|session\)\.logInAs" || fail "the tab does not offer Log In As…"
 "$ui" snapshot ssh-emergency-refused >/dev/null
 # Session › Log In As…: the picker on request; unlock, then the entry.
 n=$(lines)

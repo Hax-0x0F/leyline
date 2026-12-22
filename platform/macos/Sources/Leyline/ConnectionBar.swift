@@ -1,7 +1,9 @@
 import AppKit
 
-/// The bar above a terminal tab: the state in words (with its symbol), the
-/// target under it, and the buttons on the right.
+/// The session status line above a terminal or a desktop (ADR 0033, section
+/// 3): the state in words (with its symbol), then the time connected, the
+/// address, the route and the encryption, and the buttons on the right. It
+/// is one line where there is room, else the details wrap under the state.
 ///
 /// It lays out its parts by hand and gives the height its contents need at
 /// the width it has: the state wraps inside the room the buttons leave, and
@@ -120,12 +122,34 @@ final class ConnectionBar: NSView {
 
     /// The height the bar needs at `width`.
     func fittingHeight(forWidth width: CGFloat) -> CGFloat {
-        let text = textWidth(forBarWidth: width)
-        let state = height(of: stateLabel, width: text)
-        let target = height(of: targetLabel, width: text)
-        let texts = state + (state > 0 && target > 0 ? Self.lineGap : 0) + target
+        let texts = textsSize(width: textWidth(forBarWidth: width)).height
         let buttonHeight = shownButtons.map { $0.fittingSize.height }.max() ?? 0
         return ceil(max(texts, buttonHeight, iconSize().height)) + Self.insets.top + Self.insets.bottom
+    }
+
+    /// The labels' frames inside the room for text, from its top.
+    private func textsFrames(width: CGFloat) -> (state: NSRect, target: NSRect) {
+        if !stateLabel.stringValue.isEmpty, !targetLabel.stringValue.isEmpty {
+            let state = ceil(stateLabel.attributedStringValue.size().width) + 4
+            let target = ceil(targetLabel.attributedStringValue.size().width) + 4
+            if !targetLabel.stringValue.contains("\n"), state + Self.spacing + target <= width {
+                let stateHeight = height(of: stateLabel, width: state)
+                let targetHeight = height(of: targetLabel, width: target)
+                let line = max(stateHeight, targetHeight)
+                return (NSRect(x: 0, y: (line - stateHeight) / 2, width: state, height: stateHeight),
+                        NSRect(x: state + Self.spacing, y: (line - targetHeight) / 2, width: target, height: targetHeight))
+            }
+        }
+        let stateHeight = height(of: stateLabel, width: width)
+        let targetHeight = height(of: targetLabel, width: width)
+        let gap = stateHeight > 0 && targetHeight > 0 ? Self.lineGap : 0
+        return (NSRect(x: 0, y: 0, width: width, height: stateHeight),
+                NSRect(x: 0, y: stateHeight + gap, width: width, height: targetHeight))
+    }
+
+    private func textsSize(width: CGFloat) -> NSSize {
+        let frames = textsFrames(width: width)
+        return NSSize(width: width, height: max(frames.state.maxY, frames.target.maxY))
     }
 
     override var intrinsicContentSize: NSSize {
@@ -143,22 +167,18 @@ final class ConnectionBar: NSView {
         super.layout()
         let width = bounds.width
         let text = textWidth(forBarWidth: width)
-        let stateHeight = height(of: stateLabel, width: text)
-        let targetHeight = height(of: targetLabel, width: text)
-        let contentTop = Self.insets.top
+        let frames = textsFrames(width: text)
         let barHeight = bounds.height
-        let textsHeight = stateHeight + (stateHeight > 0 && targetHeight > 0 ? Self.lineGap : 0) + targetHeight
         // The bar is flipped so that y grows downwards, like the text.
-        let textsTop = contentTop + max(0, (barHeight - Self.insets.top - Self.insets.bottom - textsHeight) / 2)
+        let textsTop = Self.insets.top + max(0, (barHeight - Self.insets.top - Self.insets.bottom - textsSize(width: text).height) / 2)
         let iconSize = iconSize()
         var x = Self.insets.left
         icon.frame = NSRect(x: x, y: round((barHeight - iconSize.height) / 2), width: iconSize.width, height: iconSize.height)
         if iconSize.width > 0 { x += iconSize.width + Self.spacing }
-        stateLabel.preferredMaxLayoutWidth = text
-        targetLabel.preferredMaxLayoutWidth = text
-        stateLabel.frame = NSRect(x: x, y: textsTop, width: text, height: stateHeight)
-        targetLabel.frame = NSRect(x: x, y: textsTop + stateHeight + (stateHeight > 0 && targetHeight > 0 ? Self.lineGap : 0),
-                                   width: text, height: targetHeight)
+        stateLabel.preferredMaxLayoutWidth = frames.state.width
+        targetLabel.preferredMaxLayoutWidth = frames.target.width
+        stateLabel.frame = frames.state.offsetBy(dx: x, dy: textsTop)
+        targetLabel.frame = frames.target.offsetBy(dx: x, dy: textsTop)
         // Buttons stand on the right, centred on the bar.
         var right = width - Self.insets.right
         for button in shownButtons.reversed() {

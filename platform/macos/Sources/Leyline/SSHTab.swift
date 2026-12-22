@@ -93,10 +93,7 @@ final class SSHTabController: NSViewController {
     /// In Again (not for Telnet, which gets no login from Leyline).
     private let logInAsButton = NSButton(title: "", target: nil, action: nil)
     private let disconnectButton = NSButton(title: "", target: nil, action: nil)
-    /// Over an empty terminal when no session runs, so a failed connection
-    /// does not leave a blank terminal that looks ready for typing (issue
-    /// #89; HIG, Feedback: tell people the state; the bar says why).
-    let placeholder = NSTextField(labelWithString: "")
+    private let clock = SessionClock()
     /// What the tab shows while no session is on screen, and while it
     /// connects (ADR 0033, section 2).
     let overlay = SessionOverlayHost()
@@ -192,20 +189,13 @@ final class SSHTabController: NSViewController {
         line.boxType = .separator
         line.translatesAutoresizingMaskIntoConstraints = false
 
-        placeholder.translatesAutoresizingMaskIntoConstraints = false
-        placeholder.textColor = .secondaryLabelColor
-        placeholder.alignment = .center
-        placeholder.lineBreakMode = .byWordWrapping
-        placeholder.maximumNumberOfLines = 0
-        placeholder.setAccessibilityIdentifier("ssh.placeholder")
-
         root.addSubview(bar)
         root.addSubview(line)
         root.addSubview(terminal)
-        root.addSubview(placeholder)
         overlay.install(in: root, over: terminal)
         overlay.model.connect = { [weak self] in self?.connectAgain(nil) }
         overlay.model.cancel = { [weak self] in self?.disconnect(nil) }
+        overlay.model.logInAs = { [weak self] in self?.logInAs(nil) }
         overlay.model.close = { [weak self] in
             guard let self else { return }
             NSApp.sendAction(#selector(MainWindowController.closeTab(_:)), to: nil, from: self)
@@ -225,12 +215,9 @@ final class SSHTabController: NSViewController {
             terminal.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             terminal.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             terminal.heightAnchor.constraint(greaterThanOrEqualToConstant: terminal.cellSize.height * 2 + 2 * Self.terminalInset.height),
-            placeholder.centerXAnchor.constraint(equalTo: terminal.centerXAnchor),
-            placeholder.centerYAnchor.constraint(equalTo: terminal.centerYAnchor),
-            placeholder.widthAnchor.constraint(lessThanOrEqualTo: terminal.widthAnchor, constant: -40),
         ])
         view = root
-        TerminalSettingsStore.shared.attach(terminal, overlay: placeholder)
+        TerminalSettingsStore.shared.attach(terminal)
         stateChanged()
     }
 
@@ -264,7 +251,7 @@ final class SSHTabController: NSViewController {
         case .connecting where kind == .telnet: (LS("Connecting without encryption…"), "hourglass", .secondaryLabelColor)
         case .connecting: (LS("Connecting… Leyline tries this one login once."), "hourglass", .secondaryLabelColor)
         case .connected where kind == .telnet:
-            (LS("Connected without encryption: what you type, including any password, can be read on the network."), "lock.open.fill", .systemOrange)
+            (Self.plainTelnetText, "lock.open.fill", .systemOrange)
         case .connected: (LS("Connected"), "circle.fill", .systemGreen)
         case .ended(.unreachable(SSHOutcome.unresolvedName)): (Self.unresolvedText(target.host), Self.failedSymbol, .systemRed)
         case .ended(.rejected) where refusal != nil: (Self.refusalText(refusal!, stopped: refusalStopped), Self.failedSymbol, .systemRed)
@@ -286,10 +273,9 @@ final class SSHTabController: NSViewController {
         // (issue #89).
         logInAsButton.isHidden = !canLogInAs || state == .ended(.rejected)
         terminal.showsCursor = state.isRunning
-        updatePlaceholder()
         updateOverlay(message: text)
-        // After the buttons: the bar's height depends on which of them show.
-        bar.set(state: text, target: barTarget)
+        clock.update(connected: state == .connected) { [weak self] in self?.updateLine(text) }
+        updateLine(text)
         terminal.acceptsInput = state.isRunning
         view.setAccessibilityLabel(text)
         onStateChange?()
@@ -320,30 +306,42 @@ final class SSHTabController: NSViewController {
             model.connectTitle = state == .ended(.rejected) ? LS("Log In Again…") : L("Reconnect")
         }
         model.canConnect = canConnect
+        model.canLogInAs = canLogInAs && state != .ended(.rejected)
         overlay.update()
     }
 
-    /// Shows the placeholder over an empty terminal while no session runs.
-    /// A session that ended keeps its text, and no placeholder covers it.
-    private func updatePlaceholder() {
-        // The overlay says it now.
-        let empty = false
-        placeholder.isHidden = !empty
-        guard empty else { return }
-        placeholder.stringValue = switch state {
-        case .idle, .checkingHostKey, .choosingLogin: LS("No session in this tab.")
-        default: LS("No session in this tab. The bar above says what happened.")
+    /// The status line. While the overlay stands over a session that is not
+    /// connected, it says the state only: the overlay has the error and the
+    /// buttons (ADR 0033, section 3).
+    private func updateLine(_ text: String) {
+        if overlay.model.phase == .hidden {
+            bar.set(state: text == Self.plainTelnetText ? LS("Connected") : text, target: barTarget)
+            return
         }
+        for button in [actionButton, logInAsButton, disconnectButton] { button.isHidden = true }
+        let word = switch state {
+        case .checkingHostKey, .choosingLogin, .connecting: LS("Connecting…")
+        case .stopped(_, true): LS("Stopped")
+        default: LS("Not connected")
+        }
+        bar.set(state: word, target: "")
     }
 
-    /// The bar's second part: the target and access entry, then the key
-    /// exchange on a line of its own once it is known.
+    /// The line after the state: the time connected, the address, the route
+    /// and the encryption, with the key exchange once it is known.
     var barTarget: String {
-        let target = LSf("%@ · %@", targetText, accessName)
-        guard let keyExchange else { return target }
-        // `ConnectionBar.wrappable` looks at the end of the whole text, so
-        // the first line gets it here.
-        return ConnectionBar.wrappable(target) + "\n" + LSf("Key exchange: %@", keyExchange)
+        let encryption = if kind == .telnet {
+            LS("Not encrypted (Telnet)")
+        } else if let keyExchange {
+            LSf("Encrypted (SSH, key exchange %@)", keyExchange)
+        } else {
+            LS("Encrypted (SSH)")
+        }
+        return SessionLine.text(connectedAt: clock.connectedAt, address: targetText, encryption: encryption)
+    }
+
+    private static var plainTelnetText: String {
+        LS("Connected without encryption: what you type, including any password, can be read on the network.")
     }
 
     /// Every connection that failed shows the same symbol and colour: a

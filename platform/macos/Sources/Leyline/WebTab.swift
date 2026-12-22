@@ -83,6 +83,12 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
     private let reloadButton = NSButton()
     private let securityIcon = NSImageView()
     private let addressLabel = NSTextField(labelWithString: "")
+    /// The session status line's words around the address (ADR 0033,
+    /// section 3): the state with the time connected, then the route and
+    /// the encryption.
+    private let stateLabel = NSTextField(labelWithString: "")
+    private let securityLabel = NSTextField(labelWithString: "")
+    private let clock = SessionClock()
     private let messageBar = NSStackView()
     private let messageIcon = NSImageView()
     private let messageLabel = NSTextField(wrappingLabelWithString: "")
@@ -175,7 +181,17 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         addressLabel.setAccessibilityLabel(LW("Address"))
         addressLabel.setAccessibilityIdentifier("web.address")
 
-        let bar = NSStackView(views: [backButton, forwardButton, reloadButton, securityIcon, addressLabel])
+        for (label, id) in [(stateLabel, "web.state"), (securityLabel, "web.encryption")] {
+            label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            label.lineBreakMode = .byTruncatingTail
+            label.isSelectable = true
+            label.setAccessibilityIdentifier(id)
+        }
+        // The state is read first; the words after the address give way to
+        // it in a narrow tab, and their help tag keeps them whole.
+        securityLabel.setContentCompressionResistancePriority(.defaultLow + 1, for: .horizontal)
+        securityLabel.textColor = .secondaryLabelColor
+        let bar = NSStackView(views: [backButton, forwardButton, reloadButton, securityIcon, stateLabel, addressLabel, securityLabel])
         bar.orientation = .horizontal
         bar.distribution = .fill
         bar.alignment = .centerY
@@ -482,6 +498,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         let shown = web?.url.map { D($0.absoluteString) } ?? startURL.map { D($0.absoluteString) } ?? D(origin.description)
         addressLabel.stringValue = shown
         addressLabel.toolTip = shown
+        updateLine()
         let (symbol, tint, label): (String, NSColor, String) = switch security {
         case .system: ("lock.fill", .secondaryLabelColor, LW("Encrypted. The system trusts the certificate."))
         case .confirmed: ("lock.badge.checkmark", .secondaryLabelColor, LW("Encrypted. You confirmed the certificate’s key on this computer."))
@@ -492,6 +509,28 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
         securityIcon.contentTintColor = tint
         securityIcon.toolTip = label
         securityIcon.setAccessibilityLabel(label)
+    }
+
+    private func updateLine() {
+        clock.update(connected: state == .loaded || (state == .loading && clock.connectedAt != nil)) { [weak self] in
+            self?.updateLine()
+        }
+        // Over a tab that loaded nothing, the line says the state only.
+        let idle = notStarted || state == .waitingForConsent || state.isStopped
+        let word = if state.isHardStop { LS("Stopped") } else if idle || state == .preparing { LS("Not connected") }
+            else if clock.connectedAt == nil { LS("Connecting…") } else { LS("Connected") }
+        let since = clock.connectedAt.map { SessionLine.duration(since: $0) }
+        stateLabel.stringValue = [word, since].compactMap { $0 }.joined(separator: " · ")
+        let encryption: String? = switch security {
+        case .system, .confirmed: LS("Encrypted (HTTPS)")
+        case .plain: LS("Not encrypted (HTTP)")
+        case .none: nil
+        }
+        securityLabel.stringValue = idle ? "" : [LS("Direct"), encryption].compactMap { $0 }.joined(separator: " · ")
+        securityLabel.toolTip = securityLabel.stringValue
+        addressLabel.isHidden = idle
+        securityIcon.isHidden = idle
+        for button in [backButton, forwardButton, reloadButton] { button.isHidden = notStarted }
     }
 
     private func urlChanged() {

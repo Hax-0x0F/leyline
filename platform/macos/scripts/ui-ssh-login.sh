@@ -210,8 +210,10 @@ for lang in en pl; do
   sleep 1
   [ -z "$(server_auth "$s")" ] || fail "a password reached a key-only server: $(server_auth "$s")"
   check_failed
-  "$ui" ax tree 14 | grep -q "id=ssh.logInAs" && fail "the bar offers two buttons after a refusal"
-  "$ui" ax tree 14 | grep -q "id=ssh.connect" || fail "the bar offers no way to log in again"
+  # Over an empty terminal the buttons are the overlay's, else the line's.
+  "$ui" ax tree 14 | grep -q "id=\(ssh\|session\)\.logInAs" && fail "two buttons are offered after a refusal"
+  again="$("$ui" ax tree 14 | grep -o "id=\(ssh\|session\)\.connect" | head -n 1 | cut -d= -f2)"
+  [ -n "$again" ] || fail "there is no way to log in again"
   "$ui" snapshot "ssh-keys-only-$lang" --window >/dev/null
 
   if [ "$lang" = en ]; then
@@ -220,7 +222,7 @@ for lang in en pl; do
     n=$(lines)
     s=$(server_lines)
     # Nothing was sent, so Log In Again… opens the picker on request.
-    "$ui" ax press ssh.connect >/dev/null
+    "$ui" ax press "$again" >/dev/null
     check_picker "$n" person-asked "$type_row"
     "$ui" alert | grep -qF "Emergency access is listed apart" && fail "the picker names emergency access that it does not list"
     "$ui" logins-picker typed-here carol "$pw" >/dev/null

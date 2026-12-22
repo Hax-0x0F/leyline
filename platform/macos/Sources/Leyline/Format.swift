@@ -87,20 +87,43 @@ enum Format {
         }
     }
 
-    /// A symbol for a resource in the tree, from its category or type.
-    static func resourceSymbol(category: String?, type: ResourceType?) -> String {
+    /// A symbol for a resource: from its category, else from the protocol
+    /// of its first access entry, else from its type (ADR 0033, section 4;
+    /// HIG, Sidebars: familiar SF Symbols). The recognised categories are
+    /// listed in docs/editing-objects.md.
+    static func resourceSymbol(category: String?, type: ResourceType?, protocol first: AccessProtocol? = nil) -> String {
+        if let symbol = categorySymbol(category) { return symbol }
+        if let first { return protocolSymbol(first) }
+        return type == .service ? "app.connected.to.app.below.fill" : "desktopcomputer"
+    }
+
+    static func categorySymbol(_ category: String?) -> String? {
         switch category?.lowercased() {
         case "router": "arrow.triangle.branch"
         case "switch": "rectangle.connected.to.line.below"
         case "firewall": "shield.lefthalf.filled"
+        case "access-point", "access point", "accesspoint", "ap": "wifi"
         case "server": "server.rack"
         // Not a stack of layers: that is the space's symbol.
         case "vm": "cube.transparent"
         case "nas", "storage": "externaldrive"
+        case "camera": "web.camera"
+        case "recorder", "nvr", "dvr": "video.badge.waveform"
+        case "phone", "voip": "phone"
+        case "ups": "bolt.batteryblock"
         case "printer": "printer"
         case "website", "web": "globe"
-        default: type == .service ? "app.connected.to.app.below.fill" : "desktopcomputer"
+        default: nil
         }
+    }
+
+    /// The symbol of a resource's row. Its entries are resolved only when
+    /// its category gives no symbol.
+    @MainActor
+    static func resourceSymbol(_ node: ResourceNode, in workspace: LoadedWorkspace) -> String {
+        resourceSymbol(category: node.category, type: node.resourceType,
+                       protocol: categorySymbol(node.category) == nil
+                           ? SessionOpening.entries(workspace, node.file)?.first?.protocol : nil)
     }
 
     static func eventType(_ t: EventType) -> String {

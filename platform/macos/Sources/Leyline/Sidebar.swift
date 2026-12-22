@@ -368,7 +368,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             return cell
         case let .resource(w, r):
             let cell = SidebarCell(
-                symbol: Format.resourceSymbol(category: r.category, type: r.resourceType),
+                symbol: Format.resourceSymbol(r, in: w),
                 symbolLabel: r.resourceType.map(Format.resourceType) ?? L("Resource"),
                 title: D(r.name),
                 accessory: accessButtons(w, r)

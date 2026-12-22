@@ -718,8 +718,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             let view = ResourceView(details: details, actions: actions, children: children,
                                     canHaveChildren: resourceID != nil, notes: NoteMention.naming(id: resourceID, in: core),
                                     workspaceID: workspace.id, sessions: openSessions,
-                                    chooseEntry: { [weak self] entries in
-                                        guard let self, let w = WorkspaceStore.shared.workspace(workspace.id) else { return nil }
+                                    childSymbol: { Format.resourceSymbol($0, in: workspace) },
+                                    chooseEntry: { entries in
+                                        guard let w = WorkspaceStore.shared.workspace(workspace.id) else { return nil }
                                         return await SessionOpening.entryToOpen(w, resourceID: resourceID, entries: entries, log: false)
                                     })
             let controller = ObjectTabController(object: .resource(file: file), workspaceID: workspace.id,
@@ -733,7 +734,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                 short += " › " + D(location.name ?? location.id)
             }
             return Tab(content: content, title: D(details.name), subtitle: place, place: short,
-                       symbol: Format.resourceSymbol(category: node?.category, type: node?.resourceType),
+                       symbol: node.map { Format.resourceSymbol($0, in: workspace) } ?? Format.resourceSymbol(category: nil, type: nil),
                        controller: controller)
         case let .document(_, path):
             guard let document = core.document(path: path) else { return nil }

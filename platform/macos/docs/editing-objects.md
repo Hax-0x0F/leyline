@@ -286,6 +286,29 @@ the session still runs a command, and Reconnect on the deleted resource and
 closing the tab do not crash the app. It prints `PASS: deleting a resource
 with a connected session`.
 
+## Categories and symbols
+
+`category` is free text. These values, in any letter case, give a resource a
+symbol of its own in the sidebar, on its tab and in lists. Any other value,
+or none, gives the symbol of the protocol of the first access entry, and
+without one, the symbol of its type.
+
+| Category | SF Symbol |
+|---|---|
+| `router` | `arrow.triangle.branch` |
+| `switch` | `rectangle.connected.to.line.below` |
+| `firewall` | `shield.lefthalf.filled` |
+| `access-point`, `access point`, `accesspoint`, `ap` | `wifi` |
+| `server` | `server.rack` |
+| `vm` | `cube.transparent` |
+| `nas`, `storage` | `externaldrive` |
+| `camera` | `web.camera` |
+| `recorder`, `nvr`, `dvr` | `video.badge.waveform` |
+| `phone`, `voip` | `phone` |
+| `ups` | `bolt.batteryblock` |
+| `printer` | `printer` |
+| `website`, `web` | `globe` |
+
 ## Limits
 
 - **Routes are listed through search.** The core has no list of a space's

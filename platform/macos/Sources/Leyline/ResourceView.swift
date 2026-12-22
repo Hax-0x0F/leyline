@@ -21,6 +21,8 @@ struct ResourceView: View {
     /// The workspace, and the sessions open now, for the state under the name.
     var workspaceID: UUID?
     var sessions: OpenSessions?
+    /// A child resource's symbol, as its sidebar row has it.
+    var childSymbol: (ResourceNode) -> String = { Format.resourceSymbol(category: $0.category, type: $0.resourceType) }
     /// The entry that Return opens: the one opened last on this computer,
     /// else the first. Asked once; until it answers, the first that opens.
     var chooseEntry: (([AccessDetails]) async -> String?)?
@@ -195,7 +197,7 @@ struct ResourceView: View {
                 }
                 ForEach(children, id: \.file) { child in
                     OpenLink(title: D(child.name),
-                             symbol: Format.resourceSymbol(category: child.category, type: child.resourceType),
+                             symbol: childSymbol(child),
                              identifier: "resource.child.\(child.file)") { actions.openResource(child.file) }
                 }
                 if let add {

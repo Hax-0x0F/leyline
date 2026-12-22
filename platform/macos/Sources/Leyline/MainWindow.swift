@@ -203,6 +203,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private func workspacesChanged() {
         let open = Set(WorkspaceStore.shared.workspaces.map(\.id))
         for tab in tabs where !open.contains(tab.content.workspace) { close(tab) }
+        for form in newForms where !open.contains(form.workspaceID) { form.closing() }
+        newForms.removeAll { !open.contains($0.workspaceID) }
+        updateDocumentEdited()
         sidebar.reload()
         render()
         window?.toolbar?.validateVisibleItems()
@@ -832,6 +835,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     func close(_ tab: Tab) {
         guard tabByID[tab.id] != nil else { return }
         (tab.controller as? DocumentTabController)?.closing()
+        (tab.controller as? ObjectTabController)?.closing()
         let wasActive = selected === tab
         let responderGroup = groupIndexOfFirstResponder()
         layout.remove(tab.id)

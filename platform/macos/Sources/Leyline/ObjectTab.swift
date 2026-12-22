@@ -1022,6 +1022,17 @@ final class ObjectTabController: NSViewController {
 
     // MARK: Closing
 
+    /// The tab, or the workspace of a new object's form, is closing: a form
+    /// that is open goes with its sheet, as the person already answered
+    /// about unsaved changes. Without this the sheet would stay over the
+    /// window with buttons that act on nothing.
+    func closing() {
+        guard editing else { return }
+        editing = false
+        model = nil
+        dismissSheet()
+    }
+
     /// Asks what to do with unsaved changes before the tab closes. Returns
     /// whether it may close.
     func mayClose() async -> Bool {

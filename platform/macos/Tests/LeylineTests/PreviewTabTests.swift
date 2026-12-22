@@ -146,5 +146,76 @@ extension NoteEditingTests {
         #expect(session.overlay.model.phase == .notConnected)
         #expect(session.state == .preparing)
         #expect(main.savedTabs().count == 3)
+
+        // Connect for the same entry, from the sidebar or the details, is
+        // the person asking: the restored tab starts (here with the warning
+        // of plain HTTP, so nothing is loaded).
+        main.openAccess(workspace, file: "spaces/lab/resources/router01.yml", accessID: "panel")
+        #expect(session.state == .waitingForConsent)
+        #expect(session.overlay.model.phase == .hidden)
+    }
+}
+
+// A form is a sheet over the window: whatever closes its tab or its
+// workspace takes the sheet with it, or its buttons would act on nothing.
+extension NoteEditingTests {
+    private func openForSheet(_ main: MainWindowController) async throws -> (URL, LoadedWorkspace) {
+        let example = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/example-workspace")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("leyline-test-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: example, to: dir)
+        guard case let .success(workspace) = await WorkspaceStore.shared.open(dir) else { throw CocoaError(.fileReadUnknown) }
+        return (dir, workspace)
+    }
+
+    private func wait(until done: () -> Bool) async throws {
+        for _ in 0 ..< 200 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    @Test func closingATabWithAFormRemovesItsSheet() async throws {
+        _ = NSApplication.shared
+        let main = MainWindowController()
+        main.window?.setFrameAutosaveName("")
+        let (dir, workspace) = try await openForSheet(main)
+        defer {
+            WorkspaceStore.shared.close(workspace.id)
+            try? FileManager.default.removeItem(at: dir)
+            main.close()
+        }
+        // Don't Save.
+        Alerts.answer = { _ in 2 }
+        defer { Alerts.answer = nil }
+        let file = "spaces/lab/resources/switch01.yml"
+        for changed in [false, true] {
+            #expect(main.show(.resource(workspace: workspace.id, file: file)))
+            let form = try #require(main.selectedObject)
+            #expect(await form.beginEditing())
+            if changed { form.model?.address = "192.0.2.12" }
+            #expect(main.window?.attachedSheet != nil)
+            main.closeTab(nil)
+            try await wait { main.tabs.isEmpty && main.window?.attachedSheet == nil }
+            #expect(main.tabs.isEmpty)
+            #expect(main.window?.attachedSheet == nil, "changed=\(changed)")
+        }
+    }
+
+    @Test func closingAWorkspaceRemovesANewObjectsSheet() async throws {
+        _ = NSApplication.shared
+        let main = MainWindowController()
+        main.window?.setFrameAutosaveName("")
+        let (dir, workspace) = try await openForSheet(main)
+        defer {
+            WorkspaceStore.shared.close(workspace.id)
+            try? FileManager.default.removeItem(at: dir)
+            main.close()
+        }
+        Alerts.answer = { _ in 2 }
+        defer { Alerts.answer = nil }
+        await main.createLocation(space: "lab", in: workspace)
+        #expect(main.window?.attachedSheet != nil)
+        #expect(await main.closeNow(workspace: workspace))
+        #expect(main.window?.attachedSheet == nil)
+        #expect(main.newForms.isEmpty)
     }
 }

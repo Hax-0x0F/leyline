@@ -75,7 +75,7 @@ struct ViewActions {
     /// folder and the resource's file. `nil` where nothing can be written.
     var newNote: ((_ space: String?, _ resourceFile: String?) -> Void)?
     /// New Resource on a space's or a location's page: the space folder.
-    var newResource: ((_ space: String) -> Void)?
+    var newResource: ((_ space: String, _ location: String?) -> Void)?
     /// Add Access Entry on a resource's page: opens its form with a new
     /// entry of that protocol. `nil` where nothing can be written.
     var addAccess: ((_ file: String, _ proto: AccessProtocol) -> Void)?

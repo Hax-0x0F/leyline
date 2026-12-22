@@ -695,9 +695,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                 guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
                 Task { await self.createNote(space: space, resourceFile: file, in: w) }
             },
-            newResource: workspace.writing.refusal != nil ? nil : { [weak self] space in
+            newResource: workspace.writing.refusal != nil ? nil : { [weak self] space, location in
                 guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }
-                Task { await self.createResource(space: space, in: w) }
+                Task { await self.createResource(space: space, location: location, in: w) }
             },
             addAccess: workspace.writing.refusal != nil ? nil : { [weak self] file, proto in
                 guard let self, let w = WorkspaceStore.shared.workspace(id) else { return }

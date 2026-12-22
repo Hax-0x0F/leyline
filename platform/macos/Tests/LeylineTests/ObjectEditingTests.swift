@@ -378,6 +378,25 @@ extension NoteEditingTests {
         #expect(await second.mayClose())
     }
 
+    @Test func aNewResourceStartsAtTheLocationItWasMadeFrom() async throws {
+        let (dir, workspace, _) = try await openObject(.resource(file: Self.switchFile))
+        let main = MainWindowController()
+        defer {
+            main.close()
+            closeObject(dir, workspace)
+        }
+        let rack = try #require(workspace.locationNode("spaces/lab/locations/rack.yml")?.location.id)
+        await main.createResource(space: "lab", location: rack, in: workspace)
+        // A location of another space is left out.
+        await main.createResource(space: "office", location: rack, in: workspace)
+        try #require(main.newForms.count == 2)
+        #expect(main.newForms[0].model?.location == rack)
+        #expect(main.newForms[1].model?.location == nil)
+        Alerts.answer = { _ in 2 } // Don't Save.
+        #expect(await main.newForms[0].mayClose())
+        #expect(await main.newForms[0].mayClose())
+    }
+
     @Test func aFieldIsNamedForPeopleByItsPointer() {
         let ssh = AccessForm(id: "ssh", label: nil, protocol: .ssh, host: nil, port: nil, url: nil, login: nil,
                              route: nil, connector: nil, emergency: false)

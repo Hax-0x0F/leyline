@@ -144,7 +144,7 @@ struct OverviewView: View {
             }
             Text(summary).font(.callout).foregroundStyle(.secondary)
             if let add = actions.newResource {
-                Button(LO("New Resource…")) { add(overview.folder) }
+                Button(LO("New Resource…")) { add(overview.folder, overview.location?.id) }
                     .buttonStyle(.link)
                     .accessibilityIdentifier("overview.newResource")
             }

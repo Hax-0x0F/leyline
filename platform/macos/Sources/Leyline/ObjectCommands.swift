@@ -97,7 +97,9 @@ extension MainWindowController {
     // MARK: Commands
 
     @objc func newSpace(_ sender: Any?) { Task { await createSpace() } }
-    @objc func newResource(_ sender: Any?) { Task { await createResource(space: nil, parent: selectedResourceForNew) } }
+    @objc func newResource(_ sender: Any?) {
+        Task { await createResource(space: nil, parent: selectedResourceForNew, location: selectedLocationForNew) }
+    }
     @objc func newLocation(_ sender: Any?) { Task { await createLocation(space: nil) } }
     @objc func deleteObject(_ sender: Any?) { Task { await deleteSelectedObject() } }
     /// Edit… and Command-I: the selected space, location or resource opens
@@ -235,7 +237,7 @@ extension MainWindowController {
                 self?.editInTab(.overview(workspace: w.id, space: space, locationFile: location.file))
             })
             items.append(item(LO("New Resource…"), "sidebar.newResource") { [weak self] in
-                Task { await self?.createResource(space: space, in: w) }
+                Task { await self?.createResource(space: space, location: location.id, in: w) }
             })
             items.append(item(LO("New Location…"), "sidebar.newLocation") { [weak self] in
                 Task { await self?.createLocation(space: space, in: w) }
@@ -318,10 +320,18 @@ extension MainWindowController {
         return workspace.resourceNode(file)?.id
     }
 
+    /// The location whose page is the selected tab, for a new resource there.
+    private var selectedLocationForNew: String? {
+        guard case let .overview(id, _, locationFile?)? = selected?.content,
+              let workspace = WorkspaceStore.shared.workspace(id) else { return nil }
+        return workspace.locationNode(locationFile)?.location.id
+    }
+
     /// Opens the new resource's form at once. The space is a field of the
     /// form, preset from the active tab or the row; the parent from the
     /// command, if it is a resource of that space.
-    func createResource(space preset: String?, parent presetParent: String? = nil, in given: LoadedWorkspace? = nil) async {
+    func createResource(space preset: String?, parent presetParent: String? = nil, location presetLocation: String? = nil,
+                        in given: LoadedWorkspace? = nil) async {
         guard let workspace = given ?? currentWorkspace, objectRefusal(workspace) == nil, !workspace.tree.spaces.isEmpty else { return }
         let space = preset ?? currentObjectSpace(workspace) ?? workspace.tree.spaces[0].folder
         guard let path = workspace.core.suggestResourcePath(space: space, name: LO("New Resource")) else {
@@ -332,9 +342,13 @@ extension MainWindowController {
         let parent = presetParent.flatMap { id in
             workspace.space(space).flatMap { ResourceTree.resource(id: id, in: $0) } != nil ? id : nil
         }
+        // So is a location of another space.
+        let location = presetLocation.flatMap { id in
+            workspace.space(space)?.locations.contains { $0.id == id } == true ? id : nil
+        }
         let form = ResourceForm(
             name: "", resourceType: .device, category: nil, platform: nil, version: nil, model: nil, serial: nil,
-            status: .active, location: nil, parent: parent, address: nil, tags: [], access: [], links: []
+            status: .active, location: location, parent: parent, address: nil, tags: [], access: [], links: []
         )
         openNew(.resource(file: path), form: .resource(form), space: space, name: "", in: workspace)
     }

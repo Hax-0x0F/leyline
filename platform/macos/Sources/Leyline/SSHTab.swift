@@ -362,6 +362,7 @@ final class SSHTabController: NSViewController {
         case .rejected: (LS("The server rejected the login. Leyline stopped after one attempt and will not try again by itself."), failedSymbol, .systemRed)
         case .hostKeyRefused: (LS("OpenSSH refused the host key: it is not the one you confirmed. Nothing was sent."), "xmark.octagon.fill", .systemRed)
         case .unreachable(SSHOutcome.refusedConnection): (LS("The device answered and refused the connection. The port may be wrong, or the service is down."), failedSymbol, .systemRed)
+        case .unreachable(SSHOutcome.localNetworkDenied): (LS("macOS does not let Leyline use the local network. Allow it in System Settings › Privacy & Security › Local Network, then reconnect."), failedSymbol, .systemRed)
         case let .unreachable(reason): (LSf("The connection could not be made (%@).", reason), failedSymbol, .systemRed)
         case let .other(code): (code.map { LSf("The connection ended (OpenSSH exit code %d).", $0) } ?? LS("The connection ended."), "circle", .secondaryLabelColor)
         }

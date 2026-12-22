@@ -169,6 +169,10 @@ private func contains(_ hay: [UInt8], _ needle: [UInt8]) -> Bool {
     /// unreachable device, and carries no system word (GUI round 5).
     @Test func aCloseByThePersonBeforeTheConnectionOpensIsNotUnreachable() {
         #expect(TelnetChannel.endAfterCancel(ready: false, closedByPerson: true) == .cancelled)
+        // Without the Local Network permission the path says so; the error
+        // alone would read as a broken network.
+        #expect(TelnetChannel.reason(.posix(.ENETUNREACH), path: .localNetworkDenied) == SSHOutcome.localNetworkDenied)
+        #expect(TelnetChannel.reason(.posix(.ENETUNREACH), path: .notAvailable) == "Network is unreachable")
         #expect(TelnetChannel.endAfterCancel(ready: true, closedByPerson: true) == .closed)
         #expect(TelnetChannel.endAfterCancel(ready: true, closedByPerson: false) == .closed)
         #expect(TelnetChannel.endAfterCancel(ready: false, closedByPerson: false) == .unreachable("Cancelled"))

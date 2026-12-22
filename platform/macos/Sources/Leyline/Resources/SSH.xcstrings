@@ -977,6 +977,22 @@
         }
       }
     },
+    "macOS does not let Leyline use the local network. Allow it in System Settings › Privacy & Security › Local Network, then reconnect.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS does not let Leyline use the local network. Allow it in System Settings › Privacy & Security › Local Network, then reconnect."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS nie pozwala Leyline używać sieci lokalnej. Zezwól na to w Ustawieniach systemowych › Prywatność i ochrona › Sieć lokalna, a potem połącz ponownie."
+          }
+        }
+      }
+    },
     "No SSH agent is available, so only a password can be used.": {
       "localizations": {
         "en": {

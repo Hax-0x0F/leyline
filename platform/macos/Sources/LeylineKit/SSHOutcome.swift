@@ -19,6 +19,10 @@ public enum SSHOutcome: Equatable, Sendable {
     public static let unresolvedName = "Could not resolve hostname"
     /// The reason of `unreachable` when the device answered and refused.
     public static let refusedConnection = "Connection refused"
+    /// The reason of `unreachable` when macOS keeps Leyline off the local
+    /// network (Privacy & Security). Only the Telnet client can tell: for
+    /// SSH the system's `ssh` makes the connection.
+    public static let localNetworkDenied = "Local Network access is off"
     /// Neither of the above is known, for example the person ended it
     /// before the login, or the connection dropped. `code` is OpenSSH's exit
     /// code, if it exited.

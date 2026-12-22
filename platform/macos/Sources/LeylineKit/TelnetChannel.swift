@@ -77,10 +77,10 @@ public final class TelnetChannel: @unchecked Sendable {
             case let .waiting(error):
                 // Network.framework would wait for the network to change; a
                 // terminal says it cannot connect, and the person tries again.
-                finish(.unreachable(Self.reason(error)))
+                finish(.unreachable(Self.reason(error, path: connection.currentPath?.unsatisfiedReason)))
                 connection.cancel()
             case let .failed(error):
-                finish(readyNow ? .closed : .unreachable(Self.reason(error)))
+                finish(readyNow ? .closed : .unreachable(Self.reason(error, path: connection.currentPath?.unsatisfiedReason)))
                 connection.cancel()
             case .cancelled:
                 finish(Self.endAfterCancel(ready: readyNow, closedByPerson: personClosed))
@@ -164,6 +164,12 @@ public final class TelnetChannel: @unchecked Sendable {
         hasEnded = true
         lock.unlock()
         if first { onEnd(end) }
+    }
+
+    /// The reason when the path says why: without the Local Network
+    /// permission the error alone reads "Network is unreachable" (TN3179).
+    static func reason(_ error: NWError, path: NWPath.UnsatisfiedReason?) -> String {
+        path == .localNetworkDenied ? SSHOutcome.localNetworkDenied : reason(error)
     }
 
     /// A short reason in English, as OpenSSH words them in `SSHOutcome`.

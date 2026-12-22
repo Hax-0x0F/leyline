@@ -121,7 +121,14 @@ extension NoteEditingTests {
         #expect(!sheet.model.canSave)
         sheet.model.title = "Reboot router01"
         sheet.model.owner = "Lab"
+        // A title and an owner are not enough: no effect is assumed.
+        #expect(sheet.model.effect == nil)
+        #expect(!sheet.model.canSave)
+        #expect(sheet.model.effectReason == LP("Choose an effect to create it. Leyline does not assume one."))
+        await sheet.save()
+        #expect(ProcedureSheet.current === sheet)
         sheet.model.effect = .change
+        #expect(sheet.model.effectReason == nil)
         #expect(sheet.model.canSave)
         await sheet.save()
         await creating.value
@@ -151,6 +158,7 @@ extension NoteEditingTests {
         #expect(sheet.model.resourceChoices.allSatisfy { $0.space == "office" })
         sheet.model.title = "Wrong"
         sheet.model.owner = "Lab"
+        sheet.model.effect = .read
         // A resource of another space, as a hand-made form would have.
         sheet.model.resources = [Self.router01ID]
         await sheet.save()
@@ -261,6 +269,8 @@ extension NoteEditingTests {
         let read = ProcedureForm(title: " Hand ", effect: .read, owner: "Lab", platforms: ["swos", "routeros"], resources: [])
         let model = ProcedureFormModel(workspace: workspace, path: Self.updateFile, version: "v", form: read, space: "lab")
         #expect(model.form == read)
+        // A saved procedure keeps the effect that its file has.
+        #expect(model.effect == .read)
         model.platforms.insert("debian")
         model.platforms.remove("swos")
         #expect(model.form.platforms == ["routeros", "debian"])
@@ -270,5 +280,6 @@ extension NoteEditingTests {
                                      form: ProcedureForm(title: "", effect: .read, owner: "", platforms: [], resources: [Self.router01ID]), space: "lab")
         new.space = "office"
         #expect(new.resources.isEmpty)
+        #expect(new.effect == nil)
     }
 }

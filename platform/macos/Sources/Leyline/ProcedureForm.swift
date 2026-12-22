@@ -42,7 +42,9 @@ final class ProcedureFormModel {
         didSet { if path == nil { dropOtherSpaces() } }
     }
     var title: String
-    var effect: Effect
+    /// What the person says it does. A new procedure has none until they
+    /// choose: Leyline does not assume that it only reads.
+    var effect: Effect?
     var owner: String
     var platforms: Set<String>
     var resources: Set<String>
@@ -63,7 +65,7 @@ final class ProcedureFormModel {
         self.version = version
         self.read = path == nil ? nil : form
         title = form.title
-        effect = form.effect
+        effect = path == nil ? nil : form.effect
         owner = form.owner
         platforms = Set(form.platforms)
         resources = Set(form.resources)
@@ -99,7 +101,15 @@ final class ProcedureFormModel {
     /// Whether the procedure is shared, so resources show their space.
     var isShared: Bool { space == nil }
 
-    var canSave: Bool { !saving && !trim(title).isEmpty && !trim(owner).isEmpty }
+    var canSave: Bool { !saving && !trim(title).isEmpty && !trim(owner).isEmpty && effect != nil }
+
+    /// Why a procedure without an effect cannot be saved, under the Effect
+    /// pop-up.
+    var effectReason: String? {
+        guard effect == nil else { return nil }
+        return path == nil ? LP("Choose an effect to create it. Leyline does not assume one.")
+            : LP("Choose an effect to save it. Leyline does not assume one.")
+    }
 
     /// The form to save: the lists in the order they were read, new items
     /// after, and text the person did not change as it was read.
@@ -112,7 +122,9 @@ final class ProcedureFormModel {
         let owner = trim(self.owner)
         return ProcedureForm(
             title: read.map { title == trim($0.title) ? $0.title : title } ?? title,
-            effect: effect,
+            // `canSave` keeps a form without a choice from being saved; if
+            // one ever were, it would claim more rather than less.
+            effect: effect ?? .destructive,
             owner: read.map { owner == trim($0.owner) ? $0.owner : owner } ?? owner,
             platforms: ordered(platforms, read?.platforms ?? [], allPlatforms),
             resources: ordered(resources, read?.resources ?? [], allResources.map(\.id))
@@ -164,10 +176,18 @@ struct ProcedureFormView: View {
                     }
                     TextField(LP("Title"), text: $model.title, prompt: Text(LP("What the procedure does")))
                         .accessibilityIdentifier("procedure.title")
-                    Picker(LP("Effect"), selection: $model.effect) {
-                        ForEach([Effect.read, .change, .destructive], id: \.self) { e in Text(Format.effect(e)).tag(e) }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Picker(LP("Effect"), selection: $model.effect) {
+                            if model.effect == nil { Text(LP("Choose an Effect")).tag(Effect?.none) }
+                            ForEach([Effect.read, .change, .destructive], id: \.self) { e in Text(Format.effect(e)).tag(Effect?.some(e)) }
+                        }
+                        .accessibilityIdentifier("procedure.effect")
+                        if let reason = model.effectReason {
+                            Text(reason).font(.callout).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("procedure.effectReason")
+                        }
                     }
-                    .accessibilityIdentifier("procedure.effect")
                     TextField(LP("Owner"), text: $model.owner, prompt: Text(LP("Who looks after it, such as a team")))
                         .accessibilityIdentifier("procedure.owner")
                 } footer: {

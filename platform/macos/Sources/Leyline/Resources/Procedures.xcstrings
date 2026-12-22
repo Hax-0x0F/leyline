@@ -145,6 +145,54 @@
         }
       }
     },
+    "Choose an Effect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an Effect"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz skutek"
+          }
+        }
+      }
+    },
+    "Choose an effect to create it. Leyline does not assume one.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an effect to create it. Leyline does not assume one."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz skutek, aby utworzyć procedurę. Leyline go nie zakłada."
+          }
+        }
+      }
+    },
+    "Choose an effect to save it. Leyline does not assume one.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an effect to save it. Leyline does not assume one."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz skutek, aby zapisać procedurę. Leyline go nie zakłada."
+          }
+        }
+      }
+    },
     "Create": {
       "localizations": {
         "en": {

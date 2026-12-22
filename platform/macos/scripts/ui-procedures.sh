@@ -82,6 +82,9 @@ wait_log "$n" "procedure sheet shown path=nil"
 "$ui" procedure-form | grep -q "can-save=false" || fail "the sheet can be saved without a title and owner"
 "$ui" procedure-set title "$title"
 "$ui" procedure-set owner "Lab"
+# A new procedure has no effect until one is chosen, and the sheet says why.
+"$ui" procedure-form | grep -q "effect=none .*can-save=false" || fail "the sheet can be saved without an effect"
+"$ui" snapshot --window "procedures-1-no-effect-$lang" >/dev/null
 "$ui" procedure-set effect change
 "$ui" snapshot --window "procedures-1-sheet-$lang" >/dev/null
 n=$(lines)

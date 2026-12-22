@@ -35,7 +35,7 @@ enum ProceduresDebug {
             log("procedure state \(document.debugState) procedure=\(document.isProcedure) details=\(document.canEditDetails) title=\(main.selected?.title.debugDescription ?? "-")")
         case "procedure-form":
             guard let model = ProcedureSheet.current?.model else { log("error no procedure sheet is open"); return true }
-            log("procedure form path=\(model.path.debugDescription) space=\(model.space.debugDescription) effect=\(model.effect) platforms=\(model.platforms.sorted()) resources=\(model.resources.sorted()) can-save=\(model.canSave) problems=\(model.problems.map(\.code))")
+            log("procedure form path=\(model.path.debugDescription) space=\(model.space.debugDescription) effect=\(model.effect.map { "\($0)" } ?? "none") platforms=\(model.platforms.sorted()) resources=\(model.resources.sorted()) can-save=\(model.canSave) problems=\(model.problems.map(\.code))")
         case "procedure-set":
             guard let model = ProcedureSheet.current?.model else { log("error no procedure sheet is open"); return true }
             let field = info["field"] ?? ""

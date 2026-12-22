@@ -21,7 +21,9 @@ The core writes the file and decides what is allowed
   editor, after the first section's heading.
 - **The front matter is a form**, never YAML: **Edit Details…** in the
   procedure's bar, or File › Edit Procedure Details…, opens the same sheet.
-  The effect is a pop-up of the schema's values; who looks after it is free text;
+  The effect is a pop-up of the schema's values. A new procedure has none
+  until one is chosen: **Create** stays off and the sheet says why, so that no
+  procedure claims to only read by default. Who looks after it is free text;
   platforms and resources are chosen from the workspace. A procedure of a
   space lists only that space's resources, and a shared one lists every
   space's. Every other field of the front matter stays as it is, and the

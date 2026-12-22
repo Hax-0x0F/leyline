@@ -6,13 +6,16 @@
 #   1. the first Open Example copies the example to “Leyline Example” in the
 #      test's Documents and opens the copy; the example in the app bundle
 #      does not change in the whole run;
-#   2. with no workspace open, the window offers New Workspace…;
-#   3. New Workspace… shows the three kinds (ADR 0030); a git repository on
-#      this computer makes a folder with leyline.yml (a new id, the name),
-#      runs git init, commits the file as the first commit after the
-#      author is given, skips the remote with Not Now, and a space and a
-#      resource can be added, each committed;
-#   4. a name that is taken is refused before the panel closes;
+#   2. with no workspace open, the welcome view offers Add Your First
+#      Device, Join a Team and Recent; Add Your First Device asks for the
+#      device only and makes a git workspace in the Leyline folder, whose one
+#      commit waits for an author without a question (ADR 0033, section 9);
+#   3. New Workspace… asks for a name; by default it makes a folder in the
+#      Leyline folder with leyline.yml (a new id, the name), runs git init,
+#      commits the file as the first commit after the author is given,
+#      skips the remote with Not Now, and a space and a resource can be
+#      added, each committed;
+#   4. a name that is taken is said in the sheet and makes nothing;
 #   5. a folder without leyline.yml, opened, offers to become a workspace;
 #      Create adds only leyline.yml, Not Now leaves it without git, and
 #      Cancel writes nothing;
@@ -25,7 +28,7 @@
 #      Make It a Git Repository says so and commits nothing;
 #   8a. an address that is refused (the bracketed scp form, a password in
 #      the URL) says why, with no password in the text, and asks again;
-#   8. New Workspace… from a remote clones a bare remote whose default
+#   8. Join a Team… clones into the Leyline folder a bare remote whose default
 #      branch is trunk, with the upstream set, and binds the key;
 #   9. a clone of a remote with a symbolic link is refused, names the path,
 #      and the folder goes to the Trash;
@@ -48,13 +51,15 @@
 # the core's tests; the chosen git is a wrapper that says 2.57.0, so no
 # old-git warning stops the run.
 #
-#   ui-workspace.sh [en|pl]   the interface language, en by default
+#   ui-workspace.sh [en|pl] [light|dark]   the interface language (en by
+#                             default) and the appearance (light by default)
 #
 # Needs a logged-in session and the Debug app (run.sh --debug --build-only).
 # It never opens a real workspace and never writes in the person's Documents.
 set -eu
 here="$(cd "$(dirname "$0")/.." && pwd -P)"
 lang="${1:-en}"
+appearance="${2:-light}"
 ui="$here/scripts/ui.sh"
 log="$here/.build/ui/bridge.log"
 # Outside the repository: a folder inside it would be "inside another git
@@ -63,6 +68,8 @@ log="$here/.build/ui/bridge.log"
 tmp_base="${TMPDIR:-/tmp}"
 test_dir="${tmp_base%/}/leyline-ui-workspace-$lang"
 docs="$test_dir/documents"
+# Leyline's folder in a Debug launch: next to the local state.
+leyline="$test_dir/Leyline"
 app="$here/.build/Leyline Debug.app"
 # The example inside the app, only read: its digest before and after the run
 # shows that nothing wrote into the bundle. The app starts only through
@@ -185,7 +192,7 @@ sleep 1
 stop_app
 rm -rf "$test_dir"
 mkdir -p "$docs" "$test_dir/empty" "$test_dir/with-files/scripts" "$test_dir/cancelled" "$test_dir/created" \
-  "$test_dir/plain" "$test_dir/ignored" "$test_dir/trash-me" "$test_dir/clones" "$test_dir/state"
+  "$test_dir/plain" "$test_dir/ignored" "$test_dir/trash-me" "$test_dir/state"
 printf '# Notes\n' >"$test_dir/with-files/README.md"
 printf '#!/bin/sh\n' >"$test_dir/with-files/scripts/run.sh"
 printf 'schema: leyline/v0\nkind: workspace\nid: aaaaaaaa-0000-4000-8000-0000000000c2\nname: Plain\n' >"$test_dir/plain/leyline.yml"
@@ -245,7 +252,7 @@ exec '$real_git' "\$@"
 EOF
 chmod 755 "$test_dir/git"
 
-"$ui" launch -AppleLanguages "($lang)" --logins-state "$no_logins" --open-example --example-folder "$docs" \
+"$ui" launch -AppleLanguages "($lang)" --appearance "$appearance" --logins-state "$no_logins" --open-example --example-folder "$docs" \
   --git-program "$test_dir/git" --git-ssh-program "$test_dir/fake-ssh" --git-state-dir "$test_dir/state"
 
 echo "== 1. the first Open Example makes the copy"
@@ -254,31 +261,63 @@ wait_log 0 "workspace opened"
 [ "$(digest "$docs/Leyline Example")" = "$(digest "$example")" ] || fail "the copy differs from the example"
 "$ui" snapshot "workspace-$lang-example-copy" | tail -n 2
 
-echo "== 2. the welcome view offers New Workspace…"
+echo "== 2. the welcome view: Add Your First Device asks for the device only"
 n=$(lines)
 "$ui" close-workspace >/dev/null
 sleep 1
-"$ui" ax tree 30 | grep -q "welcome.new" || fail "the welcome view has no New Workspace… button"
-"$ui" snapshot "workspace-$lang-welcome" | tail -n 2
+tree="$("$ui" ax tree 30)"
+for id in welcome.addDevice welcome.join welcome.recent.0 welcome.open welcome.example; do
+  printf '%s\n' "$tree" | grep -q "$id" || fail "the welcome view has no $id"
+done
+"$ui" snapshot "workspace-$lang-welcome" --window | tail -n 2 || true
+n=$(lines)
+"$ui" ax press welcome.addDevice >/dev/null
+wait_log "$n" "first device sheet shown"
+[ ! -e "$leyline" ] || [ -z "$(ls -A "$leyline")" ] || fail "something was made before Add"
+post first-device-set "router01" "192.0.2.1" >/dev/null
+"$ui" snapshot "workspace-$lang-first-device" --window | tail -n 2 || true
+"$ui" ax press firstDevice.add >/dev/null
+wait_log "$n" "first device made path=\".*/Leyline/.*problem=false"
+wait_log "$n" 'workspace opened name=".*" problems="[^"]*" file=false writable=true git=true'
+wait_log "$n" "git auto queued\|tab selected kind=resource"
+devices="$leyline/$(T 'My Devices')"
+[ -d "$devices/.git" ] || fail "the first device's workspace is not a git repository"
+is_new_workspace_file "$devices/leyline.yml" "$(T 'My Devices')"
+device_file="$(cd "$devices" && find spaces -name router01.yml)"
+[ -n "$device_file" ] || fail "the device was not written"
+grep -q "address: 192.0.2.1" "$devices/$device_file" || fail "the device has no address"
+grep -q "protocol: ssh" "$devices/$device_file" || fail "the device has no SSH access"
+# No question for an author: the commit waits, and the line says so.
+sleep 1
+"$ui" alert | grep -q "alert none" || fail "Add Your First Device asked a second question: $("$ui" alert)"
+tgit -C "$devices" rev-parse -q --verify HEAD >/dev/null && fail "a commit was made without an author"
+"$ui" sidebar-tree | grep -qF "$(T 'No author yet')" || fail "the line does not ask for the author"
+"$ui" snapshot "workspace-$lang-first-device-made" --window | tail -n 2 || true
+post git-author "Ann" "ann@example.com" >/dev/null
+wait_log "$n" "git auto commit [0-9a-f]\{40\} "
+[ "$(tgit -C "$devices" rev-list --count HEAD)" = 1 ] || fail "the first device is not one commit"
+[ "$(tgit -C "$devices" ls-files | wc -l | tr -d ' ')" = 3 ] || fail "the commit has other files: $(tgit -C "$devices" ls-files)"
+"$ui" close-workspace >/dev/null
+sleep 1
 
 echo "== 3. New Workspace… makes a git repository and opens it"
 n=$(lines)
-"$ui" ax press welcome.new >/dev/null
-wait_log "$n" "new workspace kind sheet shown"
-"$ui" snapshot "workspace-$lang-kind-sheet" --window | tail -n 2 || true
-"$ui" ax tree 40 | grep -q "newWorkspace.kind.clone" || fail "the sheet has no clone choice"
-"$ui" ax tree 40 | grep -q "newWorkspace.kind.file" || fail "the sheet has no .leyline file choice"
+"$ui" new-workspace >/dev/null
+wait_log "$n" "new workspace sheet shown"
+"$ui" ax press newWorkspace.more >/dev/null
+wait_log "$n" "new workspace more options shown=true"
+"$ui" ax tree 40 | grep -q "newWorkspace.kind.place" || fail "More Options has no other place"
+"$ui" ax tree 40 | grep -q "newWorkspace.kind.file" || fail "More Options has no .leyline file choice"
+"$ui" snapshot "workspace-$lang-new-sheet" --window | tail -n 2 || true
+"$ui" alert-field "Home lab" >/dev/null
 "$ui" ax press newWorkspace.continue >/dev/null
 wait_log "$n" "new workspace kind chosen kind=repository"
-wait_log "$n" "new workspace panel shown"
-"$ui" snapshot "workspace-$lang-new-panel" --window | tail -n 2 || true
-"$ui" new-workspace-choose "$test_dir/created" "Home lab" >/dev/null
-wait_log "$n" "workspace created path=\"$test_dir/created/Home lab\""
+wait_log "$n" "workspace created path=\"$leyline/Home lab\""
 wait_log "$n" "git init done"
 wait_log "$n" 'workspace opened name="Home lab" problems="[^"]*" file=false writable=true git=true'
-is_new_workspace_file "$test_dir/created/Home lab/leyline.yml" "Home lab"
-[ "$(count_files "$test_dir/created/Home lab")" = 2 ] || fail "New Workspace… wrote more than leyline.yml"
-[ ! -e "$test_dir/created/Home lab/.git/hooks" ] || fail "git init copied a template"
+is_new_workspace_file "$leyline/Home lab/leyline.yml" "Home lab"
+[ "$(count_files "$leyline/Home lab")" = 2 ] || fail "New Workspace… wrote more than leyline.yml"
+[ ! -e "$leyline/Home lab/.git/hooks" ] || fail "git init copied a template"
 # The author, asked once, then the first commit.
 wait_alerts "$n" 1
 "$ui" snapshot "workspace-$lang-author" --window | tail -n 2 || true
@@ -290,8 +329,8 @@ wait_alerts "$n" 2
 "$ui" snapshot "workspace-$lang-remote-ask" --window | tail -n 2 || true
 "$ui" alert-press 1 >/dev/null
 wait_log "$n" "remote skipped"
-[ "$(tgit -C "$test_dir/created/Home lab" ls-files)" = leyline.yml ] || fail "the first commit is not only leyline.yml"
-[ "$(tgit -C "$test_dir/created/Home lab" rev-parse --abbrev-ref HEAD)" = main ] || fail "the branch is not main"
+[ "$(tgit -C "$leyline/Home lab" ls-files)" = leyline.yml ] || fail "the first commit is not only leyline.yml"
+[ "$(tgit -C "$leyline/Home lab" rev-parse --abbrev-ref HEAD)" = main ] || fail "the branch is not main"
 
 # The new workspace shows New Space… and no check report window.
 "$ui" ax tree 30 | grep -q "workspace.newSpace" || fail "the empty workspace offers no New Space…"
@@ -309,26 +348,27 @@ wait_log "$n" 'object editing path=".*" new=true'
 "$ui" object-set /address 192.0.2.1
 "$ui" object-save >/dev/null
 wait_log "$n" 'object created path="spaces/lab/resources/router01.yml"'
-grep -q "address: 192.0.2.1" "$test_dir/created/Home lab/spaces/lab/resources/router01.yml" ||
+grep -q "address: 192.0.2.1" "$leyline/Home lab/spaces/lab/resources/router01.yml" ||
   fail "the resource was not written"
 wait_log "$n" "git auto commit [0-9a-f]* paths=\[\"spaces/lab/resources/router01.yml\"\]"
-[ "$(tgit -C "$test_dir/created/Home lab" rev-list --count HEAD)" = 3 ] || fail "the space and resource were not committed"
+[ "$(tgit -C "$leyline/Home lab" rev-list --count HEAD)" = 3 ] || fail "the space and resource were not committed"
 "$ui" snapshot "workspace-$lang-new-with-resource" | tail -n 2
 
-echo "== 4. a taken name is refused in the panel"
+echo "== 4. a taken name is said in the sheet"
 n=$(lines)
 "$ui" new-workspace >/dev/null
-wait_log "$n" "new workspace kind sheet shown"
+wait_log "$n" "new workspace sheet shown"
+before="$(digest "$leyline/Home lab")"
+"$ui" alert-field "Home lab" >/dev/null
 "$ui" ax press newWorkspace.continue >/dev/null
-wait_log "$n" "new workspace panel shown"
-before="$(digest "$test_dir/created")"
-"$ui" new-workspace-choose "$test_dir/created" "Home lab" >/dev/null
-wait_log "$n" "new workspace name taken"
 sleep 1
+"$ui" ax tree 40 | grep -q "newWorkspace.taken" || fail "the sheet does not say that the name is taken"
+"$ui" snapshot "workspace-$lang-name-taken" --window | tail -n 2 || true
 if tail -n +"$((n + 1))" "$log" | grep -q "workspace created"; then fail "a taken name made a workspace"; fi
-# The panel is still open.
-"$ui" new-workspace-cancel >/dev/null || fail "the panel closed after a taken name"
-[ "$(digest "$test_dir/created")" = "$before" ] || fail "the refused name changed files"
+# The sheet is still open.
+"$ui" ax press newWorkspace.cancel >/dev/null || fail "the sheet closed after a taken name"
+wait_log "$n" "new workspace kind cancelled"
+[ "$(digest "$leyline/Home lab")" = "$before" ] || fail "the refused name changed files"
 
 echo "== 5. a folder without leyline.yml offers to become a workspace"
 n=$(lines)
@@ -447,10 +487,7 @@ if tail -n +"$((n + 1))" "$log" | grep -q "workspace first commit"; then fail "a
 
 echo "== 8a. an address that is refused says why"
 n=$(lines)
-"$ui" new-workspace >/dev/null
-wait_log "$n" "new workspace kind sheet shown"
-"$ui" ax press newWorkspace.kind.clone >/dev/null
-"$ui" ax press newWorkspace.continue >/dev/null
+post workspace-command join >/dev/null
 wait_alerts "$n" 1
 "$ui" alert-field "git@[2001:db8::1]:ws.git"
 "$ui" alert-press 0
@@ -479,11 +516,7 @@ sleep 1
 echo "== 8. a clone from a remote"
 post git-key-next "$test_dir/lab.pub" >/dev/null
 n=$(lines)
-"$ui" new-workspace >/dev/null
-wait_log "$n" "new workspace kind sheet shown"
-"$ui" ax press newWorkspace.kind.clone >/dev/null
-wait_log "$n" "new workspace kind picked kind=clone"
-"$ui" ax press newWorkspace.continue >/dev/null
+post workspace-command join >/dev/null
 wait_alerts "$n" 1
 "$ui" alert-field "$team_url"
 "$ui" alert-press 0
@@ -491,45 +524,40 @@ wait_log "$n" "remote url shown host=example.com"
 wait_alerts "$n" 2
 "$ui" snapshot "workspace-$lang-clone-confirm" --window | tail -n 2 || true
 "$ui" alert-press 1
-wait_log "$n" "new workspace panel shown"
-"$ui" new-workspace-choose "$test_dir/clones" "Team" >/dev/null
 # The app logs the clone's folder with symbolic links resolved (/private/var).
-wait_log "$n" 'clone started path=".*/clones/Team"'
+wait_log "$n" 'clone started path=".*/Leyline/team"'
 wait_log "$n" "clone done branch=trunk"
 wait_log "$n" "clone key bound=true"
 wait_log "$n" 'workspace opened .* file=false writable=true git=true'
-[ -f "$test_dir/clones/Team/spaces/lab/space.yml" ] || fail "the clone has no files"
-[ "$(tgit -C "$test_dir/clones/Team" config --local remote.origin.url)" = "$team_url" ] || fail "the clone has no remote"
-[ "$(tgit -C "$test_dir/clones/Team" config --local branch.trunk.merge)" = refs/heads/trunk ] || fail "the clone has no upstream"
-[ -z "$(tgit -C "$test_dir/clones/Team" status --porcelain)" ] || fail "the clone has changes"
+[ -f "$leyline/team/spaces/lab/space.yml" ] || fail "the clone has no files"
+[ "$(tgit -C "$leyline/team" config --local remote.origin.url)" = "$team_url" ] || fail "the clone has no remote"
+[ "$(tgit -C "$leyline/team" config --local branch.trunk.merge)" = refs/heads/trunk ] || fail "the clone has no upstream"
+[ -z "$(tgit -C "$leyline/team" status --porcelain)" ] || fail "the clone has changes"
 "$ui" snapshot "workspace-$lang-cloned" | tail -n 2
 
 echo "== 9. a clone with a symbolic link is refused"
 post git-key-next "$test_dir/lab.pub" >/dev/null
 n=$(lines)
-"$ui" new-workspace >/dev/null
-wait_log "$n" "new workspace kind sheet shown"
-"$ui" ax press newWorkspace.kind.clone >/dev/null
-"$ui" ax press newWorkspace.continue >/dev/null
+post workspace-command join >/dev/null
 wait_alerts "$n" 1
 "$ui" alert-field "$linked_url"
 "$ui" alert-press 0
 wait_alerts "$n" 2
 "$ui" alert-press 1
-wait_log "$n" "new workspace panel shown"
-"$ui" new-workspace-choose "$test_dir/clones" "Linked" >/dev/null
 wait_log "$n" 'clone refused problem=symbolicLink path="docs/link"'
 wait_log "$n" "clone discarded trashed=true"
 wait_alerts "$n" 3
 "$ui" snapshot "workspace-$lang-clone-refused" --window | tail -n 2 || true
 "$ui" alert-press 0
-[ ! -e "$test_dir/clones/Linked" ] || fail "the refused clone's folder is still there"
+[ ! -e "$leyline/linked" ] || fail "the refused clone's folder is still there"
 
 echo "== 10. a .leyline file"
 n=$(lines)
 "$ui" new-workspace >/dev/null
-wait_log "$n" "new workspace kind sheet shown"
+wait_log "$n" "new workspace sheet shown"
+"$ui" ax press newWorkspace.more >/dev/null
 "$ui" ax press newWorkspace.kind.file >/dev/null
+"$ui" alert-field "Lab" >/dev/null
 "$ui" ax press newWorkspace.continue >/dev/null
 wait_log "$n" "new workspace kind chosen kind=file"
 wait_log "$n" "new workspace panel shown"
@@ -547,9 +575,9 @@ wait_log "$n" 'workspace renamed name="Lab renamed"'
 unzip -p "$test_dir/created/Lab.leyline" leyline.yml | grep -qx "name: Lab renamed" || fail "the file was not renamed"
 "$ui" close-workspace >/dev/null
 n=$(lines)
-"$ui" open-folder "$test_dir/clones/Team" >/dev/null
+"$ui" open-folder "$leyline/team" >/dev/null
 wait_log "$n" "workspace opened"
-team_id="$(sed -n 's/^id: //p' "$test_dir/clones/Team/leyline.yml")"
+team_id="$(sed -n 's/^id: //p' "$leyline/team/leyline.yml")"
 menu="$("$ui" object-menu "$team_id")"
 for item in 'Rename Workspace…' 'Close Workspace' 'Remove Workspace…'; do
   printf '%s\n' "$menu" | grep -qF "\"$(T "$item")\"" || fail "the workspace row's menu has no $item"
@@ -564,13 +592,13 @@ wait_alerts "$n" 2
 post git-author "Bo" "bo@example.com" >/dev/null
 "$ui" alert-press 0 >/dev/null
 wait_log "$n" 'git auto commit [0-9a-f]* paths=\["leyline.yml"\]'
-[ -d "$test_dir/clones/Team" ] || fail "the folder was renamed"
+[ -d "$leyline/team" ] || fail "the folder was renamed"
 
 echo "== 12a. Remove Workspace… of a git workspace without a remote"
 # Move to Trash would take the only copy: the alert says so and never
 # promises a copy on a remote (the walk's B2).
 n=$(lines)
-"$ui" open-folder "$test_dir/created/Home lab" >/dev/null
+"$ui" open-folder "$leyline/Home lab" >/dev/null
 wait_log "$n" 'workspace opened name="Home lab"'
 n=$(lines)
 post workspace-command remove >/dev/null
@@ -599,7 +627,7 @@ wait_log "$n" "workspace forgotten"
 wait_log "$n" 'workspace trashed=true'
 [ ! -e "$test_dir/trash-me" ] || fail "Move to Trash left the folder"
 n=$(lines)
-"$ui" open-folder "$test_dir/clones/Team" >/dev/null
+"$ui" open-folder "$leyline/team" >/dev/null
 wait_log "$n" "workspace opened"
 n=$(lines)
 "$ui" object-menu-run "$team_id" "$(T 'Remove Workspace…')" >/dev/null
@@ -609,24 +637,24 @@ grep -qF "$(T 'The copy on the remote stays.')" "$test_dir/remove-alert.txt" || 
 "$ui" snapshot "workspace-$lang-remove-git" --window | tail -n 2 || true
 "$ui" alert-press 1
 wait_log "$n" "workspace forgotten"
-[ -d "$test_dir/clones/Team" ] || fail "Forget removed the folder"
+[ -d "$leyline/team" ] || fail "Forget removed the folder"
 "$ui" state | grep -qF '"Team renamed"' && fail "the forgotten workspace is still open"
 
 echo "== 12b. a second copy of an open workspace is refused"
 # Not run yet: the screen was locked when this step was written (the walk's
 # decision of 2026-12-15, issue #90).
 n=$(lines)
-"$ui" open-folder "$test_dir/created/Home lab" >/dev/null
+"$ui" open-folder "$leyline/Home lab" >/dev/null
 wait_log "$n" 'workspace opened name="Home lab"'
 rm -rf "$test_dir/Home lab clone"
-cp -R "$test_dir/created/Home lab" "$test_dir/Home lab clone"
+cp -R "$leyline/Home lab" "$test_dir/Home lab clone"
 n=$(lines)
 "$ui" open-folder "$test_dir/Home lab clone" >/dev/null
 wait_alerts "$n" 1
 wait_log "$n" "workspace already open path="
 "$ui" alert >"$test_dir/open-twice-alert.txt"
 grep -qF "$(T '“%@” is already open' 'Home lab')" "$test_dir/open-twice-alert.txt" || fail "the alert does not say that the workspace is open: $(cat "$test_dir/open-twice-alert.txt")"
-grep -qF "$test_dir/created/Home lab" "$test_dir/open-twice-alert.txt" || fail "the alert does not name the folder it is open from"
+grep -qF "$leyline/Home lab" "$test_dir/open-twice-alert.txt" || fail "the alert does not name the folder it is open from"
 grep -qF "$test_dir/Home lab clone" "$test_dir/open-twice-alert.txt" || fail "the alert does not name the copy that stays"
 "$ui" snapshot "workspace-$lang-open-twice" --window | tail -n 2 || true
 # Cancel (the last button) changes nothing.

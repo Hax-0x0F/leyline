@@ -151,6 +151,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         Task { await chooseNewWorkspaceKind() }
     }
 
+    /// Join a Team…: a workspace from a remote's address (ADR 0033,
+    /// section 9; ADR 0030, section 3).
+    @objc func joinTeam(_ sender: Any?) {
+        Task { await cloneWorkspace() }
+    }
+
     /// Opens the workspaces that were open when the app last quit. A folder
     /// that has lost its `leyline.yml` since is not skipped without a word
     /// (the user's decision in issue #75): the person is told that it is no
@@ -323,6 +329,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         let file = NSMenu(title: L("File"))
         file.add(L("New Workspace…"), #selector(newWorkspace(_:)), target: self)
+        file.add(L("Join a Team…"), #selector(joinTeam(_:)), target: self)
         file.add(L("Open Workspace…"), #selector(openWorkspace(_:)), "o", target: self)
         let recentItem = NSMenuItem(title: L("Open Recent"), action: nil, keyEquivalent: "")
         recentMenu.title = L("Open Recent")

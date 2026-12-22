@@ -172,24 +172,11 @@ $S quit
   selects another row, asks when a tab with changes closes, and, after a
   relaunch with a file that schema v0 does not know, dims the commands with
   the reason. It prints `PASS: editing spaces and resources`.
-- **Making workspaces:** `ui.sh new-workspace` opens File › New Workspace…'s
-  panel, and `new-workspace-choose <folder> <name>` answers it with the
-  panel's own check for a taken name, then ends the sheet, because AppKit
-  refuses the panel's `ok(_:)` from code. `new-workspace-cancel` closes it.
-  `open-folder <folder>` opens a folder as Open Workspace… does, and
-  `open-example` runs Open Example Workspace. Folders must be under
-  `.build/ui` or `$TMPDIR/leyline-ui-*`. With `--ui-test` the example's copy
-  goes to `.build/ui/documents`, or to the folder that `--example-folder`
-  names. Identifiers: `welcome.new`, `welcome.open`, `welcome.example`,
-  `workspace.newSpace` and `newWorkspace.name`; the kind sheet's
-  `newWorkspace.kind.repository`, `.clone`, `.file`, `newWorkspace.continue`
-  and `newWorkspace.cancel`; `remote.url`, `remote.host`, `clone.cancel`,
-  `renameWorkspace.name`, and the workspace row's `sidebar.renameWorkspace` and
-  `sidebar.removeWorkspace` (`ui.sh object-menu-run <workspace id> <title>`). The action `workspace-command` with `value=rename`,
-  `remove`, `make-git` or `add-remote` runs that File command for the
-  workspace in front, if it is enabled. `git-key-next` stands in for the key
-  panel of a clone too. [Next step loop](editing-objects.md#a-workspace-without-spaces),
-  [making workspaces](making-workspaces.md).
+- **Making workspaces:** `ui.sh new-workspace` opens File › New Workspace…,
+  `open-example` and `open-folder <folder>` open one (folders under
+  `.build/ui` or `$TMPDIR/leyline-ui-*`), and the sheets, identifiers and
+  bridge actions are in [making
+  workspaces](making-workspaces.md#driving-making-workspaces-debug-builds-only).
 - **The workspace loop test,** `scripts/ui-workspace.sh [en|pl]`, works in
   `$TMPDIR/leyline-ui-workspace-<language>`, outside the repository (a folder inside one is not offered Make It a Git Repository). It opens the example twice and checks that the
   second open finds the same copy, that a folder of the copy's name that is

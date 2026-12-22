@@ -9,43 +9,57 @@ replaces one ([data model](../../../docs/data-model.md#rules)). Code:
 `WorkspaceCreation.swift`, `WorkspaceFlows.swift`, `WorkspaceRemoval.swift`;
 text in `Resources/Workspaces.xcstrings`.
 
-- **File › New Workspace…**, or **New Workspace…** on the window with no
-  workspace, opens a sheet with three choices, each with one sentence on who
-  it suits: a git repository on this computer, a git repository from a
-  remote, and a single `.leyline` file. No plain folder is offered. The git
-  choices first need the git program. When none was chosen in Settings ›
-  Git, the first one that Settings lists under "Found on this Mac" is used
-  and kept as the choice, as if the person had clicked Use there
-  (`WorkspaceCreation.gitPaths`; the user's decision of 2026-12-15, issue
-  #90): a first workspace on a fresh profile stops for nothing. This is the
-  same for a clone and for Make It a Git Repository. The warning about a git
-  without the security fix (Apple's 2.54.0) stays in Settings and in the
-  sidebar's git line, and a clone keeps its own warning before it fetches;
-  New Workspace adds none. When this Mac offers no git, or the one offered
-  cannot run (no developer tools yet, or older than 2.45.0; it is then not
-  kept as the choice), an alert offers Open Settings (HIG, *Alerts*, *Sheets*: say what is needed, with Cancel
-  next to the action). **Open Settings** shows the Git pane and waits: when
-  the person closes Settings with a git program chosen, the step goes on from
-  where it was left (`GitSettingsWait`).
-- **A git repository on this computer:** a save panel names the new folder,
-  which is also the workspace's name, and refuses a taken name. The core
-  makes the folder and `leyline.yml`, runs `git init` with the branch `main`,
-  and the workspace opens. Its file is the first commit, as a save's: the
-  author is asked the first time. Then an alert asks for a remote's address,
-  with **Not Now**. An address the core cannot use (HTTPS for now, one with a
-  password, or one git would read another way) is explained and asked
-  again. The next alert shows the address without any
-  user name or token and the host in large type; Cancel is the default, as
-  for a host key (HIG, *Alerts*). After **Use This Remote**, the core writes
-  the remote and the upstream, the key is chosen, and the push sheet opens.
-- **A git repository from a remote:** the address, its confirmation, the
-  public key file the remote knows, and a save panel for the new folder,
-  named after the address. A sheet with a spinner and Cancel shows while
-  the core fetches and checks; an unknown host key asks as for a pull. A
-  refusal says what was found and where, for example that `docs/link` is a
-  symbolic link, and the folder goes to the Trash (HIG, *File management*).
-  The key is bound to the address before the clone opens, so the first
-  fetch by itself finds it.
+- **The window with no workspace** ([ADR 0033, section 9](../../../docs/adr/0033-main-window-layout-and-look.md#9-the-first-launch-starts-from-a-device))
+  offers **Add Your First Device** (prominent), **Join a Team…**, the five
+  most recent workspaces, and as links Open Workspace… and the example
+  (`EmptyStates.swift`). It scrolls in a low window.
+- **Add Your First Device** (`FirstDevice.swift`) asks for the device only:
+  its name, an optional address and how to connect (SSH, a web page, RDP or
+  nothing yet). Leyline makes a git workspace without a remote in a new
+  folder of `~/Leyline` named "My Devices" (with a number if taken), a space
+  "Main" and the device, then opens the device's details. These are one
+  commit, which needs an author: it is not asked for now. The sidebar's line
+  says so, and the person's next save asks
+  (`GitAutoWorkspace.saved(askLater:)`). A device whose save the core
+  refuses opens the standard form with what was typed.
+- **File › New Workspace…** asks for a name, which the folder in
+  `~/Leyline` gets; a taken name is said in the sheet, and nothing is made.
+  **More Options** offers a folder in another place and a single `.leyline`
+  file. No plain folder is offered.
+- **The git program:** the first step that needs git uses the one chosen in
+  Settings › Git. When none was chosen, the first one that Settings lists
+  under "Found on this Mac" is used and kept as the choice, as if the person
+  had clicked Use there (`WorkspaceCreation.gitPaths`; the user's decision of
+  2026-12-15, issue #90): a first workspace on a fresh profile stops for
+  nothing. This is the same for a clone and for Make It a Git Repository. The
+  warning about a git without the security fix (Apple's 2.54.0) stays in
+  Settings and in the sidebar's git line, and a clone keeps its own warning
+  before it fetches; New Workspace adds none. When this Mac offers no git, or
+  the one offered cannot run (no developer tools yet, or older than 2.45.0;
+  it is then not kept as the choice), an alert offers Open Settings (HIG,
+  *Alerts*, *Sheets*: say what is needed, with Cancel next to the action).
+  **Open Settings** shows the Git pane and waits: when the person closes
+  Settings with a git program chosen, the step goes on from where it was
+  left (`GitSettingsWait`).
+- **A git repository on this computer:** the core makes the folder and
+  `leyline.yml`, runs `git init` with the branch `main`, and the workspace
+  opens. Its file is the first commit, as a save's: the author is asked the
+  first time. Then an alert asks for a remote's address, with **Not Now**.
+  An address the core cannot use (one with a password, or one git would read
+  another way) is explained and asked again. The next alert shows the
+  address without any user name or token and the host in large type; Cancel
+  is the default, as for a host key (HIG, *Alerts*). After **Use This
+  Remote**, the core writes the remote and the upstream, the key is chosen,
+  and the push sheet opens.
+- **Join a Team…** (the welcome window and the File menu): the address, its
+  confirmation and the public key file the remote knows. The clone goes into
+  a new folder of `~/Leyline` named after the address. A sheet with a spinner
+  and Cancel shows while the core fetches and checks; an unknown host key
+  asks as for a pull. A refusal says what was found and where, for example
+  that `docs/link` is a symbolic link, and the folder goes to the Trash (HIG,
+  *File management*). The key is bound to the address before the clone opens,
+  so the first fetch by itself finds it. An HTTPS remote cannot be cloned
+  yet.
 - **A single `.leyline` file:** a save panel for the file; the core writes an
   archive with only `leyline.yml`, which opens. Encryption waits for ADR
   0024.
@@ -108,6 +122,31 @@ text in `Resources/Workspaces.xcstrings`.
 The workspace without spaces that a new one shows, and the example's copy,
 are in [editing objects](editing-objects.md#a-workspace-without-spaces).
 
+### Driving making workspaces (Debug builds only)
+
+`ui.sh new-workspace` opens the sheet: `alert-field <name>` types the name
+and `ax press newWorkspace.continue` confirms it. For another place or a
+`.leyline` file, `ax press newWorkspace.more` and `newWorkspace.kind.place`
+or `.file` come first, and `new-workspace-choose <folder> <name>` answers the
+save panel that follows, with the panel's own check for a taken name (AppKit
+refuses the panel's `ok(_:)` from code); `new-workspace-cancel` closes it.
+Add Your First Device is `ax press welcome.addDevice`, then the bridge
+actions `first-device-set` (`value=` name, `value2=` address) and
+`first-device-connect` (`ssh`, `web`, `rdp` or `none`), sent with `uitool
+post`, then `ax press firstDevice.add`. `workspace-command` with
+`value=rename`, `remove`, `make-git`, `add-remote` or `join` runs that File
+command, and `git-key-next` stands in for a clone's key panel.
+
+With `--ui-test` the example's copy goes to `.build/ui/documents` or to the
+`--example-folder`, and the Leyline folder is next to the `--logins-state`
+file. Identifiers: `welcome.addDevice`, `.join`, `.recent.<n>`, `.open` and
+`.example`, `firstDevice.name`, `.address`, `.connect`, `.add` and
+`.cancel`, `newWorkspace.title`, `.more`, `.taken`, `.kind.*`, `.continue`
+and `.cancel`, `newWorkspace.name` (a folder without `leyline.yml`),
+`workspace.newSpace`, `workspace.openQuickly`, `remote.url`, `remote.host`,
+`clone.cancel`, `renameWorkspace.name`, `sidebar.renameWorkspace` and
+`sidebar.removeWorkspace`.
+
 ### Debug and tests
 
 `WorkspaceCreationTests.swift` checks that every string of these flows has
@@ -119,5 +158,6 @@ replacing a chosen one, the stop when none can run), and
 `SecondCopyTests.swift` the refusal of a second copy. The core's tests cover git
 init, the remote, the clone and its refusals
 ([core: git](../../../core/docs/git.md#making-a-repository-and-cloning)).
-`scripts/ui-workspace.sh` drives the flows; its cases for ADR 0030 are listed
-at its top.
+`scripts/ui-workspace.sh [en|pl] [light|dark]` drives the flows; its cases
+are listed at its top. A Debug launch keeps the Leyline folder next to its
+`--logins-state` file, so a loop never writes in `~/Leyline`.

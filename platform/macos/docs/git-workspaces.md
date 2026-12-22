@@ -30,8 +30,11 @@ The one call outside that queue is the fetch of the fetch by itself.
 - **The author:** the first save without an author asks once, in the
   window of the save, with the same alert as the commit sheet. Cancel keeps
   the save on disk and leaves the commit waiting; later saves wait without
-  asking again, and the line offers **Set Author…**. An author given in any
-  place commits what waited, in the order of the saves. A commit that fails
+  asking again, and the line offers **Set Author…**. The commit of the
+  workspace that Add Your First Device makes never asks: it waits, and the
+  person's next save asks. A workspace without a server shows the waiting
+  author too. An author given in any place commits what waited, in the order
+  of the saves. A commit that fails
   for another reason drops the queue: the files stay written, and the line
   says "Saved, not committed" with **Details…**. The Commit… command of the
   Git menu still commits files by hand.

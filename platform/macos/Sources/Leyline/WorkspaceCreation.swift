@@ -14,20 +14,22 @@ func LWSf(_ key: String, _ args: CVarArg...) -> String {
     String(format: LWS(key), locale: L10n.locale, arguments: args)
 }
 
-/// What New Workspace… makes (ADR 0030, section 1). A plain folder is not
-/// offered any more; a folder made before still opens.
+/// What New Workspace… makes (ADR 0033, section 9; ADR 0030, section 1): a
+/// git repository in the Leyline folder, and under More Options one in
+/// another place or a single `.leyline` file. Joining a team's workspace is
+/// Join a Team….
 enum NewWorkspaceKind: String, CaseIterable, Sendable {
-    /// A git repository new on this computer.
+    /// A git repository in a new folder of `~/Leyline`.
     case repository
-    /// A git repository from a remote.
-    case clone
+    /// A git repository in a folder that the person chooses.
+    case place
     /// A single `.leyline` file.
     case file
 
     var title: String {
         switch self {
-        case .repository: LWS("A git repository on this computer")
-        case .clone: LWS("A git repository from a remote")
+        case .repository: LWS("A folder in the Leyline folder")
+        case .place: LWS("A folder in another place")
         case .file: LWS("A single .leyline file")
         }
     }
@@ -35,43 +37,50 @@ enum NewWorkspaceKind: String, CaseIterable, Sendable {
     /// One plain sentence on who it suits.
     var sentence: String {
         switch self {
-        case .repository: LWS("For one person or a team. Leyline keeps the history of every change, and a remote can come later.")
-        case .clone: LWS("For joining a team’s workspace. You need the address of its remote.")
+        case .repository: LWS("Leyline keeps the history of every change, and a team can share it later.")
+        case .place: LWS("The same, in a folder that you choose.")
         case .file: LWS("For one person who moves or sends the workspace as one file. It has no history.")
         }
     }
 }
 
-/// The sheet that asks which kind of workspace to make: three choices,
-/// each with one sentence (HIG, Sheets: a sheet asks for the information
-/// a task needs, with Cancel next to the action).
+/// The sheet of New Workspace…: a name, and More Options for the other kinds
+/// (HIG, Sheets: a sheet asks for the information a task needs; Disclosure
+/// controls: hide what most people need not see).
 @MainActor
-final class NewWorkspaceKindSheet: NSObject {
+final class NewWorkspaceSheet: NSObject, NSTextFieldDelegate {
     #if DEBUG
     /// The open sheet, for the Debug bridge.
-    static weak var shown: NSWindow?
+    static weak var shown: NewWorkspaceSheet?
     #endif
 
-    private let panel: NSPanel
+    private let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+    let nameField = NSTextField(string: "")
     private var radios: [NewWorkspaceKind: NSButton] = [:]
-    private var chosen: NewWorkspaceKind = .repository
-    private var finish: ((NewWorkspaceKind?) -> Void)?
+    private(set) var chosen: NewWorkspaceKind = .repository
+    private let more = NSButton()
+    private let options = NSStackView()
+    private let taken = NSTextField(wrappingLabelWithString: "")
+    private let create = NSButton(title: LWS("Create"), target: nil, action: nil)
+    private var finish: (((name: String, kind: NewWorkspaceKind)?) -> Void)?
+    private let folder: URL
 
-    private override init() {
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 260), styleMask: [.titled], backing: .buffered, defer: true)
+    private init(folder: URL) {
+        self.folder = folder
         super.init()
+        nameField.stringValue = LeylineFolder.freeName(L("Untitled Workspace"), in: folder)
         build()
     }
 
-    /// Asks for the kind; `nil` when the person cancelled.
-    static func choose(in window: NSWindow?) async -> NewWorkspaceKind? {
-        let sheet = NewWorkspaceKindSheet()
+    /// Asks for the name and the kind; `nil` when the person cancelled.
+    static func ask(in window: NSWindow?) async -> (name: String, kind: NewWorkspaceKind)? {
+        let sheet = NewWorkspaceSheet(folder: LeylineFolder.url)
         return await withCheckedContinuation { continuation in
             sheet.finish = { continuation.resume(returning: $0) }
             #if DEBUG
-            shown = sheet.panel
+            shown = sheet
             #endif
-            DebugBridge.log("new workspace kind sheet shown")
+            DebugBridge.log("new workspace sheet shown")
             if let window {
                 window.beginSheet(sheet.panel) { _ in }
             } else {
@@ -81,15 +90,39 @@ final class NewWorkspaceKindSheet: NSObject {
         }
     }
 
+    private var name: String { nameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     private func build() {
         panel.title = LWS("New Workspace")
         let title = NSTextField(labelWithString: LWS("New Workspace"))
         title.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-        let lead = NSTextField(wrappingLabelWithString: LWS("Choose what the new workspace is."))
-        var rows: [NSView] = [title, lead]
+        nameField.delegate = self
+        nameField.setAccessibilityLabel(LWS("Name"))
+        nameField.setAccessibilityIdentifier("newWorkspace.title")
+        let nameRow = NSStackView(views: [NSTextField(labelWithString: LWS("Name:")), nameField])
+        nameRow.spacing = 8
+        nameField.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
+        taken.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        taken.textColor = .secondaryLabelColor
+        taken.setAccessibilityIdentifier("newWorkspace.taken")
+
+        more.setButtonType(.pushOnPushOff)
+        more.bezelStyle = .disclosure
+        more.title = ""
+        more.target = self
+        more.action = #selector(disclose(_:))
+        more.setAccessibilityLabel(LWS("More Options"))
+        more.setAccessibilityIdentifier("newWorkspace.more")
+        let moreLabel = NSTextField(labelWithString: LWS("More Options"))
+        moreLabel.setAccessibilityElement(false)
+        let moreRow = NSStackView(views: [more, moreLabel])
+        moreRow.spacing = 4
+
+        options.orientation = .vertical
+        options.alignment = .leading
+        options.spacing = 10
         for kind in NewWorkspaceKind.allCases {
             let radio = NSButton(radioButtonWithTitle: kind.title, target: self, action: #selector(pick(_:)))
-            radio.identifier = NSUserInterfaceItemIdentifier("newWorkspace.kind.\(kind.rawValue)")
             radio.setAccessibilityIdentifier("newWorkspace.kind.\(kind.rawValue)")
             radio.setAccessibilityHelp(kind.sentence)
             radio.state = kind == chosen ? .on : .off
@@ -98,32 +131,33 @@ final class NewWorkspaceKindSheet: NSObject {
             sentence.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
             sentence.textColor = .secondaryLabelColor
             sentence.setAccessibilityElement(false)
+            sentence.preferredMaxLayoutWidth = 380
             let indent = NSStackView(views: [sentence])
             indent.edgeInsets = NSEdgeInsets(top: 0, left: 20, bottom: 0, right: 0)
             let pair = NSStackView(views: [radio, indent])
             pair.orientation = .vertical
             pair.alignment = .leading
             pair.spacing = 2
-            rows.append(pair)
+            options.addArrangedSubview(pair)
         }
+        options.isHidden = true
+
         let cancel = NSButton(title: LWS("Cancel"), target: self, action: #selector(cancel(_:)))
         cancel.keyEquivalent = "\u{1b}"
         cancel.setAccessibilityIdentifier("newWorkspace.cancel")
-        let next = NSButton(title: LWS("Continue"), target: self, action: #selector(confirm(_:)))
-        next.keyEquivalent = "\r"
-        next.setAccessibilityIdentifier("newWorkspace.continue")
-        let buttons = NSStackView(views: [NSView(), cancel, next])
-        buttons.distribution = .fill
+        create.target = self
+        create.action = #selector(confirm(_:))
+        create.keyEquivalent = "\r"
+        create.setAccessibilityIdentifier("newWorkspace.continue")
+        let buttons = NSStackView(views: [NSView(), cancel, create])
         buttons.setHuggingPriority(.defaultLow, for: .horizontal)
-        let stack = NSStackView(views: rows + [buttons])
+        let stack = NSStackView(views: [title, nameRow, taken, moreRow, options, buttons])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
         stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        for view in rows.dropFirst(2) + [buttons, lead] {
-            view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -40).isActive = true
-        }
+        for view in [buttons, taken] { view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -40).isActive = true }
         let content = NSView()
         content.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -134,26 +168,59 @@ final class NewWorkspaceKindSheet: NSObject {
             stack.widthAnchor.constraint(equalToConstant: 460),
         ])
         panel.contentView = content
-        panel.initialFirstResponder = radios[chosen]
+        panel.initialFirstResponder = nameField
+        changed()
+    }
+
+    func controlTextDidChange(_ notification: Notification) { changed() }
+
+    /// A name that the Leyline folder has already is said here, before
+    /// Create, and Leyline never replaces anything.
+    func changed() {
+        let clash = chosen == .repository && !name.isEmpty && NewWorkspace.taken(folder.appendingPathComponent(name)) != nil
+        taken.stringValue = clash ? LWSf("The Leyline folder has “%@” already. Choose another name.", D(name)) : ""
+        taken.isHidden = !clash
+        create.isEnabled = !name.isEmpty && !clash && !name.contains("/")
+        // The other kinds ask for a place next.
+        create.title = chosen == .repository ? LWS("Create") : LWS("Continue")
+    }
+
+    @objc private func disclose(_ sender: Any?) {
+        options.isHidden = more.state != .on
+        if let content = panel.contentView {
+            content.layoutSubtreeIfNeeded()
+            var frame = panel.frame
+            let height = panel.frameRect(forContentRect: NSRect(origin: .zero, size: content.fittingSize)).height
+            frame.origin.y -= height - frame.height
+            frame.size.height = height
+            panel.setFrame(frame, display: true)
+        }
+        DebugBridge.log("new workspace more options shown=\(!options.isHidden)")
     }
 
     @objc private func pick(_ sender: NSButton) {
         guard let kind = radios.first(where: { $0.value === sender })?.key else { return }
         chosen = kind
         for (k, radio) in radios { radio.state = k == kind ? .on : .off }
+        changed()
         DebugBridge.log("new workspace kind picked kind=\(kind.rawValue)")
     }
 
-    @objc private func confirm(_ sender: Any?) { end(chosen) }
+    @objc private func confirm(_ sender: Any?) {
+        // The Debug bridge sets the field without telling the delegate.
+        changed()
+        guard create.isEnabled else { return }
+        end((name, chosen))
+    }
 
     @objc private func cancel(_ sender: Any?) { end(nil) }
 
-    private func end(_ kind: NewWorkspaceKind?) {
+    private func end(_ result: (name: String, kind: NewWorkspaceKind)?) {
         if let parent = panel.sheetParent { parent.endSheet(panel) } else { panel.orderOut(nil) }
-        DebugBridge.log(kind.map { "new workspace kind chosen kind=\($0.rawValue)" } ?? "new workspace kind cancelled")
+        DebugBridge.log(result.map { "new workspace kind chosen kind=\($0.kind.rawValue)" } ?? "new workspace kind cancelled")
         let finish = finish
         self.finish = nil
-        finish?(kind)
+        finish?(result)
     }
 }
 

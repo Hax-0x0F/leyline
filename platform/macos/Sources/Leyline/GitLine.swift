@@ -98,7 +98,9 @@ struct GitLineFacts: Equatable {
         case .unknown, .plainFolder, .file, .above: return .reading
         case .noProgram: return .noProgram
         case let .refused(failure):
-            if case .NoUpstream = failure { return .noServer }
+            // A repository without a server still commits, so a commit that
+            // waits for an author comes first.
+            if case .NoUpstream = failure { return waitingForAuthor && queued > 0 ? .needsAuthor : .noServer }
             return .refused(failure)
         case .ready: break
         }

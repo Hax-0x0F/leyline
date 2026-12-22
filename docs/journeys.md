@@ -14,10 +14,11 @@ The paths a new person takes through the macOS app, from a fresh profile to the 
 
 ### 1. First workspace
 
-1. First launch, no workspace: the welcome screen with Open Workspace… and New Workspace….
-2. New Workspace…: a git repository on this computer, in a new folder.
-3. The first save asks for the commit author once; then Add a remote? with Not Now.
-4. The empty workspace shows New Space…. `git log` holds one commit with `leyline.yml` only.
+1. First launch, no workspace: the welcome screen with Add Your First Device, Join a Team… and Recent.
+2. Add Your First Device: a name, an address, how to connect. Nothing else is asked.
+3. The device's details show in a new workspace in the Leyline folder, with Connect. The sidebar's line says that there is no author yet.
+4. The next save asks for the author once. `git log` then holds the commit of the new workspace (`leyline.yml`, the space and the device) and that save.
+5. File › New Workspace…: a name; More Options holds another place and a `.leyline` file.
 
 ### 2. Describe a site
 
@@ -46,7 +47,7 @@ The paths a new person takes through the macOS app, from a fresh profile to the 
 
 ### 6. A second workspace
 
-1. Clone the first workspace from a remote.
+1. Join a Team…: clone the first workspace from a remote, into the Leyline folder.
 2. A `.leyline` file workspace with one space, one resource and one note; delete the resource; close and reopen the file.
 3. Rename a workspace. Remove one with Forget on This Computer and one with Move to Trash.
 

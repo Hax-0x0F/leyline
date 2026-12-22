@@ -68,6 +68,24 @@ final class FakeGitWork {
         #expect(fake.refreshes >= 1)
     }
 
+    /// The commit of Add Your First Device waits without a question
+    /// (ADR 0033, section 9); the person's next save asks, once.
+    @Test func aCommitThatMayAskLaterWaitsAndTheNextSaveAsks() async {
+        let fake = FakeGitWork()
+        let auto = fake.make()
+        auto.saved(paths: ["leyline.yml"], message: "Add workspace My Devices", askLater: true)
+        await auto.settled()
+        #expect(fake.authorQuestions == 0)
+        #expect(fake.commits.isEmpty)
+        #expect(auto.waitingForAuthor)
+
+        auto.saved(paths: ["b.md"], message: "Add note B")
+        await auto.settled()
+        #expect(fake.authorQuestions == 1)
+        #expect(fake.commits.map(\.message) == ["Add workspace My Devices", "Add note B"])
+        #expect(!auto.waitingForAuthor)
+    }
+
     @Test func aSaveWithoutPathsIsNotCommitted() async {
         let fake = FakeGitWork()
         fake.authorGiven = true

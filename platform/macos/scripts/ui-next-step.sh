@@ -102,8 +102,10 @@ sleep 1
 echo "== 1. a new workspace is shown while the example has a tab open"
 n=$(lines)
 "$ui" new-workspace >/dev/null
-wait_log "$n" "new workspace kind sheet shown"
+wait_log "$n" "new workspace sheet shown"
+"$ui" ax press newWorkspace.more >/dev/null
 "$ui" ax press newWorkspace.kind.file >/dev/null
+"$ui" alert-field "Home network" >/dev/null
 "$ui" ax press newWorkspace.continue >/dev/null
 wait_log "$n" "new workspace panel shown"
 "$ui" new-workspace-choose "$test_dir/created" "Home network.leyline" >/dev/null

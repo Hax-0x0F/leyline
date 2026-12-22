@@ -25,12 +25,9 @@ enum NewWorkspace {
         let panel = NSSavePanel()
         panel.title = L("New Workspace")
         switch kind {
-        case .repository:
-            panel.message = LWS("Leyline makes a folder with this name, with the workspace file leyline.yml in it, and makes it a git repository.")
+        case .repository, .place:
+            panel.message = LWS("Leyline makes a folder with this name, with the workspace file leyline.yml in it, and keeps the history of its changes.")
             panel.prompt = L("Create")
-        case .clone:
-            panel.message = LWS("Leyline makes a folder with this name and fetches the workspace into it.")
-            panel.prompt = LWS("Clone")
         case .file:
             panel.message = LWS("Leyline makes a .leyline file with this name, with the workspace file leyline.yml in it.")
             panel.prompt = L("Create")
@@ -40,7 +37,9 @@ enum NewWorkspace {
         panel.nameFieldStringValue = name ?? (kind == .file ? LWS("Untitled Workspace.leyline") : L("Untitled Workspace"))
         panel.canCreateDirectories = true
         panel.showsTagField = false
-        panel.directoryURL = ExampleCopy.documents
+        // Not Documents, which iCloud may sync (ADR 0033, section 9).
+        try? LeylineFolder.make(LeylineFolder.url)
+        panel.directoryURL = LeylineFolder.url
         let check = PanelCheck()
         panel.delegate = check
         #if DEBUG
@@ -277,6 +276,26 @@ enum WorkspaceDebug {
             NewWorkspace.debugChoice = choice
             if let parent = panel.sheetParent { parent.endSheet(panel, returnCode: .OK) } else { NSApp.stopModal(withCode: .OK) }
             DebugBridge.log("new workspace panel answered", request: id)
+        case "first-device-set", "first-device-connect":
+            // Fills Add Your First Device as a person would: value and
+            // value2 are the name and address, or the way to connect.
+            guard let sheet = FirstDeviceSheet.shown else {
+                DebugBridge.log("error no first device sheet", request: id)
+                return true
+            }
+            if action == "first-device-set" {
+                sheet.nameField.stringValue = info["value"] ?? ""
+                sheet.addressField.stringValue = info["value2"] ?? ""
+            } else {
+                let names = ["ssh", "web", "rdp", "none"]
+                guard let n = names.firstIndex(of: info["value"] ?? "") else {
+                    DebugBridge.log("error value is ssh, web, rdp or none", request: id)
+                    return true
+                }
+                sheet.connect.selectItem(at: n)
+            }
+            sheet.changed()
+            DebugBridge.log("first device filled connect=\(sheet.input.connect.map { "\($0)" } ?? "none")", request: id)
         case "new-workspace-cancel":
             guard let panel = NewWorkspace.panel, panel.isVisible else {
                 DebugBridge.log("error no New Workspace panel", request: id)
@@ -294,6 +313,11 @@ enum WorkspaceDebug {
                 "make-git": #selector(AppDelegate.makeGitRepositoryCommand(_:)),
                 "add-remote": #selector(AppDelegate.addGitServerCommand(_:)),
             ]
+            if info["value"] == "join", let delegate = NSApp.delegate as? AppDelegate {
+                delegate.joinTeam(nil)
+                DebugBridge.log("workspace command join enabled=true", request: id)
+                return true
+            }
             guard let selector = selectors[info["value"] ?? ""], let delegate = NSApp.delegate as? AppDelegate else {
                 DebugBridge.log("error value is rename, remove, make-git or add-remote", request: id)
                 return true

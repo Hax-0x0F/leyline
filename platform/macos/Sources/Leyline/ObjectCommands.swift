@@ -270,6 +270,13 @@ extension MainWindowController {
         Task { await object.beginEditing() }
     }
 
+    /// The new resource's form with what Add Your First Device asked for,
+    /// when its save did not work.
+    func openNewDevice(_ form: ResourceForm, space: String, in workspace: LoadedWorkspace) {
+        guard let path = workspace.core.suggestResourcePath(space: space, name: form.name) else { return }
+        openNew(.resource(file: path), form: .resource(form), space: space, name: form.name, in: workspace)
+    }
+
     // MARK: New space
 
     /// Opens the new space's form at once, with the cursor in Name. Its

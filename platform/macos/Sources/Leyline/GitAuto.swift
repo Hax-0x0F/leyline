@@ -143,6 +143,10 @@ final class GitAutoWorkspace {
     var changed: () -> Void
 
     private var authorAsked = false
+    /// A commit that Leyline made by itself, such as the one of a new
+    /// workspace, waits for an author without a question; the person's next
+    /// save asks.
+    private var askLater = false
     private var draining: Task<Void, Never>?
     private var loop: Task<Void, Never>?
 
@@ -155,8 +159,11 @@ final class GitAutoWorkspace {
     // MARK: Commits
 
     /// A save wrote `paths`: commit exactly them, in the order of the saves.
-    func saved(paths: [String], message: String) {
+    /// `askLater`: not the person's save, so no question for an author now.
+    func saved(paths: [String], message: String, askLater: Bool = false) {
         guard !paths.isEmpty else { return }
+        self.askLater = askLater
+        if !askLater, !authorAsked { waitingForAuthor = false }
         queue.append(Save(paths: paths, message: message))
         changed()
         drain()
@@ -189,7 +196,7 @@ final class GitAutoWorkspace {
             case .failure(.NoAuthor):
                 // Ask once: the first save was the person's own action.
                 // After Cancel, later saves wait without another question.
-                guard !authorAsked else {
+                guard !authorAsked, !askLater else {
                     waitingForAuthor = true
                     return
                 }

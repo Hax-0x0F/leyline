@@ -12,23 +12,33 @@ import UniformTypeIdentifiers
 extension AppDelegate {
     // MARK: New Workspace…
 
-    /// File › New Workspace…: the kind, then its own steps.
+    /// File › New Workspace…: its name and kind, then its own steps.
     func chooseNewWorkspaceKind() async {
-        guard let kind = await NewWorkspaceKindSheet.choose(in: main.window) else { return }
-        switch kind {
-        case .repository: await newRepository()
-        case .clone: await cloneWorkspace()
-        case .file: await newFileWorkspace()
+        guard let answer = await NewWorkspaceSheet.ask(in: main.window) else { return }
+        switch answer.kind {
+        case .repository: await newRepository(named: answer.name, choosePlace: false)
+        case .place: await newRepository(named: answer.name, choosePlace: true)
+        case .file: await newFileWorkspace(named: answer.name)
         }
     }
 
     /// A git repository new on this computer (section 2): the folder and
     /// `leyline.yml`, `git init` with the branch `main`, the workspace
     /// file as the first commit, then an optional git server.
-    func newRepository() async {
+    func newRepository(named typed: String, choosePlace: Bool) async {
         let window = main.window
         guard let paths = await WorkspaceCreation.gitPaths(in: window) else { return }
-        guard let url = await NewWorkspace.choose(in: window, kind: .repository) else { return }
+        let url: URL
+        if choosePlace {
+            guard let chosen = await NewWorkspace.choose(in: window, kind: .place, name: typed) else { return }
+            url = chosen
+        } else {
+            do { try LeylineFolder.make(LeylineFolder.url) } catch {
+                await WorkspaceCreation.tell(L("The workspace was not created"), error.localizedDescription, in: window)
+                return
+            }
+            url = LeylineFolder.url.appendingPathComponent(typed)
+        }
         let folderName = url.lastPathComponent
         let name = NewWorkspace.name(folderName, fallback: L("Untitled Workspace"))
         let folder: URL
@@ -173,9 +183,15 @@ extension AppDelegate {
         }
         guard await acceptOldGit(paths, in: window) else { return }
         guard let keyFile = await choosePublicKey(host: picked.view.host, in: window) else { return }
-        guard let target = await NewWorkspace.choose(in: window, kind: .clone, name: Self.suggestedName(picked.view.shown)) else { return }
-        let parent = target.deletingLastPathComponent().path
-        let name = target.lastPathComponent
+        // Into the Leyline folder, under the remote's name: joining asks
+        // for nothing more (ADR 0033, section 9).
+        let leyline = LeylineFolder.url
+        do { try LeylineFolder.make(leyline) } catch {
+            await WorkspaceCreation.tell(LWS("The workspace was not cloned"), error.localizedDescription, in: window)
+            return
+        }
+        let parent = leyline.path
+        let name = LeylineFolder.freeName(Self.suggestedName(picked.view.shown), in: leyline)
         let started = await offMain { () -> Result<GitClone, NewRepoFailure> in
             do { return .success(try gitCloneStart(paths: paths, parent: parent, name: name)) } catch let f as NewRepoFailure { return .failure(f) } catch {
                 return .failure(.Git(failure: .Failed(message: error.localizedDescription)))
@@ -332,9 +348,9 @@ extension AppDelegate {
 
     /// A single `.leyline` file (ADR 0015): a name and a place, then the
     /// core writes the file, which opens.
-    func newFileWorkspace() async {
+    func newFileWorkspace(named typed: String) async {
         let window = main.window
-        guard let url = await NewWorkspace.choose(in: window, kind: .file) else { return }
+        guard let url = await NewWorkspace.choose(in: window, kind: .file, name: typed + ".leyline") else { return }
         let picked = url.lastPathComponent
         let fileName = picked.hasSuffix(".leyline") ? picked : picked + ".leyline"
         let name = NewWorkspace.name(String(fileName.dropLast(".leyline".count)), fallback: L("Untitled Workspace"))

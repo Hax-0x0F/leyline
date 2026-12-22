@@ -25,10 +25,10 @@ extension NoteEditingTests {
         }
         switch placeholder {
         case .welcome:
-            main.setPlaceholder(MainWindowController.placeholderHost(WelcomeView()), welcome: true)
+            main.setPlaceholder(MainWindowController.placeholderHost(WelcomeView()))
         case .noSpaces:
             let view = NoSpacesView(name: "Empty", problems: ProblemCounts(errors: 0, warnings: 0))
-            main.setPlaceholder(MainWindowController.placeholderHost(view), welcome: false)
+            main.setPlaceholder(MainWindowController.placeholderHost(view))
         }
         let content = try #require(window.contentView)
         let size = NSSize(width: 1200, height: 780)

@@ -33,6 +33,38 @@
         }
       }
     },
+    "%@ · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
+          }
+        }
+      }
+    },
+    "%@ — %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %@"
+          }
+        }
+      }
+    },
     "%@, %@": {
       "localizations": {
         "en": {
@@ -549,6 +581,22 @@
         }
       }
     },
+    "Access entries without their own value use these.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access entries without a value of their own use these."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostępy bez własnej wartości używają tych."
+          }
+        }
+      }
+    },
     "Active": {
       "localizations": {
         "en": {
@@ -561,6 +609,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktywny"
+          }
+        }
+      }
+    },
+    "Add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj"
+          }
+        }
+      }
+    },
+    "Add Your First Device": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Your First Device"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj pierwsze urządzenie"
+          }
+        }
+      }
+    },
+    "Add a note, a procedure or an access entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a note, a procedure or an access entry"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj notatkę, procedurę lub dostęp"
+          }
+        }
+      }
+    },
+    "Add a resource, note, procedure, location or space": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a resource, note, procedure, location or space"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj zasób, notatkę, procedurę, lokalizację lub przestrzeń"
           }
         }
       }
@@ -593,6 +705,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Przenieś wszystko na wierzch"
+          }
+        }
+      }
+    },
+    "Can destroy data on its resources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can destroy data on its resources"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Może zniszczyć dane w zasobach"
           }
         }
       }
@@ -645,18 +773,18 @@
         }
       }
     },
-    "Check reachability in %@": {
+    "Changes settings or state of its resources": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check reachability in %@"
+            "value": "Changes settings or state of its resources"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sprawdzaj osiągalność w: %@"
+            "value": "Zmienia ustawienia lub stan zasobów"
           }
         }
       }
@@ -689,6 +817,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Raport kontroli — %@"
+          }
+        }
+      }
+    },
+    "Check reachability in %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check reachability in %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdzaj osiągalność w: %@"
           }
         }
       }
@@ -737,6 +881,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sprawdzanie wyłączone"
+          }
+        }
+      }
+    },
+    "Child resources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Child resources"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podrzędne zasoby"
+          }
+        }
+      }
+    },
+    "Choose a resource, space or note in the sidebar, or press ⌘K to search.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a resource, space or note in the sidebar, or press ⌘K to search."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz na pasku bocznym zasób, przestrzeń lub notatkę albo naciśnij ⌘K, aby wyszukać."
           }
         }
       }
@@ -801,6 +977,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wymaż menu"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamknij"
           }
         }
       }
@@ -897,6 +1089,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Połącz: %@"
+          }
+        }
+      }
+    },
+    "Connect the selected resource": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect the selected resource"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połącz z wybranym zasobem"
           }
         }
       }
@@ -1009,6 +1217,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zależy od"
+          }
+        }
+      }
+    },
+    "Details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szczegóły"
           }
         }
       }
@@ -1429,6 +1653,22 @@
         }
       }
     },
+    "Filter the sidebar by name, address, platform or id (⌥⌘F)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter the sidebar by name, address, platform or id (⌥⌘F)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtruj pasek boczny po nazwie, adresie, platformie lub identyfikatorze (⌥⌘F)"
+          }
+        }
+      }
+    },
     "Find": {
       "localizations": {
         "en": {
@@ -1685,6 +1925,22 @@
         }
       }
     },
+    "Join a Team…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join a Team…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dołącz do zespołu…"
+          }
+        }
+      }
+    },
     "KeePassXC database “%@”, entry %@": {
       "localizations": {
         "en": {
@@ -1733,22 +1989,6 @@
         }
       }
     },
-    "Last checked": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last checked"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ostatnio sprawdzona"
-          }
-        }
-      }
-    },
     "Last Connected": {
       "localizations": {
         "en": {
@@ -1761,6 +2001,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ostatnie połączenie"
+          }
+        }
+      }
+    },
+    "Last checked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last checked"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostatnio sprawdzona"
           }
         }
       }
@@ -1793,6 +2049,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leyline nie otwiera takich odnośników: %@"
+          }
+        }
+      }
+    },
+    "Leyline keeps your devices, how to reach them and your notes in a workspace: a folder on this computer that you can share with your team.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline keeps your devices, how to reach them and your notes in a workspace: a folder on this computer that you can share with your team."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyline przechowuje Twoje urządzenia, sposoby połączenia z nimi i notatki w obszarze roboczym: folderze na tym komputerze, który można udostępnić zespołowi."
           }
         }
       }
@@ -2181,6 +2453,38 @@
         }
       }
     },
+    "New": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowe"
+          }
+        }
+      }
+    },
+    "New Resource Under “%@”…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Resource Under “%@”…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowy zasób pod „%@”…"
+          }
+        }
+      }
+    },
     "New Workspace": {
       "localizations": {
         "en": {
@@ -2309,6 +2613,22 @@
         }
       }
     },
+    "No note names this resource.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No note links to this resource."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żadna notatka nie odwołuje się do tego zasobu."
+          }
+        }
+      }
+    },
     "No notes": {
       "localizations": {
         "en": {
@@ -2369,6 +2689,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Brak procedur"
+          }
+        }
+      }
+    },
+    "No resource has this one as its parent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No resource has this one as its parent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żaden zasób nie ma tego jako nadrzędnego."
           }
         }
       }
@@ -2661,6 +2997,22 @@
         }
       }
     },
+    "Nothing is open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing is open"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic nie jest otwarte"
+          }
+        }
+      }
+    },
     "Noticed in a reading": {
       "localizations": {
         "en": {
@@ -2673,6 +3025,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zauważone w odczycie"
+          }
+        }
+      }
+    },
+    "Only reads: changes nothing on its resources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only reads: changes nothing on its resources"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko odczyt: niczego nie zmienia w zasobach"
           }
         }
       }
@@ -2705,22 +3073,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Otwórz"
-          }
-        }
-      }
-    },
-    "Open a workspace to set its checks.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open a workspace to set its checks."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otwórz obszar roboczy, aby ustawić sprawdzanie."
           }
         }
       }
@@ -2833,6 +3185,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Najpierw otwórz obszar roboczy."
+          }
+        }
+      }
+    },
+    "Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its spaces, resources and notes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its spaces, resources and notes."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz folder obszaru roboczego, aby przeglądać jego przestrzenie, zasoby, notatki i procedury oraz edytować przestrzenie, zasoby i notatki."
+          }
+        }
+      }
+    },
+    "Open a workspace to set its checks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a workspace to set its checks."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz obszar roboczy, aby ustawić sprawdzanie."
           }
         }
       }
@@ -3221,6 +3605,22 @@
         }
       }
     },
+    "Recent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostatnie"
+          }
+        }
+      }
+    },
     "Recent events": {
       "localizations": {
         "en": {
@@ -3233,6 +3633,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ostatnie zdarzenia"
+          }
+        }
+      }
+    },
+    "Reconnect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połącz ponownie"
           }
         }
       }
@@ -3445,38 +3861,6 @@
         }
       }
     },
-    "Slot “%@”": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Slot “%@”"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Miejsce logowania „%@”"
-          }
-        }
-      }
-    },
-    "Some details, such as messages from the system, stay in English.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Some details, such as messages from the system, stay in English."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Niektóre szczegóły, na przykład komunikaty systemu, pozostają po angielsku."
-          }
-        }
-      }
-    },
     "SSH": {
       "localizations": {
         "en": {
@@ -3521,6 +3905,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "klucz SSH"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szukaj"
           }
         }
       }
@@ -3601,6 +4001,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usługi"
+          }
+        }
+      }
+    },
+    "Session open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session open"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sesja otwarta"
           }
         }
       }
@@ -3825,6 +4241,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pokaż pasek boczny"
+          }
+        }
+      }
+    },
+    "Slot “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slot “%@”"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miejsce logowania „%@”"
+          }
+        }
+      }
+    },
+    "Some details, such as messages from the system, stay in English.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some details, such as messages from the system, stay in English."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niektóre szczegóły, na przykład komunikaty systemu, pozostają po angielsku."
           }
         }
       }
@@ -4373,6 +4821,22 @@
         }
       }
     },
+    "This folder was open when Leyline last quit, but its leyline.yml is gone, so it is no longer a Leyline workspace. Leyline can add the file again with the name below. Nothing else in the folder changes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder was open when Leyline last quit, but its leyline.yml is gone, so it is no longer a Leyline workspace. Leyline can add the file again with the name below. Nothing else in the folder changes."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten folder był otwarty, gdy Leyline ostatnio się zamknął, ale nie ma już w nim pliku leyline.yml, więc nie jest już obszarem roboczym Leyline. Leyline może dodać ten plik ponownie z nazwą podaną niżej. Nic innego w folderze się nie zmieni."
+          }
+        }
+      }
+    },
     "This is not a folder (%@).": {
       "localizations": {
         "en": {
@@ -4469,22 +4933,6 @@
         }
       }
     },
-    "Unreachable": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unreachable"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nieosiągalny"
-          }
-        }
-      }
-    },
     "URL": {
       "localizations": {
         "en": {
@@ -4545,6 +4993,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nieznane: nie można przeczytać poziomu %@"
+          }
+        }
+      }
+    },
+    "Unreachable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreachable"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieosiągalny"
           }
         }
       }
@@ -4721,6 +5185,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Web"
+          }
+        }
+      }
+    },
+    "Welcome to Leyline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welcome to Leyline"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Witaj w Leyline"
           }
         }
       }
@@ -5061,6 +5541,38 @@
         }
       }
     },
+    "on %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "on %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "na %@"
+          }
+        }
+      }
+    },
+    "open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "open"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "otwarty"
+          }
+        }
+      }
+    },
     "password": {
       "localizations": {
         "en": {
@@ -5317,38 +5829,6 @@
         }
       }
     },
-    "“%@” is not a workspace yet": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@” is not a workspace yet"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„%@” nie jest jeszcze obszarem roboczym"
-          }
-        }
-      }
-    },
-    "Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its spaces, resources and notes.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its spaces, resources and notes."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otwórz folder obszaru roboczego, aby przeglądać jego przestrzenie, zasoby, notatki i procedury oraz edytować przestrzenie, zasoby i notatki."
-          }
-        }
-      }
-    },
     "“%@” is no longer a workspace": {
       "localizations": {
         "en": {
@@ -5365,386 +5845,18 @@
         }
       }
     },
-    "This folder was open when Leyline last quit, but its leyline.yml is gone, so it is no longer a Leyline workspace. Leyline can add the file again with the name below. Nothing else in the folder changes.": {
+    "“%@” is not a workspace yet": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This folder was open when Leyline last quit, but its leyline.yml is gone, so it is no longer a Leyline workspace. Leyline can add the file again with the name below. Nothing else in the folder changes."
+            "value": "“%@” is not a workspace yet"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten folder był otwarty, gdy Leyline ostatnio się zamknął, ale nie ma już w nim pliku leyline.yml, więc nie jest już obszarem roboczym Leyline. Leyline może dodać ten plik ponownie z nazwą podaną niżej. Nic innego w folderze się nie zmieni."
-          }
-        }
-      }
-    },
-    "%@ — %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ — %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ — %@"
-          }
-        }
-      }
-    },
-    "Only reads: changes nothing on its resources": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only reads: changes nothing on its resources"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tylko odczyt: niczego nie zmienia w zasobach"
-          }
-        }
-      }
-    },
-    "Changes settings or state of its resources": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes settings or state of its resources"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zmienia ustawienia lub stan zasobów"
-          }
-        }
-      }
-    },
-    "Can destroy data on its resources": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Can destroy data on its resources"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Może zniszczyć dane w zasobach"
-          }
-        }
-      }
-    },
-    "Child resources": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Child resources"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Podrzędne zasoby"
-          }
-        }
-      }
-    },
-    "New Resource Under “%@”…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New Resource Under “%@”…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nowy zasób pod „%@”…"
-          }
-        }
-      }
-    },
-    "No resource has this one as its parent.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No resource has this one as its parent."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Żaden zasób nie ma tego jako nadrzędnego."
-          }
-        }
-      }
-    },
-    "No note names this resource.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No note links to this resource."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Żadna notatka nie odwołuje się do tego zasobu."
-          }
-        }
-      }
-    },
-    "Access entries without their own value use these.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Access entries without a value of their own use these."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dostępy bez własnej wartości używają tych."
-          }
-        }
-      }
-    },
-    "%@ · %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · %@"
-          }
-        }
-      }
-    },
-    "Session open": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Session open"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sesja otwarta"
-          }
-        }
-      }
-    },
-    "Details": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Details"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Szczegóły"
-          }
-        }
-      }
-    },
-    "Add": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dodaj"
-          }
-        }
-      }
-    },
-    "open": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "open"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "otwarty"
-          }
-        }
-      }
-    },
-    "on %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "on %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "na %@"
-          }
-        }
-      }
-    },
-    "Add a note, a procedure or an access entry": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add a note, a procedure or an access entry"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dodaj notatkę, procedurę lub dostęp"
-          }
-        }
-      }
-    },
-    "Connect the selected resource": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connect the selected resource"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Połącz z wybranym zasobem"
-          }
-        }
-      }
-    },
-    "New": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nowe"
-          }
-        }
-      }
-    },
-    "Add a resource, note, procedure, location or space": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add a resource, note, procedure, location or space"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dodaj zasób, notatkę, procedurę, lokalizację lub przestrzeń"
-          }
-        }
-      }
-    },
-    "Search": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Szukaj"
-          }
-        }
-      }
-    },
-    "Filter the sidebar by name, address, platform or id (⌥⌘F)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filter the sidebar by name, address, platform or id (⌥⌘F)"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filtruj pasek boczny po nazwie, adresie, platformie lub identyfikatorze (⌥⌘F)"
-          }
-        }
-      }
-    },
-    "Close": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Close"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamknij"
-          }
-        }
-      }
-    },
-    "Reconnect": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reconnect"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Połącz ponownie"
+            "value": "„%@” nie jest jeszcze obszarem roboczym"
           }
         }
       }

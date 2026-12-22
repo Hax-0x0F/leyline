@@ -69,8 +69,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private var groupViews: [Int: TabGroupView] = [:]
     /// What the session area shows in place of a tab.
     enum PlaceholderContent: Equatable {
-        case welcome
+        case welcome(recent: [URL])
         case noSpaces(workspace: UUID, name: String, problems: ProblemCounts, canAdd: Bool)
+        case nothingOpen
     }
 
     /// Whether the open tabs are kept for the next launch: the app's window
@@ -230,25 +231,30 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// now, so every way of getting there shows it.
     private func updatePlaceholder() {
         let wanted = wantedPlaceholder
-        sessionSplit.isHidden = wanted == .welcome
+        // Every placeholder covers the whole area, tab bars too: under it no
+        // tab of another workspace shows as if it belonged to this one.
+        sessionSplit.isHidden = wanted != nil
         // The same view stays: a new one would lose a press in progress.
         guard wanted != placeholderContent else { return }
         placeholderContent = wanted
         switch wanted {
         case nil:
-            setPlaceholder(nil, welcome: false)
-        case .welcome?:
-            setPlaceholder(Self.placeholderHost(WelcomeView()), welcome: true)
+            setPlaceholder(nil)
+        case let .welcome(recent)?:
+            setPlaceholder(Self.placeholderHost(WelcomeView(recent: recent)))
         case let .noSpaces(_, name, problems, canAdd)?:
-            setPlaceholder(Self.placeholderHost(NoSpacesView(name: name, problems: problems, canAdd: canAdd)), welcome: false)
+            setPlaceholder(Self.placeholderHost(NoSpacesView(name: name, problems: problems, canAdd: canAdd)))
             DebugBridge.log("workspace has no spaces name=\(name.debugDescription)")
+        case .nothingOpen?:
+            setPlaceholder(Self.placeholderHost(NothingOpenView()))
+            DebugBridge.log("nothing is open")
         }
     }
 
     private var wantedPlaceholder: PlaceholderContent? {
-        if WorkspaceStore.shared.workspaces.isEmpty { return .welcome }
-        guard emptyStateWorkspace != nil || layout.isEmpty,
-              let w = currentWorkspace, w.tree.spaces.isEmpty else { return nil }
+        if WorkspaceStore.shared.workspaces.isEmpty { return .welcome(recent: WorkspaceStore.shared.recent) }
+        guard emptyStateWorkspace != nil || layout.isEmpty, let w = currentWorkspace else { return nil }
+        guard w.tree.spaces.isEmpty else { return layout.isEmpty ? .nothingOpen : nil }
         return .noSpaces(workspace: w.id, name: w.name, problems: w.report.summary.problems, canAdd: w.writing.refusal == nil)
     }
 
@@ -264,9 +270,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         return host
     }
 
-    /// Shows the welcome view over the whole session area, or a workspace's
-    /// view without spaces under the empty tab bar; `nil` removes it.
-    func setPlaceholder(_ view: NSView?, welcome: Bool) {
+    /// Shows `view` over the whole session area; `nil` removes it.
+    func setPlaceholder(_ view: NSView?) {
         placeholder?.removeFromSuperview()
         placeholder = view
         guard let view, let areaView = area.view as NSView? else { return }
@@ -275,7 +280,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         NSLayoutConstraint.activate([
             view.leadingAnchor.constraint(equalTo: areaView.leadingAnchor),
             view.trailingAnchor.constraint(equalTo: areaView.trailingAnchor),
-            view.topAnchor.constraint(equalTo: areaView.safeAreaLayoutGuide.topAnchor, constant: welcome ? 0 : TabBarView.height),
+            view.topAnchor.constraint(equalTo: areaView.safeAreaLayoutGuide.topAnchor),
             view.bottomAnchor.constraint(equalTo: areaView.bottomAnchor),
         ])
     }
@@ -1122,7 +1127,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         // breadcrumb is gone (ADR 0033, section 3; HIG, Toolbars: the window
         // title can be omitted when content supplies context). With several
         // workspaces open, the subtitle says which one.
-        window?.title = selected?.place ?? L("Leyline")
+        // With nothing selected, the title still says which workspace the
+        // commands act on (issue #91).
+        window?.title = selected?.place ?? currentWorkspace?.name ?? L("Leyline")
         var subtitle = ""
         if let selected, WorkspaceStore.shared.workspaces.count > 1 {
             subtitle = WorkspaceStore.shared.workspace(selected.content.workspace)?.name ?? ""
@@ -1614,83 +1621,5 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case .resource?, .session?: return true
         default: return false
         }
-    }
-}
-
-/// Shown for a workspace that has no spaces.
-struct NoSpacesView: View {
-    let name: String
-    let problems: ProblemCounts
-    /// Whether spaces can be added here; a new workspace can.
-    var canAdd = false
-
-    var body: some View {
-        ContentUnavailableView {
-            Label(Lf("%@ has no spaces", name), systemImage: "square.3.layers.3d")
-        } description: {
-            Text(problems.errors + problems.warnings > 0
-                ? Lf("The check found %@. The check report lists them.", Format.counts(problems))
-                : canAdd
-                ? L("A space is a separate area, such as a lab, a site or an organisation. Add one to hold its resources, notes and procedures.")
-                : L("A space is a folder in spaces/ with a space.yml file."))
-        } actions: {
-            if canAdd {
-                // To the window's controller itself: the window need not be key.
-                Button(LO("New Space…")) {
-                    NSApp.sendAction(#selector(MainWindowController.newSpace(_:)), to: (NSApp.delegate as? AppDelegate)?.main, from: nil)
-                }
-                    .accessibilityIdentifier("workspace.newSpace")
-            }
-        }
-        // A container of its own, so the button keeps its identifier.
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("workspace.noSpaces")
-    }
-}
-
-/// Shown when no workspace is open: make one, open one, or open the
-/// example's copy.
-struct WelcomeView: View {
-    var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "tray.full").font(.system(size: 44)).foregroundStyle(.secondary).accessibilityHidden(true)
-            Text(L("No workspace is open")).font(.title2)
-            Text(L("Open a workspace folder to browse its spaces, resources, notes and procedures, and to edit its spaces, resources and notes."))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 420)
-                .fixedSize(horizontal: false, vertical: true)
-            // Open Workspace… is the default button and comes first; New
-            // Workspace… is the second (the user's decision in issue #75).
-            // The default is prominent also while the window is not key, so
-            // the two never look equal (HIG, Buttons: make the preferred
-            // choice the default and give it the most visual weight).
-            HStack(spacing: 12) {
-                Button(L("Open Workspace…")) { NSApp.sendAction(#selector(AppDelegate.openWorkspace(_:)), to: nil, from: nil) }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("welcome.open")
-                Button(L("New Workspace…")) { NSApp.sendAction(#selector(AppDelegate.newWorkspace(_:)), to: nil, from: nil) }
-                    .accessibilityIdentifier("welcome.new")
-            }
-            .controlSize(.large)
-            if WorkspaceStore.exampleURL != nil {
-                // A smaller, quieter way in: it is made-up data, not a workspace of the person's.
-                VStack(spacing: 4) {
-                    Button(L("Open Example Workspace")) { NSApp.sendAction(#selector(AppDelegate.openExampleWorkspace(_:)), to: nil, from: nil) }
-                        .buttonStyle(.link)
-                        .accessibilityIdentifier("welcome.example")
-                    Text(L("The example is made-up data that comes with Leyline."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                .padding(.top, 6)
-            }
-        }
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // A container of its own, so the buttons keep their identifiers
-        // instead of all taking this one.
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("welcome")
     }
 }

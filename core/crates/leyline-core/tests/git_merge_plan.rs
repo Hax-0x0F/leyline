@@ -1207,3 +1207,39 @@ fn counts_say_how_many_changes_are_not_sent_and_whether_any_wait() {
     assert_eq!(counts.not_sent, 2);
     assert!(!counts.changes_waiting);
 }
+
+#[test]
+fn a_list_that_is_not_indented_is_still_merged_by_field() {
+    // YAML lets a list's items start in the key's column, as a person or
+    // another tool may write it.
+    let flat = "schema: leyline/v0\nkind: resource\nid: aaaaaaaa-0000-4000-8000-000000000021\n\
+        name: server01\ntype: device\ncategory: hypervisor\naddress: 192.0.2.20\n\
+        access:\n- id: ssh\n  protocol: ssh\n";
+    let m = conflict(
+        &[write_all(SERVER, flat)],
+        &[replace(
+            SERVER,
+            "address: 192.0.2.20\n",
+            "address: 192.0.2.21\n",
+        )],
+        &[replace(
+            SERVER,
+            "category: hypervisor\n",
+            "category: server\n",
+        )],
+    );
+    let plan = m.plan();
+    let file = &plan.files[0];
+    assert!(file.choices.is_empty(), "{:?}", file.choices);
+    m.finish(&plan, &[]).expect("finish");
+    let server = m.read(SERVER);
+    assert!(
+        server.contains("category: server\naddress: 192.0.2.21\n"),
+        "{server}"
+    );
+    assert!(
+        server.ends_with("access:\n- id: ssh\n  protocol: ssh\n"),
+        "{server}"
+    );
+    m.merged_workspace_is_valid();
+}

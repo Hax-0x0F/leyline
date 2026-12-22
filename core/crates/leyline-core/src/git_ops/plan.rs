@@ -543,7 +543,10 @@ fn yaml_blocks(text: &str) -> Option<(String, Vec<(String, String)>)> {
     let mut blocks: Vec<(String, String)> = Vec::new();
     for line in text.split_inclusive('\n') {
         let first = line.chars().next()?;
-        if matches!(first, ' ' | '\t' | '\n' | '\r' | '#') {
+        // A list's items may start in the column of the key above them.
+        let item = (line.starts_with("- ") || line.trim_end() == "-")
+            && blocks.last().is_some_and(|(_, text)| opens_a_block(text));
+        if item || matches!(first, ' ' | '\t' | '\n' | '\r' | '#') {
             match blocks.last_mut() {
                 Some(last) => last.1.push_str(line),
                 None => head.push_str(line),
@@ -575,6 +578,13 @@ fn yaml_blocks(text: &str) -> Option<(String, Vec<(String, String)>)> {
         }
     }
     Some((head, blocks))
+}
+
+/// Whether the key's own line has no value, so that what follows is it.
+fn opens_a_block(block: &str) -> bool {
+    let line = block.lines().next().unwrap_or_default();
+    let line = line.split_once(" #").map_or(line, |(before, _)| before);
+    line.trim_end().ends_with(':')
 }
 
 /// Where the comment lines at the end of a block start, never its first

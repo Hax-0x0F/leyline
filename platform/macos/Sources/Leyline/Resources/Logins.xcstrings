@@ -17,18 +17,18 @@
         }
       }
     },
-    "%@. Leyline tries the chosen login once. If the server rejects it, nothing else is tried.": {
+    "%@: Leyline tries the chosen login only once.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@. Leyline tries the chosen login once. If the server rejects it, nothing else is tried."
+            "value": "%@: Leyline tries the chosen login only once."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@. Leyline próbuje wybranego logowania jeden raz. Jeśli serwer je odrzuci, nic więcej nie jest próbowane."
+            "value": "%@: Leyline próbuje wybranego logowania tylko raz."
           }
         }
       }
@@ -2289,18 +2289,18 @@
         }
       }
     },
-    "No key is offered: keys come from the SSH agent that Leyline was started with, and it holds none. Leyline does not read ~/.ssh/config, so a key or agent named there is not used. To add a key, run ssh-add with the key’s file in Terminal, then connect again.": {
+    "No keys: the SSH agent is empty, and Leyline does not read ~/.ssh/config. Run ssh-add with your key file in Terminal, then connect again.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No key is offered: keys come from the SSH agent that Leyline was started with, and it holds none. Leyline does not read ~/.ssh/config, so a key or agent named there is not used. To add a key, run ssh-add with the key’s file in Terminal, then connect again."
+            "value": "No keys: the SSH agent is empty, and Leyline does not read ~/.ssh/config. Run ssh-add with your key file in Terminal, then connect again."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie ma kluczy do wyboru: klucze pochodzą z agenta SSH, z którym uruchomiono Leyline, a ten nie ma żadnego. Leyline nie czyta ~/.ssh/config, więc klucz ani agent wskazany tam nie zostanie użyty. Aby dodać klucz, uruchom w Terminalu ssh-add z plikiem klucza, a potem połącz ponownie."
+            "value": "Brak kluczy: agent SSH jest pusty, a Leyline nie czyta ~/.ssh/config. Uruchom w Terminalu ssh-add z plikiem klucza i połącz ponownie."
           }
         }
       }

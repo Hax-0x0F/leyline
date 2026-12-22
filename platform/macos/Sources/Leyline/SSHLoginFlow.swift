@@ -591,7 +591,7 @@ enum SSHLoginFlow {
                            agentKeys: [SSHPublicKey], agent: AgentState) -> String {
         var text = pickerText(reason)
         if reason == "person-asked", emergencyListed { text += " " + LL("Emergency access is listed apart.") }
-        var parts = [text, LLf("%@. Leyline tries the chosen login once. If the server rejects it, nothing else is tried.", accessName)]
+        var parts = [text, LLf("%@: Leyline tries the chosen login only once.", accessName)]
         if ssh, agentKeys.isEmpty { parts.append(agentText(agent)) }
         return parts.joined(separator: "\n\n")
     }
@@ -618,7 +618,7 @@ enum SSHLoginFlow {
         case .unusable:
             LL("No key is offered: the path of the SSH agent’s socket contains a space, a quote, % or ~, which Leyline cannot pass to OpenSSH safely.")
         case .available:
-            LL("No key is offered: keys come from the SSH agent that Leyline was started with, and it holds none. Leyline does not read ~/.ssh/config, so a key or agent named there is not used. To add a key, run ssh-add with the key’s file in Terminal, then connect again.")
+            LL("No keys: the SSH agent is empty, and Leyline does not read ~/.ssh/config. Run ssh-add with your key file in Terminal, then connect again.")
         }
     }
 

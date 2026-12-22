@@ -3,6 +3,40 @@
 Notable changes per release, in the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 `scripts/release.sh` drafts each section from the commits and a person edits it.
 
+## [0.6.0] - 2026-12-22
+
+Layout and look.
+
+### Added
+
+- First launch starts from a device: a name, an address and how to connect. Leyline makes the workspace around it.
+- Resources show their kind, a colour and a short description. A location or a space can give its colour to what is in it.
+- Leyline checks whether resources are reachable and shows it in the sidebar, the details and the overview, with the reason when it did not check. It can be turned off in Settings.
+- A space's overview leads with a table of its resources, with Connect in each row.
+- The terminal follows the light and dark appearance and has variants for Increase Contrast. Its theme, font and size are in Settings.
+- Sync with a server over HTTPS with a token, also when joining a team. When the server refuses the token, Leyline offers to replace it.
+- When two people changed the same thing, a sheet shows what differs and asks for each choice. Changes to different fields of one file combine by themselves.
+
+### Changed
+
+- Selecting, connecting and editing are separate. One click shows an object in a preview tab, Return or a double click connects, and forms open in a sheet.
+- Tabs restored at launch are not connected until you ask. A tab that is not connected has a mark and a dashed colour bar.
+- A status line over the session replaces the session bar.
+- Git words left the interface: Git is now Sync.
+- Deletions, author questions and the login picker say in fewer words what happens. A new procedure needs its effect chosen before it can be created.
+- **Update a team together:** version 0.5.0 refuses a resource that has a description or a colour.
+
+### Fixed
+
+- After its window changed size, an RDP desktop could keep the old picture until the server drew again.
+- A merge keeps comments and the order of a file, and refuses to finish when another program changed a merged file.
+- A conflict that waits for a choice is no longer counted as an error of the workspace.
+- Sending lists every file that leaves this computer.
+
+### Known limits
+
+- The RDP tab has no right click, dragging or scroll wheel yet.
+
 ## [0.5.0] - 2026-12-15
 
 Daily use.

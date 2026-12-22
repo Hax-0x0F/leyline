@@ -118,8 +118,10 @@ edit_note() {
 }
 
 stop_app
-# A mount left by an interrupted run, before its folder is removed.
-if mount | grep -qF " on $test_dir/exfat ("; then hdiutil detach "$test_dir/exfat" -quiet || true; fi
+# Mounts left by interrupted runs, before their folders are removed.
+mount | sed -n 's/^.* on \(.*\) (exfat.*$/\1/p' | while IFS= read -r left; do
+  case "$left" in "$test_dir"/exfat*) hdiutil detach "$left" -quiet || true ;; esac
+done
 rm -rf "$test_dir"
 mkdir -p "$source_ws" "$folder"
 cp -R "$fixture/." "$source_ws/"
@@ -275,11 +277,12 @@ echo "== 11. an exFAT volume: only a copy"
 hdiutil create -quiet -size 40m -fs ExFAT -volname "$volume_name" "$image" ||
   fail "hdiutil create failed for the exFAT image (label \"$volume_name\")"
 # Mounted in the test folder, not in /Volumes: the launch guard (ADR 0027)
-# allows paths under .build/ui only.
-mkdir -p "$test_dir/exfat"
-hdiutil attach -quiet -nobrowse -mountpoint "$test_dir/exfat" "$image" ||
+# allows paths under .build/ui only. A new folder each run, as in step 10:
+# the app says once for each path that only a copy can be saved.
+mkdir -p "$test_dir/exfat-$$"
+hdiutil attach -quiet -nobrowse -mountpoint "$test_dir/exfat-$$" "$image" ||
   fail "hdiutil attach failed for $image"
-mounted="$test_dir/exfat"
+mounted="$test_dir/exfat-$$"
 mount | grep -qF " on $mounted (exfat" || fail "the exFAT image did not mount"
 mkdir -p "$mounted/work"
 cp "$file" "$mounted/work/lab.leyline"

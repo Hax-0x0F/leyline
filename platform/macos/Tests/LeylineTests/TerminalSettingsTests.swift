@@ -4,18 +4,25 @@ import LeylineTerminal
 import Testing
 @testable import Leyline
 
+/// Preferences in memory only. A suite of its own for each test would leave a
+/// file in ~/Library/Preferences: `cfprefsd` writes it even after the domain
+/// is removed.
+private final class MemoryDefaults: UserDefaults, @unchecked Sendable {
+    private var values: [String: Any] = [:]
+
+    init() { super.init(suiteName: nil)! }
+
+    override func set(_ value: Any?, forKey defaultName: String) { values[defaultName] = value }
+    override func object(forKey defaultName: String) -> Any? { values[defaultName] }
+    override func data(forKey defaultName: String) -> Data? { values[defaultName] as? Data }
+    override func string(forKey defaultName: String) -> String? { values[defaultName] as? String }
+}
+
 /// The terminal's stored settings.
 @MainActor
 @Suite struct TerminalSettingsStoreTests {
-    private func defaults() -> UserDefaults {
-        let name = "leyline.tests.terminal-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        return defaults
-    }
-
     @Test func startsWithTheCoresDefaultsAndStoresNothing() {
-        let defaults = defaults()
+        let defaults = MemoryDefaults()
         let store = TerminalSettingsStore(defaults: defaults)
         #expect(store.look == defaultTerminalLook())
         #expect(store.theme == .system)
@@ -23,7 +30,7 @@ import Testing
     }
 
     @Test func whatIsChangedIsReadAgain() {
-        let defaults = defaults()
+        let defaults = MemoryDefaults()
         let store = TerminalSettingsStore(defaults: defaults)
         store.setTheme(.dark)
         store.setFont("Menlo")
@@ -37,7 +44,7 @@ import Testing
     }
 
     @Test func theContrastPalettesAreTheCoresAndAreNotStored() {
-        let defaults = defaults()
+        let defaults = MemoryDefaults()
         let store = TerminalSettingsStore(defaults: defaults)
         let more = terminalContrastPalettes()
         #expect(store.style.lightContrast.foreground.hex == more.light.foreground)
@@ -50,7 +57,8 @@ import Testing
     }
 
     @Test func theSizeStaysInTheCoresRange() throws {
-        let store = TerminalSettingsStore(defaults: defaults())
+        let defaults = MemoryDefaults()
+        let store = TerminalSettingsStore(defaults: defaults)
         store.setSize(1)
         #expect(store.look.size == Double(TerminalSettingsStore.sizes.lowerBound))
         store.setSize(500)
@@ -63,7 +71,7 @@ import Testing
     }
 
     @Test func damagedSettingsGiveTheDefaultsAndAreKept() {
-        let defaults = defaults()
+        let defaults = MemoryDefaults()
         defaults.set(Data("not json".utf8), forKey: TerminalSettingsStore.lookKey)
         defaults.set("purple", forKey: TerminalSettingsStore.themeKey)
         let store = TerminalSettingsStore(defaults: defaults)
@@ -73,7 +81,8 @@ import Testing
     }
 
     @Test func aChangeReachesAnOpenTerminal() {
-        let store = TerminalSettingsStore(defaults: defaults())
+        let defaults = MemoryDefaults()
+        let store = TerminalSettingsStore(defaults: defaults)
         let terminal = TerminalView(engine: TerminalEngine(cols: 20, rows: 3))
         store.attach(terminal, overlay: NSView())
         store.setSize(20)

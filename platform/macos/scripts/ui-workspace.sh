@@ -364,6 +364,7 @@ wait_log "$n" "remote skipped"
 
 # The new workspace shows New Space… and no check report window.
 "$ui" ax tree 30 | grep -q "workspace.newSpace" || fail "the empty workspace offers no New Space…"
+"$ui" ax tree 30 | grep -q "sidebar.newSpaceRow" || fail "the empty workspace has no New Space… row in the sidebar"
 "$ui" snapshot "workspace-$lang-new-empty" | grep -q "report.window" && fail "a check report window opened for a new workspace"
 n=$(lines)
 "$ui" ax press workspace.newSpace >/dev/null
@@ -371,6 +372,7 @@ wait_log "$n" 'object editing path=".*" new=true'
 "$ui" object-set /name "lab"
 "$ui" object-save >/dev/null
 wait_log "$n" 'object created path="spaces/lab/space.yml"'
+"$ui" sidebar-tree | grep -qF "[new space]" && fail "the New Space… row stays after the first space"
 n=$(lines)
 "$ui" object-new-resource
 wait_log "$n" 'object editing path=".*" new=true'

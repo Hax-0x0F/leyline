@@ -162,6 +162,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         sidebar.onLogInAs = { [weak self] w, r, access in self?.openAccess(w, file: r.file, accessID: access, logInAs: true) }
         sidebar.objectItems = { [weak self] kind in self?.objectMenuItems(for: kind) ?? [] }
         sidebar.canMove = { [weak self] w in self?.objectRefusal(w) == nil }
+        sidebar.onNewSpace = { [weak self] w in Task { await self?.createSpace(in: w) } }
         sidebar.onMove = { [weak self] w, r, target in self?.moveResource(r, to: target, in: w) }
         sidebar.onRefusedMove = { [weak self] r, reason in self?.refuseMove(r, reason) }
         sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)

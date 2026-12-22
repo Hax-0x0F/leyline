@@ -364,7 +364,12 @@ Issue #86. The window shows **New Space…** in place of the tabs when a
 workspace without spaces is opened or made, when its last tab closes, when
 closing another workspace leaves nothing on screen, and when its row in the
 sidebar is selected (HIG, *Writing*: a blank screen gives a next step). The
-row of a workspace with spaces cannot be selected.
+row of a workspace with spaces cannot be selected. Under the header of a
+writable workspace without spaces the sidebar has a **New Space…** row
+(`sidebar.newSpaceRow`, issue #91), since the header does not look like
+something to click. A long name in the sidebar is cut in the middle and shown
+whole when the pointer rests on it (HIG, *Outline views*: a centred ellipsis
+keeps the start and the end).
 
 Other workspaces' tabs stay open, with none selected. Choosing a tab, or a
 space or resource in the sidebar, shows them again. Commands act on the

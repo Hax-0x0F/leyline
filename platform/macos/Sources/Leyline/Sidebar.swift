@@ -11,6 +11,9 @@ final class SidebarNode: NSObject {
         case resource(LoadedWorkspace, ResourceNode)
         /// A git workspace's status line (ADR 0029): not selectable, no tab.
         case git(LoadedWorkspace)
+        /// New Space… under the header of a workspace without spaces (issue
+        /// #91): a button, not selectable.
+        case newSpace(LoadedWorkspace)
     }
 
     let kind: Kind
@@ -35,7 +38,7 @@ final class SidebarNode: NSObject {
         case let .space(w, s): .overview(workspace: w.id, space: s.folder, locationFile: nil)
         case let .location(w, space, l): .overview(workspace: w.id, space: space, locationFile: l.file)
         case let .resource(w, r): .resource(workspace: w.id, file: r.file)
-        case .git: nil
+        case .git, .newSpace: nil
         }
     }
 
@@ -46,7 +49,7 @@ final class SidebarNode: NSObject {
         case .space(_, let s): s.id
         case .location(_, _, let l): l.id
         case .resource(_, let r): r.id
-        case .git: nil
+        case .git, .newSpace: nil
         }
     }
 }
@@ -66,6 +69,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     var onSelectWorkspace: ((LoadedWorkspace) -> Void)?
     /// Double-click, Return or the context menu on a resource row (ADR 0020).
     var onOpenResource: ((LoadedWorkspace, ResourceNode, String?, Bool) -> Void)?
+    /// The New Space… row of a workspace without spaces.
+    var onNewSpace: ((LoadedWorkspace) -> Void)?
     /// Log In As… on an SSH or SFTP entry of a resource (its context menu).
     var onLogInAs: ((LoadedWorkspace, ResourceNode, String) -> Void)?
     /// New and Edit items for spaces and resources, for a row's context menu.
@@ -190,6 +195,11 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                 } + resources(nested.top)
                 return node
             }
+            // Without spaces the header alone does not look like anything to
+            // click: the next step is a row (HIG, Writing).
+            if workspace.tree.spaces.isEmpty, workspace.writing.refusal == nil, filter.isEmpty {
+                root.children.append(SidebarNode(.newSpace(workspace), key: "\(base)#newSpace"))
+            }
             return root
         }
     }
@@ -291,8 +301,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// A row's context menu: a resource's Connect With first, then New and
     /// Edit for spaces and resources (ADR 0023).
     private func rowMenu(row: Int) -> NSMenu? {
-        // The git status line has no menu.
-        if let node = outline.item(atRow: row) as? SidebarNode, case .git = node.kind { return nil }
+        // The git status line and the New Space… row have no menu.
+        if let node = outline.item(atRow: row) as? SidebarNode, !Self.isContent(node) { return nil }
         let menu = NSMenu()
         for item in connectItems(row: row) { menu.addItem(item) }
         if let node = outline.item(atRow: row) as? SidebarNode, let items = objectItems?(node.kind), !items.isEmpty {
@@ -307,7 +317,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     var selectedWorkspace: LoadedWorkspace? {
         guard let node = outline.item(atRow: outline.selectedRow) as? SidebarNode else { return nil }
         switch node.kind {
-        case let .workspace(w), let .space(w, _), let .location(w, _, _), let .resource(w, _), let .git(w): return w
+        case let .workspace(w), let .space(w, _), let .location(w, _, _), let .resource(w, _), let .git(w), let .newSpace(w): return w
         }
     }
 
@@ -326,8 +336,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             focusTree()
             if outline.selectedRow < 0, let first = (0..<outline.numberOfRows).first(where: { row in
                 guard let node = outline.item(atRow: row) as? SidebarNode, !node.isGroup else { return false }
-                if case .git = node.kind { return false }
-                return true
+                return Self.isContent(node)
             }) {
                 outline.selectRowIndexes([first], byExtendingSelection: false)
             }
@@ -361,7 +370,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// A workspace's header is selectable only when it has no spaces: it is
     /// then the only row that leads to the workspace.
     func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
-        if case .git? = (item as? SidebarNode)?.kind { return false }
+        if let node = item as? SidebarNode, !Self.isContent(node) { return false }
         guard case let .workspace(w)? = (item as? SidebarNode)?.kind else { return true }
         return w.tree.spaces.isEmpty
     }
@@ -384,6 +393,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                                    tint: (l.colour ?? w.space(space)?.colour)?.system)
             cell.setProblems(l.problems, extra: nil)
             return cell
+        case let .newSpace(w):
+            return NewSpaceCell { [weak self] in self?.onNewSpace?(w) }
         case let .git(w):
             let cell = GitStatusCell(workspaceID: w.id)
             cell.onAction = { [weak self] action in GitLineActions.perform(action, in: w.id, host: self?.view.window) }
@@ -400,6 +411,15 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             cell.toolTip = [r.name, r.address, r.platform].compactMap { $0.map(D) }.joined(separator: " · ")
             cell.setReachability(ReachabilityCenter.shared.state(w.id, resource: r.id))
             return cell
+        }
+    }
+
+    /// Whether a row shows an object: not the git line or the New Space… row,
+    /// which only hold a button.
+    private static func isContent(_ node: SidebarNode) -> Bool {
+        switch node.kind {
+        case .git, .newSpace: false
+        default: true
         }
     }
 
@@ -471,14 +491,14 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         guard case let .resource(w, resource) = node.kind, let folder = node.space else { return .nothing }
         let targetWorkspace: LoadedWorkspace
         switch target.kind {
-        case .workspace, .git: return .nothing
+        case .workspace, .git, .newSpace: return .nothing
         case let .space(tw, _), let .location(tw, _, _), let .resource(tw, _): targetWorkspace = tw
         }
         // A parent stays in its space; links cover other spaces (data model).
         guard targetWorkspace.id == w.id, target.space == folder else { return .refused(resource, .otherSpace) }
         guard let space = w.space(folder) else { return .nothing }
         switch target.kind {
-        case .workspace, .git:
+        case .workspace, .git, .newSpace:
             return .nothing
         case .space:
             return resource.parent == nil ? .nothing : .move(w, resource, .topLevel)
@@ -567,6 +587,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             case let .location(_, _, l): l.name
             case let .resource(_, r): r.name
             case let .git(w): "[git] " + GitLine.of(.live(w.id)).text
+            case .newSpace: "[new space]"
             }
             let mark = outline.isExpandable(node) ? (outline.isItemExpanded(node) ? "v " : "> ") : ""
             let selected = row == outline.selectedRow ? " *" : ""
@@ -602,6 +623,37 @@ final class SidebarRowView: NSTableRowView {
         get { false }
         set {}
     }
+}
+
+/// The New Space… row: a link-coloured button, as the git line's step.
+@MainActor
+final class NewSpaceCell: NSTableCellView {
+    private let press: () -> Void
+
+    init(press: @escaping () -> Void) {
+        self.press = press
+        super.init(frame: .zero)
+        let button = NSButton(title: "", target: self, action: #selector(pressed))
+        button.isBordered = false
+        button.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+        button.imagePosition = .imageLeading
+        button.contentTintColor = .linkColor
+        button.attributedTitle = NSAttributedString(string: LO("New Space…"), attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.systemFontSize), .foregroundColor: NSColor.linkColor,
+        ])
+        button.setAccessibilityIdentifier("sidebar.newSpaceRow")
+        button.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(button)
+        NSLayoutConstraint.activate([
+            button.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            button.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -4),
+            button.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func pressed() { press() }
 }
 
 /// A row: symbol, name, and a status symbol for problems from the check. The

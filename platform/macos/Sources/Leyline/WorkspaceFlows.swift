@@ -306,22 +306,28 @@ extension AppDelegate {
     /// itself finds it.
     private func openClone(_ folder: URL, url: String, keyFile: String?) async {
         // Nothing to bind for HTTPS: the token is kept under the host.
-        guard let keyFile else {
-            await open(folder)
-            return
+        if let keyFile {
+            let bound = await Self.bindCloneKey(keyFile, to: url, in: folder)
+            DebugBridge.log("clone key bound=\(bound)")
         }
-        let path = folder.path
+        await open(folder)
+    }
+
+    /// Binds `keyFile` to `url` in the local state of the clone at `folder`.
+    static func bindCloneKey(_ keyFile: String, to url: String, in folder: URL) async -> Bool {
+        // The path that the workspace opens with (`WorkspaceStore.open`):
+        // local state is kept by it. The core names the clone by where its
+        // links lead, such as `/private/var`, and opening drops `/private`.
+        let path = folder.standardizedFileURL.path
         let keychain = LoginsHub.keychain
         let helpers = LoginsHub.helperPaths
         let minutes = LoginsHub.autoLockMinutes
-        let bound = await offMain { () -> Bool in
+        return await offMain { () -> Bool in
             guard let core = try? LeylineFFI.openWorkspace(path: path, limits: defaultLimits()),
                   let logins = try? openLogins(workspace: core, location: path, keychain: keychain, paths: helpers, autoLockMinutes: minutes)
             else { return false }
             return (try? logins.bindGitKey(url: url, keyFile: keyFile)) != nil
         }
-        DebugBridge.log("clone key bound=\(bound)")
-        await open(folder)
     }
 
     /// The public key file that the server knows. Leyline reads only the

@@ -570,6 +570,14 @@ wait_log "$n" 'workspace opened .* file=false writable=true git=true'
 [ "$(tgit -C "$leyline/team" config --local remote.origin.url)" = "$team_url" ] || fail "the clone has no remote"
 [ "$(tgit -C "$leyline/team" config --local branch.trunk.merge)" = refs/heads/trunk ] || fail "the clone has no upstream"
 [ -z "$(tgit -C "$leyline/team" status --porcelain)" ] || fail "the clone has changes"
+# The key chosen for the clone is found by the workspace as it opened, also
+# behind the link $TMPDIR (issue #125).
+i=0
+while ! post git-refresh | grep -qF "key=SHA256:"; do
+  i=$((i + 1))
+  [ $i -lt 30 ] || fail "the joined workspace has no key: $(post git-refresh)"
+  sleep 0.3
+done
 "$ui" snapshot "workspace-$lang-cloned" | tail -n 2
 
 echo "== 8b. Join a Team over HTTPS: the token, then the clone"

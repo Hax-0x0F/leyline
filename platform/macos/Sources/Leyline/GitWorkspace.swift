@@ -650,15 +650,30 @@ final class AuthorFields: NSStackView, NSTextFieldDelegate {
 enum PublicKeyPanel {
     static let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh", isDirectory: true)
 
+    /// What `make()` applies to the panel. The test reads these values and
+    /// makes no panel: a test run without a GUI session cannot make one
+    /// (docs/testing.md, "A test run that ends early").
+    @MainActor
+    struct Setup {
+        var directoryURL = PublicKeyPanel.folder
+        var showsHiddenFiles = true
+        var canChooseFiles = true
+        var canChooseDirectories = false
+        var allowsMultipleSelection = false
+        var resolvesAliases = false
+        var allowedContentTypes = [UTType(filenameExtension: "pub") ?? .data]
+    }
+
     static func make() -> NSOpenPanel {
+        let setup = Setup()
         let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.resolvesAliases = false
-        panel.showsHiddenFiles = true
-        panel.allowedContentTypes = [UTType(filenameExtension: "pub") ?? .data]
-        panel.directoryURL = folder
+        panel.canChooseFiles = setup.canChooseFiles
+        panel.canChooseDirectories = setup.canChooseDirectories
+        panel.allowsMultipleSelection = setup.allowsMultipleSelection
+        panel.resolvesAliases = setup.resolvesAliases
+        panel.showsHiddenFiles = setup.showsHiddenFiles
+        panel.allowedContentTypes = setup.allowedContentTypes
+        panel.directoryURL = setup.directoryURL
         return panel
     }
 }

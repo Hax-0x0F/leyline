@@ -604,12 +604,15 @@ extension NoteEditingTests {
 }
 
 /// The key panel opens where ssh keeps keys, so a person does not have to
-/// find the hidden folder. The test builds the panel and never shows it.
+/// find the hidden folder. The test reads what the panel is set up with and
+/// makes no panel: the CI runner has no GUI session.
 @Suite struct PublicKeyPanelTests {
     @MainActor @Test func thePanelStartsInTheSSHFolder() {
-        let panel = PublicKeyPanel.make()
-        #expect(PublicKeyPanel.folder.path == FileManager.default.homeDirectoryForCurrentUser.path + "/.ssh")
-        #expect(panel.directoryURL?.standardizedFileURL.path == PublicKeyPanel.folder.standardizedFileURL.path)
-        #expect(panel.showsHiddenFiles)
+        let setup = PublicKeyPanel.Setup()
+        #expect(setup.directoryURL.path == FileManager.default.homeDirectoryForCurrentUser.path + "/.ssh")
+        #expect(setup.showsHiddenFiles)
+        #expect(setup.canChooseFiles && !setup.canChooseDirectories && !setup.allowsMultipleSelection)
+        #expect(!setup.resolvesAliases)
+        #expect(setup.allowedContentTypes.map(\.preferredFilenameExtension) == ["pub"])
     }
 }

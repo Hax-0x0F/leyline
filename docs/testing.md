@@ -41,6 +41,14 @@ line, when the tests that ran are not the tests `swift test list` names, or
 when a cargo test binary prints no `test result:`. The cargo tests in
 `scripts/check.sh` are not wrapped in it yet.
 
+A second case, on 2026-12-22 in CI (run 51051763108, the macOS job): the test
+process of the app's tests ended with no summary. The likely cause is a test
+that made an `NSOpenPanel` on a runner without a GUI session. This is a
+hypothesis until a run there passes: the log shows two ViewBridge errors for
+the listeners that the first open panel of a process asks for, and on a Mac
+with a GUI session the same test passes. A test makes no file panel. It reads
+the values that the app applies to the panel (`PublicKeyPanel.Setup`).
+
 ## RouterOS CHR
 
 Run CHR as a virtual machine, not in a container. Use one router for reads and

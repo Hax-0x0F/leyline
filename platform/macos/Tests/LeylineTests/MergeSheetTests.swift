@@ -109,6 +109,20 @@ extension NoteEditingTests {
         #expect(GitMergeSheets.shared.model(workspace.id) == nil)
     }
 
+    @Test func aChangedLineIsSaidAndMarkedWithoutColour() {
+        let spans = [DiffSpan("keeps "), DiffSpan("7", changed: true), DiffSpan(" copies\u{202E}")]
+        let spoken = MergeVersionsView.spoken(.added, spans)
+        #expect(spoken == LGf("%@. Changed words: %@", LGf("Added: %@", "keeps 7 copies\u{FFFD}"), "7"))
+        #expect(MergeVersionsView.spoken(.removed, [DiffSpan("x")]) == LGf("Removed: %@", "x"))
+        #expect(MergeVersionsView.spoken(.same, spans) == "keeps 7 copies\u{FFFD}")
+        let added = MergeVersionsView.styled(.added, spans)
+        #expect(String(added.characters) == "keeps 7 copies\u{FFFD}")
+        #expect(added.runs.filter { $0.underlineStyle != nil }.map { String(added[$0.range].characters) } == ["7"])
+        let removed = MergeVersionsView.styled(.removed, spans)
+        #expect(removed.runs.filter { $0.strikethroughStyle != nil }.map { String(removed[$0.range].characters) } == ["7"])
+        #expect(String(MergeVersionsView.styled(.same, [DiffSpan("")]).characters) == " ")
+    }
+
     @Test func choicesThatDoNotFitAreSaidAndRefused() async throws {
         let note = "spaces/lab/notes/fit.md"
         let (lab, workspace, _, sheet) = try await merging(

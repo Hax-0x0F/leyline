@@ -341,6 +341,22 @@
         }
       }
     },
+    "%@. Changed words: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@. Changed words: %2$@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@. Zmienione słowa: %2$@"
+          }
+        }
+      }
+    },
     "%@: %@": {
       "localizations": {
         "en": {
@@ -669,6 +685,58 @@
         }
       }
     },
+    "%lld unchanged lines": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld unchanged line"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld unchanged lines"
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld niezmieniony wiersz"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld niezmienione wiersze"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld niezmienionych wierszy"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld niezmienionego wiersza"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "A choice is still missing in %@.": {
       "localizations": {
         "en": {
@@ -953,6 +1021,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dodano do historii. Zostaje na tym komputerze, dopóki tego nie wyślesz."
+          }
+        }
+      }
+    },
+    "Added: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodane: %@"
           }
         }
       }
@@ -3925,6 +4009,22 @@
         }
       }
     },
+    "Only the line endings differ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the line endings differ"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Różnią się tylko końce wierszy"
+          }
+        }
+      }
+    },
     "Open Settings…": {
       "localizations": {
         "en": {
@@ -4177,6 +4277,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usunięte"
+          }
+        }
+      }
+    },
+    "Removed: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed: %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunięte: %@"
           }
         }
       }
@@ -4645,6 +4761,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ustaw autora…"
+          }
+        }
+      }
+    },
+    "Show All": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show All"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż wszystko"
+          }
+        }
+      }
+    },
+    "Show Less": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Less"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż mniej"
           }
         }
       }

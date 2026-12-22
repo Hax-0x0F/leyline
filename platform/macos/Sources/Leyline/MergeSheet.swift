@@ -324,11 +324,7 @@ struct MergeSheetView: View {
             VStack(alignment: .leading, spacing: 6) {
                 title(LGf("%@ — %@", model.name(row.path), MergeSheetModel.place(row.choice.place)))
                 Text(MergeSheetModel.why(row.choice.why)).font(.callout).foregroundStyle(.secondary)
-                HStack(alignment: .top, spacing: 8) {
-                    version(LG("Before"), row.choice.base, missing: LG("Not there"))
-                    version(LG("Yours"), row.choice.mine, missing: LG("Removed"))
-                    version(LG("From others"), row.choice.theirs, missing: LG("Removed"))
-                }
+                MergeVersionsView(choice: row.choice)
                 // No side is selected until the person selects one.
                 Picker(selection: Binding(get: { state.picks[row.id] }, set: { side in
                     if let side { model.pick(row.id, side) }
@@ -347,34 +343,15 @@ struct MergeSheetView: View {
         }
     }
 
-    private func version(_ title: String, _ text: String?, missing: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.callout.weight(.medium))
-            box(text, missing: missing, height: 150)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func box(_ text: String?, missing: String, height: CGFloat) -> some View {
-        // Long lines wrap, so the difference is in sight without scrolling
-        // sideways in each of the three boxes.
+    /// The result of a file, as it will be saved.
+    private func box(_ text: String, height: CGFloat) -> some View {
         ScrollView {
-            Group {
-                if let text {
-                    Text(SafeText.block(text)).font(.body.monospaced()).textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text(missing).foregroundStyle(.secondary)
-                }
-            }
-            .padding(6)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(SafeText.block(text)).font(.body.monospaced()).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: height)
-        .defaultScrollAnchor(.topLeading)
-        .background(Color(nsColor: .textBackgroundColor))
-        .border(Color(nsColor: .separatorColor))
+        .mergeBox(height: height)
     }
 
     @ViewBuilder
@@ -418,7 +395,7 @@ struct MergeSheetView: View {
                     DisclosureGroup(model.name(file.path)) {
                         let result = state.result(file.path)
                         switch result?.kind {
-                        case .text: box(result?.text, missing: "", height: 180)
+                        case .text: box(result?.text ?? "", height: 180)
                         case .deleted: Text(LG("The file is removed.")).foregroundStyle(.secondary)
                         case .open, nil: Text(LG("Choose first.")).foregroundStyle(.secondary)
                         }
@@ -452,6 +429,140 @@ struct MergeSheetView: View {
                 .accessibilityIdentifier("git.merge.finish")
         }
         .padding(12)
+    }
+}
+
+/// The three versions of a choice: the words before, this computer's and the
+/// remote's, with what differs from before marked by a sign and by the line
+/// through or under the words, never by colour alone. Long unchanged runs are
+/// folded, and each box starts at its first change.
+struct MergeVersionsView: View {
+    let choice: MergeChoiceInfo
+    @State private var all = false
+
+    var body: some View {
+        let compared = VersionComparison(base: choice.base, mine: choice.mine, theirs: choice.theirs, all: all)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
+                version("before", LG("Before"), compared.before, missing: LG("Not there"), signs: false)
+                version("mine", LG("Yours"), compared.mine, missing: LG("Removed"), signs: compared.compared)
+                version("theirs", LG("From others"), compared.theirs, missing: LG("Removed"), signs: compared.compared)
+            }
+            if compared.folds {
+                Button(all ? LG("Show Less") : LG("Show All")) {
+                    all.toggle()
+                    DebugBridge.log("git merge show all \(choice.id) \(all)")
+                }
+                .controlSize(.small)
+                .accessibilityIdentifier("git.merge.showAll.\(choice.id)")
+            }
+        }
+    }
+
+    private func version(_ id: String, _ title: String, _ column: DiffColumn?, missing: String, signs: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.callout.weight(.medium))
+            if column?.onlyEndings == true {
+                Text(LG("Only the line endings differ")).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            box(column, missing: missing, signs: signs)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("git.merge.\(id).\(choice.id)")
+    }
+
+    private func box(_ column: DiffColumn?, missing: String, signs: Bool) -> some View {
+        // Long lines wrap, so the difference is in sight without scrolling
+        // sideways in each of the three boxes.
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if let column {
+                        ForEach(column.rows) { row in line(row, signs: signs).id(row.id) }
+                    } else {
+                        Text(missing).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onAppear { show(column?.start, proxy) }
+            .onChange(of: column) { _, new in show(new?.start, proxy) }
+        }
+        .mergeBox(height: 190)
+    }
+
+    /// After the rows are laid out: a row cannot be scrolled to before.
+    private func show(_ row: Int?, _ proxy: ScrollViewProxy) {
+        guard let row, row > 0 else { return }
+        Task { @MainActor in proxy.scrollTo(row, anchor: .top) }
+    }
+
+    @ViewBuilder
+    private func line(_ row: DiffRow, signs: Bool) -> some View {
+        switch row.content {
+        case let .gap(count):
+            Text(LGf("%lld unchanged lines", Int64(count)))
+                .font(.callout).foregroundStyle(.secondary)
+                .padding(.vertical, 2)
+        case let .line(kind, spans):
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                if signs {
+                    Text(verbatim: kind == .added ? "+" : kind == .removed ? "\u{2212}" : " ")
+                        .font(.body.monospaced().weight(.bold))
+                }
+                Text(Self.styled(kind, spans)).font(.body.monospaced()).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 2)
+            .background(kind == .added ? Color.green.opacity(0.18) : kind == .removed ? Color.red.opacity(0.18) : .clear)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityLabel(Self.spoken(kind, spans))
+        }
+    }
+
+    /// Changed words of an added line are underlined, of a removed one struck
+    /// through.
+    static func styled(_ kind: DiffRow.Kind, _ spans: [DiffSpan]) -> AttributedString {
+        var out = AttributedString()
+        for span in spans {
+            var part = AttributedString(SafeText.block(span.text))
+            if span.changed, kind == .added { part.underlineStyle = .single }
+            if span.changed, kind == .removed { part.strikethroughStyle = .single }
+            out += part
+        }
+        // An empty line keeps its height.
+        if out.characters.isEmpty { out = AttributedString(" ") }
+        return out
+    }
+
+    /// What VoiceOver says for a line: the sign and the marks in words.
+    static func spoken(_ kind: DiffRow.Kind, _ spans: [DiffSpan]) -> String {
+        let text = SafeText.line(spans.map(\.text).joined())
+        let words = spans.filter { $0.changed && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+            .map { SafeText.line($0.text).trimmingCharacters(in: .whitespaces) }
+            .joined(separator: ", ")
+        let line = switch kind {
+        case .same: text
+        case .added: LGf("Added: %@", text)
+        case .removed: LGf("Removed: %@", text)
+        }
+        return words.isEmpty || kind == .same ? line : LGf("%@. Changed words: %@", line, words)
+    }
+}
+
+private extension View {
+    /// A box of text in the merge sheet.
+    func mergeBox(height: CGFloat) -> some View {
+        frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(height: height)
+            .defaultScrollAnchor(.topLeading)
+            .background(Color(nsColor: .textBackgroundColor))
+            .border(Color(nsColor: .separatorColor))
     }
 }
 

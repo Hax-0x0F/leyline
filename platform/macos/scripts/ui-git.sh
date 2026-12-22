@@ -54,8 +54,10 @@
 #      restart the file shows as "1 file not committed" with Commit…, which
 #      commits it from the sheet and nothing before the click;
 #  20. a diverged branch shows Get Changes, which opens the merge sheet
-#      with its choice; nothing was merged before the click, and nothing is
-#      chosen until the person chooses;
+#      with its choice in a long note: the added lines are marked and said,
+#      unchanged lines are folded and Show All unfolds them; nothing was
+#      merged before the click, and nothing is chosen until the person
+#      chooses;
 #  21. the same in Polish: the line and the message of a save;
 #  22. the bridge's log has no commit message.
 #
@@ -202,6 +204,18 @@ trap cleanup EXIT
 g "$test_dir" init -q --bare -b main "$remote"
 mkdir -p "$ws"
 cp -R "$fixture/." "$ws/"
+# The note is made long above its first paragraph, so that a change in it is
+# below what a box of the merge sheet shows without folding.
+{
+  sed -n '1,2p' "$fixture/$note"
+  i=1
+  while [ $i -le 30 ]; do
+    echo "- Tape $i goes to the safe on the first working day of the month."
+    i=$((i + 1))
+  done
+  echo
+  sed -n '3,$p' "$fixture/$note"
+} >"$ws/$note"
 printf '# Linking\n\nSee [the router](router01.md).\n' >"$ws/spaces/lab/notes/linking.md"
 g "$ws" init -q -b main
 g "$ws" add -A
@@ -456,6 +470,8 @@ wait_log "$n" "git merge preview"
 merge_state | grep -qF 'view=plan' || fail "the sheet did not come back: $(merge_state)"
 choice="$(merge_state | sed -n 's/.*choices=\["\([0-9]*\):.*/\1/p')"
 [ -n "$choice" ] || fail "no choice id: $(merge_state)"
+# One number changed in a long line of a long note.
+"$ui" snapshot git-merge-word >/dev/null
 n=$(lines)
 post git-merge-pick "$choice" theirs >/dev/null
 wait_log "$n" "git merge preview .*canFinish=true"
@@ -959,6 +975,8 @@ n=$(lines)
 wait_log "$n" "git auto commit"
 g "$other" pull -q --no-rebase origin main
 printf '\nTheirs, on the same note.\n' >>"$other/$note"
+# Theirs also changes a word in the middle of the long note.
+sed -i '' 's/8 weekly/6 weekly/' "$other/$note"
 g "$other" commit -q -am "Theirs again"
 g "$other" push -q origin HEAD:main
 n=$(lines)
@@ -981,6 +999,19 @@ post git-merge-state | grep -qF 'open=1' || fail "the choice is missing or made 
 "$ui" snapshot "git-merge-$lang-$appearance-choice" >/dev/null
 choice="$(post git-merge-state | sed -n 's/.*choices=\["\([0-9]*\):.*/\1/p')"
 [ -n "$choice" ] || fail "no choice id"
+merge_tree="$("$ui" ax tree 60)"
+printf '%s\n' "$merge_tree" | grep -qF "$(t 'Added: %@' 'Ours, saved again.')" || fail "the line added here is not said"
+printf '%s\n' "$merge_tree" | grep -qF "$(t 'Added: %@' 'Theirs, on the same note.')" || fail "the line added by others is not said"
+printf '%s\n' "$merge_tree" | grep -qF "Tape 1 goes" && fail "the unchanged lines are not folded"
+n=$(lines)
+"$ui" ax press "git.merge.showAll.$choice" >/dev/null
+wait_log "$n" "git merge show all $choice true"
+sleep 0.5
+"$ui" snapshot "git-merge-$lang-$appearance-all" >/dev/null
+"$ui" ax tree 60 | grep -qF "$(t 'Show Less')" || fail "Show All has no way back"
+n=$(lines)
+"$ui" ax press "git.merge.showAll.$choice" >/dev/null
+wait_log "$n" "git merge show all $choice false"
 n=$(lines)
 post git-merge-pick "$choice" mine >/dev/null
 wait_log "$n" "git merge preview .*canFinish=true"

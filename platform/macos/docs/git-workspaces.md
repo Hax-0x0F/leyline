@@ -170,6 +170,14 @@ The one call outside that queue is the fetch of the fetch by itself.
   is out of date, the sheet reads it again, says so, and keeps the choices
   whose places read as before. **Stop Combining…** asks first and runs
   `git merge --abort`.
+- **What differs** in a choice is compared with Before, line by line
+  (`LeylineKit/VersionDiff.swift`). In Yours and From others a removed line
+  has "−" and an added one "+"; in a line changed in place the words that
+  differ are struck through or underlined. VoiceOver says "Added:" or
+  "Removed:" and names the changed words. Long unchanged runs of lines and
+  of words are folded, each box starts at its first change, and **Show All**
+  unfolds all three. A removed side says "Removed". A text that differs only
+  in its line endings says so.
 - **Files that are not Leyline's** keep the side by side view, in the same
   sheet (**Choose by Hand…**): each with the three versions and the text,
   which starts with git's markers. **Keep Yours**, **Keep From Others** and
@@ -186,6 +194,12 @@ The one call outside that queue is the fetch of the fetch by itself.
 
 ### Limits
 
+- **With no Before** (both sides added the place) the merge sheet has
+  nothing to compare with: it marks nothing and folds nothing, so two long
+  texts that differ far down need scrolling.
+- **A large place** (the changed middles of the two texts have more than
+  4 million pairs of lines) is shown as all removed and all added.
+- **Text is selected one line at a time** in the three boxes of a choice.
 - **No readable difference per file** on the commit sheet, which ADR 0025,
   section 4 asks for: the core's API has no call that gives it, so the sheet
   lists each file with its kind of change only.
@@ -244,6 +258,10 @@ From the local copy of the HIG (release 2026-09-27, Apple's pages of
   be used is dimmed, with the reason in its tooltip.
 - *Accessibility:* every control has a label; a part's buttons name the
   part and the side; warnings are text, never only colour.
+- *Color:* "Avoid relying solely on color": an added or removed line has a
+  sign and a spoken word, and changed words are underlined or struck through.
+- *Disclosure controls:* folded lines are behind one button per choice,
+  labelled Show All or Show Less, next to what it unfolds.
 
 ### Debug and tests
 
@@ -264,7 +282,9 @@ pauses of the fetch by itself with stand-ins for git, the order of the
 line's states, the messages and the catalogue. `Tests/LeylineTests/MergeSheetTests.swift` covers the merge sheet's states
 (nothing to choose, a choice, choices that do not fit, a failing check, an
 out-of-date plan, a file that is not Leyline's) and
-`Tests/LeylineKitTests/MergeSheetStateTests.swift` its model.
+`Tests/LeylineKitTests/MergeSheetStateTests.swift` its model;
+`Tests/LeylineKitTests/VersionDiffTests.swift` covers what a choice marks and
+folds.
 `Tests/LeylineKitTests/GitRulesTests.swift` covers conflict
 markers, shown URLs, the first line and the mark for git's rename.
 
@@ -296,6 +316,7 @@ commit message; `git-merge-side` writes a version's text. Identifiers:
 `git.notPulled`, `git.progress`, `git.cancel`, `git.notice`, `git.fetch`,
 `git.pull`, `git.commit`, `git.push`, `git.commit.*`, `git.push.*`,
 `git.merge.window`, `git.merge.*` (`finish`, `abort`, `later`, `choice.<id>`,
+`before.<id>`, `mine.<id>`, `theirs.<id>`, `showAll.<id>`,
 `combined`, `result`, `problems`, `unfit`, `byHand`, `back`, `files`,
 `text`, `save`) and `settings.git.*`.
 

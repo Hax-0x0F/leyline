@@ -19,6 +19,11 @@ import Testing
         let dir = parent()
         defer { try? FileManager.default.removeItem(at: dir) }
         let paths = GitPaths(git: try GitLab.gitOnPath(), ssh: "/usr/bin/ssh", knownHosts: dir.appendingPathComponent("known_hosts").path)
+        #expect(!FirstDeviceInput(name: "router01", address: " ", connect: .ssh).isComplete)
+        #expect(!FirstDeviceInput(name: " ", address: "192.0.2.1", connect: .ssh).isComplete)
+        #expect(FirstDeviceInput(name: "router01", address: "", connect: nil).isComplete)
+        #expect(FirstDeviceInput(name: "router01", address: "192.0.2.1", connect: .ssh).isComplete)
+
         let device = FirstDeviceInput(name: "router01", address: "192.0.2.1", connect: .web)
         let made = try FirstDevice.make(parent: dir, name: "My Devices", space: "Main", device: device, paths: paths).get()
 

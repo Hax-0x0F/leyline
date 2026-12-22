@@ -63,6 +63,10 @@ struct FirstDeviceInput: Equatable, Sendable {
 
     var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// Whether Add can be used: a name, and an address when the person
+    /// says how they connect, or the device would get no way to connect.
+    var isComplete: Bool { !trimmedName.isEmpty && (connect == nil || FormText.optional(address) != nil) }
+
     /// The resource's form, as the standard form would make it: a device
     /// with one access entry when it has an address and a way to connect.
     var form: ResourceForm {
@@ -263,6 +267,8 @@ final class FirstDeviceSheet: NSObject, NSTextFieldDelegate {
         add.keyEquivalent = "\r"
         add.isEnabled = false
         add.setAccessibilityIdentifier("firstDevice.add")
+        connect.target = self
+        connect.action = #selector(connectChanged(_:))
         let buttons = NSStackView(views: [NSView(), cancel, add])
         buttons.setHuggingPriority(.defaultLow, for: .horizontal)
 
@@ -288,11 +294,13 @@ final class FirstDeviceSheet: NSObject, NSTextFieldDelegate {
 
     func controlTextDidChange(_ notification: Notification) { changed() }
 
-    /// Add is dimmed until the device has a name (HIG, Sheets).
-    func changed() { add.isEnabled = !input.trimmedName.isEmpty }
+    /// Add is dimmed until the form is complete (HIG, Sheets).
+    func changed() { add.isEnabled = input.isComplete }
+
+    @objc private func connectChanged(_ sender: Any?) { changed() }
 
     @objc private func confirm(_ sender: Any?) {
-        guard !input.trimmedName.isEmpty else { return }
+        guard input.isComplete else { return }
         end(input)
     }
 

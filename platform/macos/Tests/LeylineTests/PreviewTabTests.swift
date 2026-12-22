@@ -169,10 +169,6 @@ extension NoteEditingTests {
         return (dir, workspace)
     }
 
-    private func wait(until done: () -> Bool) async throws {
-        for _ in 0 ..< 200 where !done() { try await Task.sleep(for: .milliseconds(10)) }
-    }
-
     @Test func closingATabWithAFormRemovesItsSheet() async throws {
         _ = NSApplication.shared
         let main = MainWindowController()
@@ -189,14 +185,21 @@ extension NoteEditingTests {
         let file = "spaces/lab/resources/switch01.yml"
         for changed in [false, true] {
             #expect(main.show(.resource(workspace: workspace.id, file: file)))
+            let tab = try #require(main.selected)
             let form = try #require(main.selectedObject)
             #expect(await form.beginEditing())
             if changed { form.model?.address = "192.0.2.12" }
-            #expect(main.window?.attachedSheet != nil)
-            main.closeTab(nil)
-            try await wait { main.tabs.isEmpty && main.window?.attachedSheet == nil }
+            // The sheet's own state, not the window's `attachedSheet`: a
+            // window that nothing showed may not report one.
+            let sheet = try #require(form.sheet)
+            #expect(sheet.isShown)
+            // Command-W in two steps that can be awaited: the question about
+            // unsaved changes, which leaves the sheet, then the close.
+            #expect(await form.mayClose())
+            #expect(sheet.isShown)
+            main.close(tab)
             #expect(main.tabs.isEmpty)
-            #expect(main.window?.attachedSheet == nil, "changed=\(changed)")
+            #expect(!sheet.isShown, "changed=\(changed)")
         }
     }
 
@@ -213,9 +216,10 @@ extension NoteEditingTests {
         Alerts.answer = { _ in 2 }
         defer { Alerts.answer = nil }
         await main.createLocation(space: "lab", in: workspace)
-        #expect(main.window?.attachedSheet != nil)
+        let sheet = try #require(main.newForms.first?.sheet)
+        #expect(sheet.isShown)
         #expect(await main.closeNow(workspace: workspace))
-        #expect(main.window?.attachedSheet == nil)
+        #expect(!sheet.isShown)
         #expect(main.newForms.isEmpty)
     }
 }

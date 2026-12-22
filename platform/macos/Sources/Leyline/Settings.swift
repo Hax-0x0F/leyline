@@ -1022,8 +1022,7 @@ enum SettingsWindowSize {
     /// points of title bar and toolbar above them. The top edge stays where
     /// it is. The window is never higher than `screen`, where the pane
     /// scrolls, and never reaches below it. A screen with no room below the
-    /// chrome, as a session without a display reports, limits nothing: the
-    /// window would otherwise shrink to nothing.
+    /// chrome limits nothing: the window would otherwise shrink to nothing.
     static func frame(_ frame: NSRect, content: CGFloat, chrome: CGFloat, screen: NSRect) -> NSRect {
         let wanted = (content + chrome).rounded(.up)
         guard screen.height > chrome else {
@@ -1071,7 +1070,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     let model = SettingsModel()
     private let tabs = SettingsTabs()
     /// The height of each pane's content, as last laid out.
-    private var contentHeights: [SettingsPane: CGFloat] = [:]
+    private(set) var contentHeights: [SettingsPane: CGFloat] = [:]
     private let heights = PaneHeights()
     /// The room the window may take. A test gives its own, so it does not
     /// depend on the screen of the machine it runs on.

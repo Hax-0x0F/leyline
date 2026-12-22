@@ -51,10 +51,15 @@ passed. A test makes no file panel. It reads the values that the app applies to
 the panel (`PublicKeyPanel.Setup`).
 
 The later run failed one test, of the settings window, with every pane 0 pt
-high. The window is never higher than its screen, and an empty screen frame
-gives the same failure on a Mac with a display; that the runner reports such a
-frame is a hypothesis. A test does not use the machine's screen: it gives
-`SettingsWindowController.visibleScreen` the frame it wants.
+high. It failed the same way in run 51115346701, where the test gave the
+window's own sizing a screen of its choice, so the height is lost in AppKit.
+The likely cause is that the test ordered the window on screen, AppKit then
+held it to the runner's screen (`constrainFrameRect`), and that screen has no
+room. This is a hypothesis until a run there passes. A local simulation agrees:
+when `constrainFrameRect` returns no height, an ordered window ends 0 pt high,
+and a window that is never ordered is not constrained. So a test of a window's
+size does not order it on screen. It forces layout with `layoutIfNeeded`, and
+its failure message names the window's frame and the machine's screens.
 
 ## RouterOS CHR
 

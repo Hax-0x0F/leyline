@@ -56,6 +56,77 @@ public enum Markdown {
         return MarkdownDocument(blocks: blocks, truncated: limiter.truncated, columnsCut: limiter.columnsCut)
     }
 
+    /// The text without its HTML comments, for the reading view; the file
+    /// and the editor keep them. A comment in code, fenced, indented or
+    /// inline, is text, and so is a `<!--` that nothing closes.
+    public static func removingComments(_ text: String) -> String {
+        guard text.contains("<!--") else { return text }
+        var out: [String] = []
+        var open: Fence?
+        var inComment = false
+        var codeBefore = true
+        let lines = text.components(separatedBy: "\n")
+        // The last line that closes a comment: an opening after it stays.
+        let lastClose = lines.lastIndex { $0.contains("-->") } ?? -1
+        for (n, line) in lines.enumerated() {
+            if !inComment {
+                if let fence = open {
+                    if let close = Self.fence(Substring(line)), close.marker == fence.marker, close.length >= fence.length, close.info.isEmpty {
+                        open = nil
+                    }
+                    out.append(line)
+                    continue
+                }
+                if let fence = Self.fence(Substring(line)) {
+                    open = fence
+                    out.append(line)
+                    continue
+                }
+                if codeBefore, indent(Substring(line)) >= 4 {
+                    out.append(line)
+                    continue
+                }
+            }
+            var kept = ""
+            var rest = Substring(line)
+            while !rest.isEmpty {
+                if inComment {
+                    guard let end = rest.range(of: "-->") else { break }
+                    rest = rest[end.upperBound...]
+                    inComment = false
+                } else if rest.first == "`" {
+                    // A code span runs to the next run of as many backticks.
+                    let run = rest.prefix { $0 == "`" }
+                    var after = rest.dropFirst(run.count)
+                    var span = String(run)
+                    var found = false
+                    while let next = after.firstIndex(of: "`") {
+                        let other = after[next...].prefix { $0 == "`" }
+                        span += after[..<next] + other
+                        after = after[next...].dropFirst(other.count)
+                        if other.count == run.count { found = true; break }
+                    }
+                    if found {
+                        kept += span
+                        rest = after
+                    } else {
+                        kept += run
+                        rest = rest.dropFirst(run.count)
+                    }
+                } else if rest.hasPrefix("<!--"), rest.dropFirst(2).range(of: "-->") != nil || n < lastClose {
+                    inComment = true
+                    rest = rest.dropFirst(2)
+                } else {
+                    kept.append(rest.removeFirst())
+                }
+            }
+            codeBefore = isBlank(Substring(line))
+            // A line that held only a comment leaves a blank line.
+            out.append(isBlank(Substring(kept)) ? "" : kept)
+        }
+        return out.joined(separator: "\n")
+    }
+
     /// The most columns of a table that are shown. Each column is a tab stop
     /// in the reading view, and a paragraph with very many tab stops takes
     /// TextKit minutes to lay out.

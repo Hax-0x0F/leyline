@@ -1925,6 +1925,22 @@
         }
       }
     },
+    "MAC address": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MAC address"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres MAC"
+          }
+        }
+      }
+    },
     "MAC addresses": {
       "localizations": {
         "en": {

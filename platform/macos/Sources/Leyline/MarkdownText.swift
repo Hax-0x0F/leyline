@@ -55,10 +55,6 @@ enum MarkdownText {
         return NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(traits), size: font.pointSize) ?? font
     }
 
-    /// Cell text longer than this is measured by its start only: a column is
-    /// at most 260 points wide anyway.
-    static let measuredCellLength = 80
-
     static func paragraph(indent: CGFloat, first: CGFloat? = nil, before: CGFloat = 0, after: CGFloat = 8, tabs: [CGFloat] = []) -> NSParagraphStyle {
         let p = NSMutableParagraphStyle()
         p.headIndent = indent
@@ -168,27 +164,35 @@ enum MarkdownText {
                     }
                 }
             case let .table(header, rows):
+                // A text table, so that a long cell wraps inside its own
+                // column (issue #111).
                 let bold = styled(body, bold: true)
-                var widths = Array(repeating: CGFloat(0), count: header.count)
-                for row in [header] + rows {
-                    for (c, cell) in row.enumerated() where c < widths.count {
-                        let w = (String(cell.prefix(measuredCellLength)) as NSString).size(withAttributes: [.font: bold]).width
-                        widths[c] = max(widths[c], min(w, 260))
-                    }
-                }
-                var stops: [CGFloat] = []
-                var x = indent
-                for w in widths.dropLast() {
-                    x += w + 20
-                    stops.append(x)
-                }
-                let p = paragraph(indent: indent, after: 4, tabs: stops)
-                for (r, row) in ([header] + rows).enumerated() {
-                    for (c, cell) in row.enumerated() {
-                        if c > 0 { out.append(plain("\t", font: body, paragraph: p)) }
+                let table = NSTextTable()
+                table.numberOfColumns = header.count
+                table.layoutAlgorithm = .automaticLayoutAlgorithm
+                table.collapsesBorders = true
+                table.hidesEmptyCells = false
+                let all = [header] + rows
+                for (r, row) in all.enumerated() {
+                    for c in 0..<header.count {
+                        let block = NSTextTableBlock(table: table, startingRow: r, rowSpan: 1, startingColumn: c, columnSpan: 1)
+                        block.setWidth(c == 0 ? 0 : 10, type: .absoluteValueType, for: .padding, edge: .minX)
+                        block.setWidth(10, type: .absoluteValueType, for: .padding, edge: .maxX)
+                        block.setWidth(3, type: .absoluteValueType, for: .padding, edge: .minY)
+                        block.setWidth(3, type: .absoluteValueType, for: .padding, edge: .maxY)
+                        if r < all.count - 1 {
+                            block.setWidth(1, type: .absoluteValueType, for: .border, edge: .maxY)
+                            block.setBorderColor(.separatorColor, for: .maxY)
+                        }
+                        let p = NSMutableParagraphStyle()
+                        p.textBlocks = [block]
+                        p.headIndent = indent
+                        p.firstLineHeadIndent = indent
+                        p.paragraphSpacing = r == all.count - 1 ? 8 : 0
+                        let cell = c < row.count ? row[c] : ""
                         out.append(inline(cell, font: r == 0 ? bold : body, color: color, paragraph: p, linked: linked))
+                        out.append(plain("\n", font: body, paragraph: p))
                     }
-                    out.append(plain("\n", font: body, paragraph: p))
                 }
             case .rule:
                 out.append(rule(paragraph: paragraph(indent: indent)))
@@ -204,7 +208,8 @@ enum MarkdownText {
         let out = NSMutableAttributedString()
         let small = NSFont.preferredFont(forTextStyle: .caption1)
         let mono = NSFont.monospacedSystemFont(ofSize: small.pointSize, weight: .regular)
-        let parsed = Markdown.parse(linked?.text ?? document.markdown, maxBlocks: maxBlocks)
+        // Comments are for whoever edits the file (issue #111).
+        let parsed = Markdown.parse(Markdown.removingComments(linked?.text ?? document.markdown), maxBlocks: maxBlocks)
         // The title first, then the metadata, in a note and in a procedure
         // alike (issue #107).
         var rest = parsed.blocks

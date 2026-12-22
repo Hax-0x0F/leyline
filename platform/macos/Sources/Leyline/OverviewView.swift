@@ -59,7 +59,7 @@ struct OverviewView: View {
                         let links = actions.noteLinks(front.reference.path)
                         let linked = links.isEmpty ? nil : LinkedMarkdown(source: markdown, links: links)
                         var page = await Task.detached(priority: .userInitiated) {
-                            Markdown.parse(linked?.text ?? markdown, maxBlocks: MarkdownView.maxBlocks)
+                            Markdown.parse(Markdown.removingComments(linked?.text ?? markdown), maxBlocks: MarkdownView.maxBlocks)
                         }.value
                         // The page's title is above; a note that starts with
                         // the same one would show it twice.

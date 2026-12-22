@@ -315,7 +315,7 @@ struct ResourceView: View {
                 if let model = f.model { FieldRow(label: L("Model"), value: D(model)) }
                 if let serial = f.serial { FieldRow(label: L("Serial number"), value: D(serial)) }
                 if let colour = f.effectiveColour { FieldRow(label: LO("Colour"), value: colour.name) }
-                if !f.macs.isEmpty { FieldRow(label: L("MAC addresses"), value: f.macs.map(D).joined(separator: ", ")) }
+                if !f.macs.isEmpty { FieldRow(label: f.macs.count == 1 ? L("MAC address") : L("MAC addresses"), value: f.macs.map(D).joined(separator: ", ")) }
                 if let verified = f.verified { FieldRow(label: L("Confirmed"), value: Format.date(verified)) }
                 if !f.tags.isEmpty { FieldRow(label: L("Tags"), value: f.tags.map(D).joined(separator: ", ")) }
             }

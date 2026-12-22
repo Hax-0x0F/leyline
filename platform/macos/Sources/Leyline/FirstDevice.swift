@@ -94,27 +94,66 @@ struct FirstDeviceWorkspace: Sendable {
     var space: String?
     /// The device's file, when it was saved.
     var device: String?
-    /// Why a step did not work, in words; the workspace is there all the
-    /// same, up to that step.
-    var problem: String?
+    /// Why a step did not work; the workspace is there all the same, up to
+    /// that step.
+    var problem: FirstDevice.Problem?
 }
 
 enum FirstDevice {
-    /// Why nothing was made at all.
-    struct Failure: Error, Sendable { let message: String }
+    /// Why a step of the making did not work, as the core typed it. The main
+    /// thread turns it into words (`words`): the person never reads the name
+    /// of a Swift case.
+    enum Problem: Error, Sendable {
+        /// The new folder or its `leyline.yml`.
+        case workspace(ObjectWriteError, folder: String)
+        /// `git init`.
+        case repository(NewRepoFailure)
+        /// The workspace did not read back.
+        case open(OpenError)
+        /// The space or the device.
+        case object(ObjectWriteError)
+        case other(String)
+
+        @MainActor var words: String {
+            switch self {
+            case let .workspace(error, folder):
+                return NewWorkspace.CreateFailure(error: error, folder: folder, newFolder: true).message
+            case let .repository(failure):
+                return WorkspaceCreation.text(failure)
+            case let .open(error):
+                return WorkspaceStore.describe(error)
+            case let .object(error):
+                switch error {
+                case .SuspectedSecrets, .SuspectedSecretsInText:
+                    // Never the text that was found.
+                    return LWS("A field looks like it holds a secret. Check it in the form and save there.")
+                case let .Invalid(problems):
+                    if let first = problems.first { return first.displayText }
+                default:
+                    let reason = ObjectText.reason(error)
+                    if !reason.isEmpty { return reason }
+                }
+                return LWS("The file could not be saved.")
+            case let .other(message):
+                return SafeText.line(message)
+            }
+        }
+    }
 
     /// A git repository without a remote in a new folder `name` of `parent`,
     /// with a space `space` and the device in it (ADR 0033, section 9;
     /// ADR 0030, section 2). Worker-only: it writes files and runs git.
     nonisolated static func make(parent: URL, name: String, space: String, device: FirstDeviceInput,
-                                 paths: GitPaths) -> Result<FirstDeviceWorkspace, Failure> {
+                                 paths: GitPaths) -> Result<FirstDeviceWorkspace, Problem> {
+        let folderName = LeylineFolder.freeName(name, in: parent)
         let created: CreatedWorkspace
         do {
             try LeylineFolder.make(parent)
-            let folderName = LeylineFolder.freeName(name, in: parent)
             created = try createWorkspace(path: parent.standardizedFileURL.path, newFolder: folderName, name: name, limits: defaultLimits())
+        } catch let error as ObjectWriteError {
+            return .failure(.workspace(error, folder: folderName))
         } catch {
-            return .failure(Failure(message: describe(error)))
+            return .failure(.other(error.localizedDescription))
         }
         var made = FirstDeviceWorkspace(folder: URL(fileURLWithPath: created.path, isDirectory: true), paths: ["leyline.yml"])
         do {
@@ -132,22 +171,16 @@ enum FirstDevice {
                                                                     acceptSuspectedSecrets: false)
             made.paths.append(savedDevice.path)
             made.device = savedDevice.path
+        } catch let failure as NewRepoFailure {
+            made.problem = .repository(failure)
+        } catch let error as OpenError {
+            made.problem = .open(error)
+        } catch let error as ObjectWriteError {
+            made.problem = .object(error)
         } catch {
-            made.problem = describe(error)
+            made.problem = .other(error.localizedDescription)
         }
         return .success(made)
-    }
-
-    nonisolated private static func describe(_ error: Error) -> String {
-        switch error {
-        case let failure as ObjectWriteError:
-            // The words are made on the main thread.
-            return String(describing: failure)
-        case let failure as NewRepoFailure:
-            return String(describing: failure)
-        default:
-            return error.localizedDescription
-        }
     }
 }
 
@@ -295,7 +328,7 @@ extension AppDelegate {
         case let .success(value): made = value
         case let .failure(failure):
             DebugBridge.log("first device not made")
-            await WorkspaceCreation.tell(L("The workspace was not created"), failure.message, in: window)
+            await WorkspaceCreation.tell(L("The workspace was not created"), failure.words, in: window)
             return
         }
         DebugBridge.log("first device made path=\(made.folder.path.debugDescription) files=\(made.paths) problem=\(made.problem != nil)")
@@ -310,9 +343,10 @@ extension AppDelegate {
         if let file = made.device, workspace.resourceNode(file) != nil {
             main.show(.resource(workspace: workspace.id, file: file))
         } else if let problem = made.problem {
+            DebugBridge.log("first device problem shown")
             // The standard form, with what was typed: it shows each problem
             // at its field, and asks about a suspected secret.
-            await WorkspaceCreation.tell(LWS("The device was not saved"), problem, in: window)
+            await WorkspaceCreation.tell(LWS("The device was not saved"), problem.words, in: window)
             if let folder = made.space {
                 main.openNewDevice(device.form, space: folder, in: workspace)
             }

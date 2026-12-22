@@ -1952,6 +1952,38 @@
           }
         }
       }
+    },
+    "A field looks like it holds a secret. Check it in the form and save there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A field looks like it holds a secret. Check it in the form and save there."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Któreś pole wygląda na zawierające sekret. Sprawdź je w formularzu i zapisz tam."
+          }
+        }
+      }
+    },
+    "The file could not be saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file could not be saved."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się zapisać pliku."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

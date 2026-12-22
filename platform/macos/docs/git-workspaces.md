@@ -186,7 +186,9 @@ The one call outside that queue is the fetch of the fetch by itself.
   unfolds all three. A removed side says "Removed". A text that differs only
   in its line endings says so.
 - **While it waits,** a note and a resource's, space's or location's view say
-  that nothing is saved until then, with **Combine…**.
+  that nothing is saved until then, with **Combine…**. The conflict is not
+  counted as an error in the toolbar, the sidebar or the check report;
+  anything else that is wrong still is ([core](../../../core/docs/writing-notes.md#git-operations-and-conflict-markers)).
 - **Files that are not Leyline's** keep the side by side view, in the same
   sheet (**Choose by Hand…**): each with the three versions and the text,
   which starts with git's markers. **Keep Yours**, **Keep From Others** and

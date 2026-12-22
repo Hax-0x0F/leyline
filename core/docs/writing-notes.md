@@ -147,6 +147,16 @@ merge sheet, which writes through `GitWorkspace::save_resolution`, the only
 write allowed during a merge ([Git](git.md#pull-and-conflicts)), or with git
 or another editor, then saves in Leyline.
 
+**What a waiting merge counts.** A file that holds markers is read as broken,
+which would count the conflict as an error of the workspace. During a merge,
+`check_this_computers_side` runs the check a second time with each such file
+read with this computer's side only. The app's counts, space overview and
+check report come from it, so a real error still counts, also in a conflicted
+file. The conflicted resource's page still says why its file cannot be read.
+Two limits: an error only in the other side shows once the merge is finished,
+and markers that were committed before the merge are not counted while it
+waits. `check`, the CLI and `finish_merge` are unchanged.
+
 ### Drafts
 
 While a note is edited, a shell keeps its unsaved text as a **draft** at

@@ -71,7 +71,7 @@ pub use binding::{
 pub use diagnostic::{Code, Diagnostic, Position, Related, Severity, readable_path};
 pub use draft::{Draft, DraftError, Drafts, MAX_DRAFT_TEXT, WorkspaceDrafts};
 pub use emergency::{EmergencyMemory, EmergencyUse, Observed, OpenError, Opened, open_for_logins};
-pub use git::{GitOperation, conflict_markers};
+pub use git::{GitOperation, check_this_computers_side, conflict_markers};
 #[cfg(feature = "git")]
 pub use git_ops::{
     ChangeKind, CloneProblem, CloneRefusal, Cloned, ConflictFile, ConflictSide,

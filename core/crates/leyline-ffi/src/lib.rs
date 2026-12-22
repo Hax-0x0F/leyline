@@ -133,7 +133,7 @@ impl OpenWorkspace {
     #[must_use]
     pub fn new(path: String, workspace: leyline_core::Workspace) -> Self {
         OpenWorkspace {
-            view: view::View::new(path, workspace, false),
+            view: view::View::new(path, workspace, false, None),
             folder: None,
             file: None,
             limits: Limits::default(),
@@ -160,8 +160,10 @@ impl OpenWorkspace {
         limits: Limits,
     ) -> Self {
         let editable = workspace.writable(&folder).is_ok();
+        let merging = (workspace.git_operation(&folder) == Some(leyline_core::GitOperation::Merge))
+            .then(|| leyline_core::check_this_computers_side(folder.as_ref(), &limits));
         OpenWorkspace {
-            view: view::View::new(path, workspace, editable),
+            view: view::View::new(path, workspace, editable, merging),
             folder: Some(folder),
             file: None,
             limits,

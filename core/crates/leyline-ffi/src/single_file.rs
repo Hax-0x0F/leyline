@@ -902,7 +902,7 @@ impl OpenFile {
     fn wrap(self: Arc<Self>, workspace: core::Workspace) -> Arc<OpenWorkspace> {
         let editable = !self.in_store && workspace.writable_as_file().is_ok();
         Arc::new(OpenWorkspace {
-            view: view::View::new(self.path.clone(), workspace, editable),
+            view: view::View::new(self.path.clone(), workspace, editable, None),
             folder: None,
             limits: self.limits.clone(),
             file: Some(self),

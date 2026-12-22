@@ -27,6 +27,11 @@ pub(crate) struct View {
     path: String,
     workspace: Workspace,
     report: Report,
+    /// While a merge waits, the check without the conflicts themselves
+    /// ([`leyline_core::check_this_computers_side`]): the counts and the
+    /// lists of the workspace and its spaces come from it. A file's own
+    /// page still says why the file cannot be read.
+    merging: Option<Report>,
     counts: ProblemsByFile,
     /// Whether notes can be written through the folder that the adapter
     /// keeps for this workspace.
@@ -46,13 +51,19 @@ fn raw_str<'a>(file: &'a ObjectFile, field: &str) -> Option<&'a str> {
 }
 
 impl View {
-    pub(crate) fn new(path: String, workspace: Workspace, notes_editable: bool) -> Self {
+    pub(crate) fn new(
+        path: String,
+        workspace: Workspace,
+        notes_editable: bool,
+        merging: Option<Report>,
+    ) -> Self {
         let report = workspace.check();
-        let counts = report.counts_by_file();
+        let counts = merging.as_ref().unwrap_or(&report).counts_by_file();
         View {
             path,
             workspace,
             report,
+            merging,
             counts,
             notes_editable,
         }
@@ -104,8 +115,13 @@ impl View {
         }
     }
 
+    /// The check that the workspace is judged by.
+    fn counted(&self) -> &Report {
+        self.merging.as_ref().unwrap_or(&self.report)
+    }
+
     pub(crate) fn report(&self) -> CheckReport {
-        convert::report(&self.report)
+        convert::report(self.counted())
     }
 
     // --- Tree ------------------------------------------------------------
@@ -457,7 +473,7 @@ impl View {
 
         let problems = match narrowed {
             Some(l) => self
-                .report
+                .counted()
                 .problems
                 .iter()
                 .filter(|p| {
@@ -468,7 +484,7 @@ impl View {
                 .map(convert::problem)
                 .collect(),
             None => self
-                .report
+                .counted()
                 .problems_in_space(folder)
                 .map(convert::problem)
                 .collect(),

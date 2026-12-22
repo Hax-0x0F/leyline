@@ -112,9 +112,9 @@ are. `test` refuses to run in `routes` mode, which has its own test command.
 7. A frame with a unique marker, sent on one QEMU link, appears on that link but not on the other. Step 3 uses echo requests of a random size from each router, counted on both sites' bridges in the guest.
 
 **Test before relying on A:** Alpine's kernel has WireGuard, TUN, network
-namespaces and nftables; two UDP-linked network cards work in one Podman
-namespace; the checks above pass; the router log shows the gateway's address;
-and an interrupted run leaves nothing on the host. A compromised QEMU process
+namespaces and nftables. Two UDP-linked network cards work in one Podman
+namespace. The checks above pass. The router log shows the gateway's address.
+An interrupted run leaves nothing on the host. A compromised QEMU process
 could send frames to the other site's loopback ports. **The checks do not cover
 that risk.**
 

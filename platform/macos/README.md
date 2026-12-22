@@ -4,7 +4,7 @@ The first slices of Leyline's macOS shell. It opens a workspace folder through
 the Rust core, lets you browse it, edit its notes, and open a resource's SSH
 access entry in a terminal tab and its web access entry in a web tab. **The
 only thing it writes in a workspace is a note,** through the core, and it
-moves notes to the Trash; outside the workspace it keeps drafts of notes, its
+moves notes to the Trash. Outside the workspace it keeps drafts of notes, its
 own SSH known_hosts, the certificate keys that a person confirmed, each
 resource's website data and, in the Keychain, each person's local state for
 logins (no secret values). SSH and SFTP log in with a login from a vault
@@ -71,7 +71,7 @@ Keychain and Local Network. CI keeps the ad hoc signature.
 - **Sidebar:** each workspace is a section, with its spaces, locations and
   resources, each under its [parent](docs/editing-objects.md#parents-and-links).
   The filter (⌥⌘F) narrows it by name, address, platform, category or id. A
-  symbol with a VoiceOver label shows problems; the details say them in words.
+  symbol with a VoiceOver label shows problems, and the details say them in words.
 - **Overview:** selecting a space shows its name, description, front page
   (`notes/README.md`) as Markdown, notes, procedures, warnings from the check
   and recent events. A location narrows it to that location's resources.
@@ -87,7 +87,7 @@ Keychain and Local Network. CI keeps the ad hoc signature.
   selectable AppKit text view with a line length of about 70 characters, and
   the procedure's effect, owner and resources. The text is built off the main
   thread. At most 5,000 parts (blocks and list items) are shown, so a note at
-  the core's 1 MiB limit opens in about half a second; a longer note says that
+  the core's 1 MiB limit opens in about half a second, and a longer note says that
   it is cut. The front page in an overview shows its first 80 parts, with
   **Read All**.
 - **Links in notes** ([editing notes](docs/editing-notes.md#links-in-notes)):
@@ -115,7 +115,7 @@ Keychain and Local Network. CI keeps the ad hoc signature.
   Check problems: [Problems.xcstrings](Sources/Leyline/Resources/Problems.xcstrings), keyed by the core's text ids.
 
 A resource's details, an overview and a document that a click opens share
-one **preview tab** (title in italics), which the next one replaces; typing or
+one **preview tab** (title in italics), which the next one replaces. Typing or
 a double click keeps a document ([ADR 0033](../../docs/adr/0033-main-window-layout-and-look.md#2-tabs-one-preview-tab-and-tabs-that-stay-for-sessions-and-documents)).
 Sessions have tabs of their own, restored at launch without connecting. Only
 the focused window's selected tab has the accent colour.
@@ -132,7 +132,7 @@ the end when there is none) and **Move Focus to Previous Tab Group** and **Next
 Tab Group** (⌥⌘[ and ⌥⌘]). Xcode's focus key, ⌥⌘`, is the system's Focus window
 drawer (HIG, *Keyboards*), so it is not used. A tab's context menu has the move
 commands too. A group that loses its last tab closes. Only the group with focus
-shows the accent colour; a click in a group, or the keyboard moving into it,
+shows the accent colour. A click in a group, or the keyboard moving into it,
 gives it focus, and the tree follows its selected tab. Show Next and Previous
 Tab move within the focused group. Opening something that already has a tab goes
 to that tab in whichever group it is. VoiceOver reads each group as "Tab Group 2
@@ -147,7 +147,7 @@ connector sessions, routes, editing other objects, filling web logins over plain
 HTTP, Claude, git operations and `.leyline` workspaces, the right panel, favourites, tab groups
 above and below each other, and the reading layout. Their menu items are not shown.
 Reference-style links and links in procedures are not clickable, and Insert Link has no shortcut
-(⌘K is Open Quickly). A workspace is read once when it opens, and again after a save; reopen it
+(⌘K is Open Quickly). A workspace is read once when it opens, and again after a save. Reopen it
 to see other changes on disk.
 
 ## Layout

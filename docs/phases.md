@@ -16,7 +16,7 @@ The definition of each phase and the order in which work depends on prototypes. 
 
 Manual work comes first. Each shell is useful without Claude. Prototypes that
 affect the core are still done before the code that depends on them. Decided
-on 2026-12-05: phases 3 to 5 are built in the macOS shell first; the GNOME and
+on 2026-12-05: phases 3 to 5 are built in the macOS shell first, and the GNOME and
 KDE shells come last, before the first stable release ([roadmap](roadmap.md#releases)).
 
 The manual MVP is phase 3 and the Claude MVP is phase 5. Phase 4 cannot start
@@ -42,6 +42,6 @@ A dated copy of the status that the roadmap used to carry. The tracker and the c
 Status as of 2026-12-02:
 
 - **Phase 0.** ADRs 0001-0004 and 0013-0021 are accepted. ADRs 0005-0012 are proposals that list what they wait for, and 0005 also waits for decisions on its open findings. Parts of 0015-0017 stay off until prototypes 12-14 pass.
-- **No prototype has passed as a whole.** [Prototype 5](../prototypes/05-kdbx/README.md) tested KDBX, `bw` isolation and the choice of logins on macOS, enough to accept [ADR 0004](adr/0004-secrets.md). Its `sudo` shortcut stays off, no way of adding KeePassXC entries has passed, and KeeShare is not tested. The [CHR lab](../labs/chr/README.md) ran steps 1 to 6 of [prototype 3](../prototypes/03-same-address/README.md) on Linux, without R10 and part of R12; macOS is not started. [Prototype 16](../prototypes/16-terminal/README.md): libghostty-vt is chosen on macOS, its manual tests are open. The [test kit for prototype 1](../prototypes/01-claude-session/README.md) ran its tests 1 and 3 over SSH in the test account on 2026-12-02.
+- **No prototype has passed as a whole.** [Prototype 5](../prototypes/05-kdbx/README.md) tested KDBX, `bw` isolation and the choice of logins on macOS, enough to accept [ADR 0004](adr/0004-secrets.md). Its `sudo` shortcut stays off, no way of adding KeePassXC entries has passed, and KeeShare is not tested. The [CHR lab](../labs/chr/README.md) ran steps 1 to 6 of [prototype 3](../prototypes/03-same-address/README.md) on Linux, without R10 and part of R12, and macOS is not started. [Prototype 16](../prototypes/16-terminal/README.md): libghostty-vt is chosen on macOS, its manual tests are open. The [test kit for prototype 1](../prototypes/01-claude-session/README.md) ran its tests 1 and 3 over SSH in the test account on 2026-12-02.
 - **Core:** the [Rust core](../core/README.md), with a `leyline` command, reads, checks and searches folder and `.leyline` workspaces. It writes notes in folder workspaces, with version and secrets checks, the Trash, drafts and reported conflict copies, but not during a git operation or over conflict markers. Secret references, bindings, `leyline-sealed` and local state in the keychain are merged. Logins from vaults, routes, other writes and phase 2's git conflict test are not.
-- **Shells:** the [macOS shell](../platform/macos/README.md) opens a workspace folder through the core, with UniFFI, to browse, search and edit notes; it makes no connections. No GNOME or KDE shell yet.
+- **Shells:** the [macOS shell](../platform/macos/README.md) opens a workspace folder through the core, with UniFFI, to browse, search and edit notes. It makes no connections. No GNOME or KDE shell yet.

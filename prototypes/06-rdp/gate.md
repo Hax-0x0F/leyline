@@ -8,8 +8,8 @@ one by one. The evidence is the last automated run and the live checks in
 kit's own server, ids such as V9 or G1 are live checks against the lab.
 
 The lab is one Windows Server 2025 VM on KVM, which is the RDP server and
-RD Gateway at once, with a standard test account. The Mac is macOS 27.2.1;
-the full run had no GUI login. The helper used FreeRDP 3.34.0 from Homebrew; the app's
+RD Gateway at once, with a standard test account. The Mac is macOS 27.2.1,
+and the full run had no GUI login. The helper used FreeRDP 3.34.0 from Homebrew. The app's
 own build, FreeRDP 3.34.1, passed the automated tests
 ([fourth-slice.md](fourth-slice.md#freerdp_prefix-with-the-apps-freerdp)).
 Only the macOS shell is in this phase.
@@ -122,16 +122,16 @@ The rerun of Minimum and the outage moves to a session with the user.
 
 - `sandbox_init`: Apple marks it "No longer supported". [ADR 0026](../../docs/adr/0026-rdp-helper-confinement.md#decision) keeps it, with option C (a sandboxed executable) as the tested fallback, and names the events that trigger the switch.
 - R10: after the switch a reconnection must not bring the drive back. The helper removes the drive from FreeRDP's settings, which R10 checks in the kit only.
-- rdpsnd with the drive: Windows starts drive redirection only for a client that joined rdpsnd ([finding](../../docs/findings/rdp.md#windows-starts-drive-redirection-only-with-rdpsnd)). The helper now does so with FreeRDP's fake backend, which plays nothing; a later FreeRDP must keep that backend.
-- The stand-in for a removed drive writes into rdpdr's device list, whose layout FreeRDP does not document. A FreeRDP update can break it; R9 would then fail.
+- rdpsnd with the drive: Windows starts drive redirection only for a client that joined rdpsnd ([finding](../../docs/findings/rdp.md#windows-starts-drive-redirection-only-with-rdpsnd)). The helper now does so with FreeRDP's fake backend, which plays nothing. A later FreeRDP must keep that backend.
+- The stand-in for a removed drive writes into rdpdr's device list, whose layout FreeRDP does not document. A FreeRDP update can break it, and R9 would then fail.
 - A display stack failure ended one fresh session with the default settings through the gateway ([finding](../../docs/findings/rdp.md#windows-ended-a-fresh-session-with-a-display-stack-failure)). It was seen once.
 
 ## Recommendation on ADR 0008
 
 Every requirement that prototype 6 names for the macOS shell is met or
 waits only for lab runs. Clipboard, files and redirection (requirements 1
-and 4) pass live; the picture (requirement 2) passes except the hardware
-decoding switch, which FreeRDP does not offer on macOS; the Bad profile
+and 4) pass live. The picture (requirement 2) passes except the hardware
+decoding switch, which FreeRDP does not offer on macOS. The Bad profile
 passes, and Minimum and the outage wait for their rerun.
 
 So the RDP part of ADR 0008, FreeRDP 3 in a helper with Leyline's own

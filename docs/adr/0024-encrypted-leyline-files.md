@@ -45,7 +45,7 @@ needs a prototype before Leyline depends on it, and features marked
 64 KiB chunk, its dates, the line `age-encryption.org/v1` that says it is
 encrypted, and the number and types of recipients in the header. Recipients'
 public keys are not in the header. Entry names, their count and all content
-are hidden. The extension stays `.leyline`; Leyline tells the two kinds apart
+are hidden. The extension stays `.leyline`, and Leyline tells the two kinds apart
 by their first bytes.
 
 ### 2. Key: a passphrase or recipients, chosen for each file
@@ -83,7 +83,7 @@ last way to open one.
 The core decrypts the whole file in memory and checks every chunk before the
 archive checks of [ADR 0015](0015-single-file-workspace.md#opening) start. It
 **shows nothing from a file that fails**, not even the list of spaces. The
-words below give the meaning; the interface text comes with the UI.
+words below give the meaning, and the interface text comes with the UI.
 
 | Case | What the person reads |
 |---|---|
@@ -96,7 +96,7 @@ words below give the meaning; the interface text comes with the UI.
 
 A wrong passphrase and a damaged passphrase stanza look the same to age, so
 the app does not claim to know which one it is. Any version line other than
-`v1` counts as a newer format; the specification leaves this to the reader.
+`v1` counts as a newer format. The specification leaves this to the reader.
 
 ### 5. Limits
 
@@ -121,7 +121,7 @@ key. **It guarantees nothing more**, and the limits in the
 
 ### 7. Effect on the limits of ADR 0015
 
-- **Compression stays inside the archive, before encryption.** Encrypted data does not compress, and the ZIP already deflates each entry. Compression before encryption can let file sizes reveal something about the content, which matters only when a stranger can add text and watch the size change; this is accepted.
+- **Compression stays inside the archive, before encryption.** Encrypted data does not compress, and the ZIP already deflates each entry. Compression before encryption can let file sizes reveal something about the content, which matters only when a stranger can add text and watch the size change. This is accepted.
 - **The file size limit applies twice:** to the encrypted file before decrypting, with room for the header and one tag per 64 KiB chunk, and to the decrypted archive. The entry, path, unpacked size and ratio limits are unchanged.
 - The decrypted archive is held in memory once while it is checked, so the size limit also bounds memory.
 
@@ -135,7 +135,7 @@ key. **It guarantees nothing more**, and the limits in the
 
 ## Rejected alternatives
 
-- **Encryption by default:** rejected by the maintainer on 2026-12-08; a forgotten passphrase would lose data for people who never asked for it.
+- **Encryption by default:** rejected by the maintainer on 2026-12-08. A forgotten passphrase would lose data for people who never asked for it.
 - **A passphrase and recipients in one file:** age forbids it. OpenPGP allows it, but was not chosen for the reasons in [section 1](#1-format-the-whole-file-in-age-v1).
 - **A recovery key held by Leyline or its maintainers:** a backdoor.
 

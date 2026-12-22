@@ -58,7 +58,7 @@ $S quit
   the Debug bundle's `Info.plist`, so two checkouts never drive each other's
   app, and `uitool post` reads the bundle id from that app, so it is defined
   only in [scripts/signing.sh](../scripts/signing.sh).
-  **The channel only keeps checkouts apart; it is not access control:** any
+  **The channel only keeps checkouts apart. It is not access control:** any
   process of this user can post to it. The app answers in
   `.build/ui/bridge.log`, and `ui.sh` prints the lines. An answer that
   starts with `error` ends a command that waits for a line of its own, such
@@ -73,8 +73,8 @@ $S quit
 - **The log holds names from the open workspace,** such as tab titles and
   Open Quickly queries. Git ignores it, and the app empties it each time it
   starts. Do not open a real workspace in the Debug app if that matters.
-- **Snapshot names** are plain file names (letters, digits, `.`, `_`, `-`);
-  the app and `ui.sh` refuse anything else.
+- **Snapshot names** are plain file names (letters, digits, `.`, `_`, `-`).
+  The app and `ui.sh` refuse anything else.
 - **Snapshots** are written to `.build/ui/snapshots/`. Without `--window`,
   the app renders its views itself: this needs no permission, but misses
   Liquid Glass and the sidebar selection, which the window server draws. With
@@ -84,9 +84,9 @@ $S quit
   back to rendering, and says so.
 - **Accessibility:** `ax` reads and presses elements of this app only, by its
   PID, found by the exact bundle path. `ax tree` prints a value shorter than
-  600 characters (a wrapped state, a warning); a text area's, shorter than 80. It never posts keyboard or mouse
+  600 characters (a wrapped state, a warning), and a text area's, shorter than 80. It never posts keyboard or mouse
   events. Important controls have stable identifiers: `sidebar.tree`,
-  `sidebar.filter`, `tabs.bar`, `tab.<n>` (the first tab group's; a later
+  `sidebar.filter`, `tabs.bar`, `tab.<n>` (the first tab group's, and a later
   group `g`, from 0, has `tabgroup.<g>`, `tabs.bar.<g>` and `tab.<g>.<n>`),
   `sessions.area`, `toolbar.check`, `palette.field`,
   `palette.results`, `report.list`, `overview`, `resource.details`,
@@ -99,11 +99,11 @@ $S quit
 - **`ax press` and -25205:** AXPress on the Settings bw folder confirmation
   (`settings.bw.folders.confirm`) answered -25205
   (`kAXErrorCannotComplete`), yet the removal ran (`settings bw folders
-  removed=1 failed=0`; GUI round 5b, O2). Likely, not proven: the press
+  removed=1 failed=0`, GUI round 5b, O2). Likely, not proven: the press
   closes the confirmation, and the element that took the call is gone
   before the app replies. On -25205 `ax press` looks for the element again
   for up to 2 s: when it is gone, it prints `pressed <id> (it closed; …)` and
-  exits 0; when it is still there, it fails as before. Check the app's own
+  exits 0. When it is still there, it fails as before. Check the app's own
   log line for what the press did.
 - **Tab groups:** `ui.sh groups` lists the groups, left to right, with
   each group's tabs and a `*` on its selected tab, and which group has focus.
@@ -122,7 +122,7 @@ $S quit
   alert and sheet of every window, then `alert done count=<n>`, or `alert
   none`. A line gives the title, `text=` (the informative text) and
   `facts=[…]`, the labels of the accessory view in the order shown (host key
-  and binding facts, fingerprints; typed fields are left out), the buttons,
+  and binding facts, fingerprints, while typed fields are left out), the buttons,
   then `sheet=<number> window=<identifier>`, `tab=` when the flow that asked
   named its tab (SSH and web connections), and `state=`: `shown` (it can be
   answered), `covered` (a sheet of its own is on top) or `waiting` (its
@@ -132,7 +132,7 @@ $S quit
   labels, no informative text. Loops that look for a fact grep the whole
   output. `alert-press <n> [sheet]` presses button `n` (from 0) and
   `alert-field <text> [sheet]` fills the text field, of the one shown sheet
-  or of the sheet named; with several shown, or none, they answer `error`
+  or of the sheet named. With several shown, or none, they answer `error`
   with the list.
 - **Quit and Close:** `ui.sh quit` and `window-close` first check for open
   sheets (every window for `quit`, the main window and app-modal alerts for
@@ -148,12 +148,12 @@ $S quit
   `object-command-i` (File › Edit… by
   Command-I), `note-info` (More › Info of the selected note), `object-add-access <protocol>`, `object-remove-access <n>`,
   `object-add-defaults <protocol>`, `object-save`, `object-cancel`,
-  `object-new-space`, `object-new-resource` (each opens the form at once;
+  `object-new-space`, `object-new-resource` (each opens the form at once, and
   `object-set /name <text>` and, for a resource, `/space <folder>` fill it),
   `object-menu <object id>` and
   `object-menu-run <object id> <n>` (a sidebar row's New and Edit items), and
   `object-validate <command>` (whether File › New Space…, New Resource…,
-  Edit… is enabled, and its tooltip); [parents and
+  Edit… is enabled, and its tooltip). See also [parents and
   links](editing-objects.md#driving-parents-and-links) and [locations and deletion](editing-objects.md#driving-locations-and-deletion). The log names pointers, never field values. Identifiers: `object.place`, `object.edit`, `object.save`, `object.cancel`, `object.form`, `object.notice`,
   `object.problems`, `object.field.<pointer>`, `object.problem.<pointer>`,
   `object.secret.<pointer>`, `object.access.<n>`, `object.access.<n>.remove`,
@@ -205,24 +205,24 @@ $S quit
   It prints `PASS: a slot on first run (<language>)` and the paths of its
   screenshots.
 - **The routes loop test,** `scripts/ui-routes.sh [pl|en]`, as `ui-slots.sh` (issue #78): fw01's external route
-  is refused with what to change; nas01 (the lab's `direct` route) and the bastion (its own), pointed at the server in
+  is refused with what to change, and nas01 (the lab's `direct` route) and the bastion (its own), pointed at the server in
   the app, connect in one attempt. It prints `PASS: the example's direct route on first run (<language>)`.
 - **Connecting from the sidebar** (issue #99): `ui.sh sidebar-hover`, `sidebar-buttons`, `sidebar-press`,
-  `sidebar-menu(-run)`, `sidebar-layout`, `sidebar-scroll` (see `ui.sh`); loop test `scripts/ui-sidebar.sh`.
+  `sidebar-menu(-run)`, `sidebar-layout`, `sidebar-scroll` (see `ui.sh`). Loop test: `scripts/ui-sidebar.sh`.
 - **The SSH tab:** `ui.sh sidebar-open <object id>` opens a resource row as Return and a double click do,
   `ssh-open <file> <access>` opens an access entry, `new-tab` runs Session › Open in New Tab for the selected
   session or resource,
   `ssh-login [user] [method]` fills in the manual login form (only shown
   when logins cannot be opened), `logins-picker <row> [user] [password]`
   chooses in the picker (`typed-here`, `key:<fp>`,
-  `entry:<id>` or `unlock:<vault>`; the password is never logged), `logins-lock`
+  `entry:<id>` or `unlock:<vault>`, and the password is never logged), `logins-lock`
   locks as a screen lock does, and `ssh-state`,
   `ssh-screen`, `ssh-type <text>`, `ssh-key <key>`, `ssh-resize <w> <h>`,
   `ssh-disconnect`, `ssh-reconnect` and `sessions` drive and read the session.
   **`ssh-screen` writes the visible terminal to the bridge's log,** so never
   use the Debug app for a real session. Identifiers: `ssh.terminal`, `ssh.bar`, `ssh.state`, `ssh.target`,
   `ssh.connect`, `ssh.logInAs`, `ssh.disconnect`, `sidebar.connectWith`, `access.<id>`, `access.<id>.logInAs`
-  (a row's context menu; `sidebar.logInAs` is the submenu of several Log In As… items) and `sidebar.access.<resource id>.<access id>` (a row's buttons; `….connectWith` is the one button of a narrow row, and `ui.sh sidebar-width <points>`, `sidebar-fit <object id>` and `sidebar-compact-menu <object id>` narrow the sidebar and read how a row fits). `ssh-log-in-as
+  (a row's context menu: `sidebar.logInAs` is the submenu of several Log In As… items) and `sidebar.access.<resource id>.<access id>` (a row's buttons: `….connectWith` is the one button of a narrow row, and `ui.sh sidebar-width <points>`, `sidebar-fit <object id>` and `sidebar-compact-menu <object id>` narrow the sidebar and read how a row fits). `ssh-log-in-as
   <file> <access>` opens an entry as its Log In As… in the context menu does, and `ssh-tab-log-in-as` is
   Session › Log In As… on the selected tab.
 - **Reachability:** `ui.sh reachability <object id> "<reachable|unreachable|unknown>
@@ -238,14 +238,14 @@ $S quit
 - **Settings:** `ui.sh settings-open`, `settings-state` (each vault, its
   state and mapping, the minutes and the `bw` check), `settings-map-kdbx
   <vault> <path> [key file]` (the sheet's Save, without the open panel),
-  `settings-remove <vault>`, `settings-minutes <n>` and `settings-close`;
-  for the Logins pane, `settings-pane vaults|logins`, `settings-slots-state`
+  `settings-remove <vault>`, `settings-minutes <n>` and `settings-close`.
+  For the Logins pane, `settings-pane vaults|logins`, `settings-slots-state`
   (each slot, its state, login and separate logins, and the slot whose
   sheet is open), `settings-slot-key <slot> <user> <fingerprint> [resource
   file]` and `settings-slot-entry <slot> <user> <vault> <id> <field>
-  [resource file]` (the sheet's Save; the answer comes once the slot is
+  [resource file]` (the sheet's Save: the answer comes once the slot is
   saved, and the panes are read again after it) and `settings-slot-remove
-  <slot> [resource file]`; `settings-slot-edit <slot>` opens a slot's sheet
+  <slot> [resource file]`. `settings-slot-edit <slot>` opens a slot's sheet
   and `settings-slot-escape` sends Escape to the open sheet. Logins pane identifiers: `settings.logins`,
   `settings.slot.<slot>` with `.status`, `.edit`, `.remove` and `.separate`,
   `settings.slot.editor.*` and `settings.slots.notice`.
@@ -257,8 +257,8 @@ $S quit
 - **The web tab:** `ui.sh ssh-open <file> <access>` opens a web entry too.
   `web-state`, `web-consent` (the button on the tab's panel), `web-reload`,
   `web-back`, `web-new-tab` (Session › Open in New Tab), `web-login [user]
-  [password]` (fills the HTTP login form; the password is never logged),
-  `web-paste <text> <element id>` (activates the app and its window, which a page needs to take focus; focuses the element
+  [password]` (fills the HTTP login form, and the password is never logged),
+  `web-paste <text> <element id>` (activates the app and its window, which a page needs to take focus, and then focuses the element
   and sends ⌘V through the main menu, then puts the pasteboard back) and
   `web-stores-remove` drive and read it. **`web-js <script>` runs a script in
   the page, as the page's own script, and writes its result to the bridge's
@@ -272,11 +272,11 @@ $S quit
   `rdp-state` (state, user, switches, the picture's size and the bar's
   words), `rdp-connect`, `rdp-disconnect`, `rdp-stop-sharing`, `rdp-share
   clipboard-on|clipboard-off|folder-off | folder <path>` (the switches for
-  the next connection, as the open panel's choice; `folder` only in a
+  the next connection, as the open panel's choice, with `folder` only in a
   launch with `--ui-test` and only for a folder under the guard's roots,
   `.build/ui` or `$TMPDIR/leyline-ui-<name>`) and `rdp-type <text>`
   (text as if typed) drive the selected RDP tab. The login goes through
-  `logins-picker` as for SSH; no password is logged. Launch flags:
+  `logins-picker` as for SSH, and no password is logged. Launch flags:
   `--rdp-state-dir <folder>` for the confirmed keys and `--rdp-helper
   <path>` for another helper. Identifiers: `rdp.bar`, `rdp.state`,
   `rdp.target`, `rdp.desktop`, `rdp.shareClipboard`, `rdp.shareFolder`,

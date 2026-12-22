@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Updated: 2026-12-02, accepted the same day; 2026-12-04
+- Updated: 2026-12-02 (accepted the same day), 2026-12-04
 - Note: the `sudo` shortcut stays off until it passes its own test in a shell's terminal. Kerberos and SSH certificates stay off on each platform until they pass there. The `bw` tests must pass on Linux before a release for Linux.
 
 ## Context
@@ -238,16 +238,16 @@ How Claude uses `sudo` is in [ADR 0006](0006-gateway-and-plans.md).
   - **Items are read by id, and Leyline checks that the returned item has that id.**
   - **Never `bw serve`**, because any local process can reach its port.
 - A copy of the `bw` folder made while it is unlocked, together with the session key, still opens the vault after a lock. The key therefore stays only in the helper's memory.
-- **Open question:** how Leyline trusts a Vaultwarden server with a self-signed certificate. `bw` refuses plain HTTP. In prototype 5 it accepted a throwaway CA through `NODE_EXTRA_CA_CERTS`; other ways were not checked.
+- **Open question:** how Leyline trusts a Vaultwarden server with a self-signed certificate. `bw` refuses plain HTTP. In prototype 5 it accepted a throwaway CA through `NODE_EXTRA_CA_CERTS`. Other ways were not checked.
 
 ### Binding
 
-- The first use of a secret asks the user to bind it to its exact use: workspace (with its mode and location), resource, access, protocol, address and port, route and peer, account; target identity (SSH host key, TLS identity), login method, secret reference, purpose (login or `sudo`) and emergency mark. The first use of a key, certificate or ticket is confirmed and bound in the same way: a key by its fingerprint, a certificate by the identity described above, and a ticket by its principal, cache and service name. A local slot is bound to the item or key that it points to, so a new mapping asks again.
+- The first use of a secret asks the user to bind it to its exact use: workspace (with its mode and location), resource, access, protocol, address and port, route and peer, account. It also covers the target identity (SSH host key, TLS identity), login method, secret reference, purpose (login or `sudo`) and emergency mark. The first use of a key, certificate or ticket is confirmed and bound in the same way: a key by its fingerprint, a certificate by the identity described above, and a ticket by its principal, cache and service name. A local slot is bound to the item or key that it points to, so a new mapping asks again.
 - The binding is stored locally. **If any part changes, Leyline asks again before it reads the secret or uses the key, certificate or ticket.** Pulled data can never renew a binding.
 - A target without a verifiable identity, such as plain HTTP, needs an explicit warning and consent, as described in [Web logins](#web-logins). A route or peer check alone does not prove identity.
 - Values are passed by pipe or file descriptor where the program allows it. They never go into arguments, logs or the workspace. A program that only accepts arguments, such as WinBox, gets no password from Leyline.
 
-## Decided on 2026-12-02; not built yet
+## Decided on 2026-12-02, not built yet
 
 The maintainer decided these while the core's secrets were planned. Nothing
 here is built yet.
@@ -256,9 +256,9 @@ here is built yet.
 - **Fields:** only a password and protected or hidden fields are read as secrets. Notes, TOTP codes and plain visible fields are refused. A user name is only compared, never sent as a secret.
 - **A self-signed Vaultwarden server:** each person chooses a CA file locally for each vault. It is given only to `bw`, through `NODE_EXTRA_CA_CERTS`. This answers the open question in [Vaultwarden](#vaultwarden).
 - **The `bw` program** is a path in Leyline's settings, with the Homebrew path suggested. Leyline keeps no hash of it, so updates need no action. Leyline refuses a `bw` file, or a folder on its path, that other users can write, and shows the `bw` version in the settings.
-- **One helper process for each vault, alive while the vault is unlocked.** The KDBX helper keeps the opened database; the `bw` helper keeps the session key. A helper gives the core only metadata (titles, user names, ids and field names, never values), and delivers a value only to its approved target. **The core never holds a vault's password after unlocking.** Locking ends the helper, and its memory goes with it. keepass-rs is used at one exact version, and its known risks are documented. (This replaces an earlier decision of the same day, that the KDBX helper ends after each read.)
-- **Locking:** vaults lock after a time without a vault read, when the screen locks or the person logs out, when the computer sleeps, and when a person locks them. Locking ends each vault's helper. Open sessions continue. Changed on 2026-12-02: the idle time is a local app setting of 1 to 240 minutes, 15 by default, never shared data; screen lock, logout and sleep always lock, and no setting turns that off.
-- **Quick unlock:** the design for macOS was [decided on 2026-12-03](#decided-on-2026-12-03-quick-unlock-on-macos). It is built ([macOS: Quick unlock](../../platform/macos/docs/quick-unlock.md)); without it, unlocking takes the password the person types.
+- **One helper process for each vault, alive while the vault is unlocked.** The KDBX helper keeps the opened database, and the `bw` helper keeps the session key. A helper gives the core only metadata (titles, user names, ids and field names, never values), and delivers a value only to its approved target. **The core never holds a vault's password after unlocking.** Locking ends the helper, and its memory goes with it. keepass-rs is used at one exact version, and its known risks are documented. (This replaces an earlier decision of the same day, that the KDBX helper ends after each read.)
+- **Locking:** vaults lock after a time without a vault read, when the screen locks or the person logs out, when the computer sleeps, and when a person locks them. Locking ends each vault's helper. Open sessions continue. Changed on 2026-12-02: the idle time is a local app setting of 1 to 240 minutes, 15 by default, never shared data. Screen lock, logout and sleep always lock, and no setting turns that off.
+- **Quick unlock:** the design for macOS was [decided on 2026-12-03](#decided-on-2026-12-03-quick-unlock-on-macos). It is built ([macOS: Quick unlock](../../platform/macos/docs/quick-unlock.md)). Without it, unlocking takes the password the person types.
 - **After a rejected login, the stop is kept on this computer.** After a restart, nothing tries again by itself: not a reconnect, a background read, a connector or Claude. A person's click is a new attempt, and clears the stop.
 - **Emergency access with a personal login:** Leyline remembers both the slot name and the vault item it pointed to. If either matches, the limits stay. An emergency account is recognised for its resource only, as [Emergency access](#emergency-access) says.
 - **Local state,** such as choices, bindings and emergency marks, is stored in the platform's keychain: the Keychain on macOS, and Secret Service or KWallet on Linux. It is never a plain file. It holds no secret values.
@@ -274,10 +274,10 @@ The coordinator decided these while fixing the findings of an independent
 review of the core's secrets. They are built. The maintainer may revisit
 them.
 
-- **Local state is found by its location, never by shared data.** The keychain item is named by where this computer opened the workspace, which the person chose. The workspace id and mode, which a pull can change, are kept inside the state. If they changed, or the folder moved (a second item names where each workspace id was last opened), the state is carried over: emergency marks, stops, choices and mappings stay, and **every binding is dropped**, because each names the old place. Nothing is then used without a person confirming it again, and the shell says why. Without this, a pull that changed the workspace id started from an empty state and lost the emergency limits that [Emergency access](#emergency-access) promises. Treating a changed identity as unreadable until a person confirms was also possible; carrying over was chosen because it keeps every limit without blocking work, and dropping the bindings already makes a person confirm each use. **A limit remains:** if the folder moves and the id changes before Leyline opens it again, nothing ties the two together, and the workspace starts empty, as on a computer that never saw the mark.
+- **Local state is found by its location, never by shared data.** The keychain item is named by where this computer opened the workspace, which the person chose. The workspace id and mode, which a pull can change, are kept inside the state. If they changed, or the folder moved (a second item names where each workspace id was last opened), the state is carried over: emergency marks, stops, choices and mappings stay, and **every binding is dropped**, because each names the old place. Nothing is then used without a person confirming it again, and the shell says why. Without this, a pull that changed the workspace id started from an empty state and lost the emergency limits that [Emergency access](#emergency-access) promises. Treating a changed identity as unreadable until a person confirms was also possible. Carrying over was chosen because it keeps every limit without blocking work, and dropping the bindings already makes a person confirm each use. **A limit remains:** if the folder moves and the id changes before Leyline opens it again, nothing ties the two together, and the workspace starts empty, as on a computer that never saw the mark.
 - **A password reaches an SSH target only after its host key was confirmed in the same flow.** The core refuses an SSH password, from a vault or typed, when the target's identity is not a confirmed host key, before anything is read. The shell reports a confirmed host key for one connection, address and port (known to this person, or confirmed on first use), and only that report gives the target an identity, so a host key cannot be passed along without the confirmation. A key, certificate or ticket sends no password, and keeps its own rules.
-- **The picker never combines a user name from one account with a password from another item.** A vault item chosen in the picker is used with its own user name; a remembered choice of one, too. An item with another user name or with none opens the picker again. A person who wants another combination types it in manual entry.
-- **The `bw` program check** also refuses a file or folder whose access control list lets other users write it (on macOS; on Linux the mode bits already show a POSIX ACL's mask), and checks the interpreter that `bw` runs with (`node`, from its `#!` line, or the one `env` finds in `bw`'s own `PATH`) in the same way as `bw` itself. The JavaScript files that `bw` loads are not checked.
+- **The picker never combines a user name from one account with a password from another item.** A vault item chosen in the picker is used with its own user name, and so is a remembered choice of one. An item with another user name or with none opens the picker again. A person who wants another combination types it in manual entry.
+- **The `bw` program check** also refuses a file or folder whose access control list lets other users write it (on macOS, while on Linux the mode bits already show a POSIX ACL's mask). It also checks the interpreter that `bw` runs with (`node`, from its `#!` line, or the one `env` finds in `bw`'s own `PATH`) in the same way as `bw` itself. The JavaScript files that `bw` loads are not checked.
 
 ## Decided on 2026-12-03: quick unlock on macOS
 
@@ -323,7 +323,7 @@ idle time is 1 to 240 minutes, 15 by default.
 - **Off by default**, for each vault, as a local setting on this computer, never in shared data.
 - **On:** the person turns it on for one vault, sees which threats it adds (below), and confirms with Touch ID. The item is written at that vault's next typed unlock, because the core keeps no password after unlocking and never asks a helper for one.
 - **Off:** turning it off, removing the vault, or remapping its alias deletes the item.
-- **Another Mac or a restored backup:** the item never syncs and never migrates. Apple says such items "never migrate to a new device", and that "disabling the device passcode" deletes them; what that means on a Mac is not tested. Since items also die with the app, a restore never brings back a working quick unlock.
+- **Another Mac or a restored backup:** the item never syncs and never migrates. Apple says such items "never migrate to a new device", and that "disabling the device passcode" deletes them, but what that means on a Mac is not tested. Since items also die with the app, a restore never brings back a working quick unlock.
 
 ### Threats
 
@@ -334,8 +334,8 @@ What it adds:
 - **Malware in the person's session** can ask for the item. The system shows a Touch ID prompt each time, but the person may approve one that looks like Leyline's. It can also attach to the app process until a signed release uses the hardened runtime, as for any typed password.
 
 What it does not change: same-user malware stays out of scope
-([threat model](../threat-model.md)); the secret still goes only to its bound
-target; Claude gets no tool that unlocks, reads or turns on anything; locking
+([threat model](../threat-model.md)). The secret still goes only to its bound
+target. Claude gets no tool that unlocks, reads or turns on anything. Locking
 still ends each helper. None of this is a guarantee.
 
 ### Not checked yet
@@ -349,13 +349,13 @@ which cannot be combined with `ThisDeviceOnly`, and
 [`kSecUseDataProtectionKeychain`](https://developer.apple.com/documentation/security/ksecusedataprotectionkeychain),
 which Apple recommends for every keychain operation on macOS, do **not** say:
 
-- **whether such an item needs a signed app with a keychain access group.** Answered on 2026-12-04: yes. Apple's [TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) says biometric protection needs the data protection keychain, whose access groups come from entitlements that "must be authorized by a provisioning profile". The app is signed with `com.apple.application-identifier` from a profile when the person gives one; without it quick unlock is off ([signing](../../platform/macos/docs/signing.md#quick-unlock-and-the-provisioning-profile)). Developer ID releases have no profile yet;
-- whether the macOS prompt offers the login password as a fallback for `.biometryCurrentSet` alone;
+- **whether such an item needs a signed app with a keychain access group.** Answered on 2026-12-04: yes. Apple's [TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) says biometric protection needs the data protection keychain, whose access groups come from entitlements that "must be authorized by a provisioning profile". The app is signed with `com.apple.application-identifier` from a profile when the person gives one. Without it quick unlock is off ([signing](../../platform/macos/docs/signing.md#quick-unlock-and-the-provisioning-profile)). Developer ID releases have no profile yet.
+- whether the macOS prompt offers the login password as a fallback for `.biometryCurrentSet` alone.
 - a closed lid with and without a Touch ID keyboard, and a Time Machine restore.
 
 ### Decided on 2026-12-04 by the maintainer
 
-- **Fingers changed between runs.** Items die with the app, so each run writes a new one, bound to the fingers enrolled then; invalidation alone missed a finger added between runs. Turning quick unlock on therefore records the biometry state hash next to the item, as a record that holds no secret, outlives the app and is never in a workspace. Before a later run writes the item, Leyline compares it. If it changed or is missing, no item is written: Leyline says that the enrolled fingers changed since quick unlock was turned on, turns it off for that vault and offers to turn it on again, as after a change within a run.
+- **Fingers changed between runs.** Items die with the app, so each run writes a new one, bound to the fingers enrolled then. Invalidation alone missed a finger added between runs. Turning quick unlock on therefore records the biometry state hash next to the item, as a record that holds no secret, outlives the app and is never in a workspace. Before a later run writes the item, Leyline compares it. If it changed or is missing, no item is written: Leyline says that the enrolled fingers changed since quick unlock was turned on, turns it off for that vault and offers to turn it on again, as after a change within a run.
 - **The hash** is `LAContext.domainState.biometry.stateHash` (macOS 15 and later), which Apple says "will change" when fingers are added or removed (read on 2026-12-04). `evaluatedPolicyDomainState` is deprecated since macOS 15 and is not used.
 
 ### The automatic lock setting
@@ -364,10 +364,10 @@ The idle time and quick unlock live in the app's **Settings** window (the App
 menu, ⌘,), in a vaults pane, as local settings, with the glossary's terms. Proposed texts:
 a group **Automatic lock** / *Automatyczna blokada* with **Lock vaults after [15]
 minutes without use** / *Blokuj sejfy po [15] min bez użycia*, and a note saying that
-screen lock, logout and sleep always lock; and a group **Quick unlock** /
+screen lock, logout and sleep always lock. Also proposed: a group **Quick unlock** /
 *Szybkie odblokowanie* with, for each vault, **Unlock with Touch ID** /
 *Odblokowuj za pomocą Touch ID*, shown only when the Mac has Touch ID. The HIG advises against an app's own biometric opt-in (local copy,
-release 2026-09-27, *Managing accounts*); this one is needed because it stores a
+release 2026-09-27, *Managing accounts*). This one is needed because it stores a
 vault password, a trade-off the person chooses for each vault. The screens are
 designed in the task that builds them.
 

@@ -7,7 +7,7 @@ Part of [leyline-ffi](../README.md).
 `open_file(path, store_path, backups, limits)` opens a `.leyline` file as an
 `OpenFile` ([core: Writing in a `.leyline` file](../../../docs/single-file.md#writing-in-a-leyline-file)).
 `store_path` is the local store of bases and backups, outside the file's
-folder; `backups` is how many backups it keeps, a setting the shell shows.
+folder, and `backups` is how many backups it keeps, a setting the shell shows.
 Opening records the base and cleans up after a save that did not finish. A
 refused file, such as one encrypted with age, is `FileOpenError::Refused`
 with the problem.
@@ -24,13 +24,13 @@ with the problem.
 | `in_store()`, `save_whole_copy(to)` | whether the file is in the store, such as an opened backup; it opens read-only with `ReadOnlyReason::InStore`, and only a copy of it as it is can be saved |
 | `drafts(folder)` | the file's drafts, outside the file's folder; `OpenWorkspace::drafts` on its workspace gives the same |
 
-`save` fails with `FileSaveError`. `NoExchange`, `ReadOnlyFolder` and `Unsafe` with `ReadOnlyFile` or `Locked` leave the change for `save_copy`; `TooLarge` names the size and the limit. `NoExchange` means that the volume cannot
+`save` fails with `FileSaveError`. `NoExchange`, `ReadOnlyFolder` and `Unsafe` with `ReadOnlyFile` or `Locked` leave the change for `save_copy`. `TooLarge` names the size and the limit. `NoExchange` means that the volume cannot
 replace the file, so only `save_copy` can save the change. After a
 `Conflict` nothing was overwritten. It carries `FileConflict`: the
 comparison by object, field and section, and whether the file on disk is an
 older version that this run of Leyline opened or replaced at that path (`restored_older`). `open_file` keeps that history for each path for as long as the app runs, so a file opened again after a conflict still knows it. `Edit` means that the
 change was checked against another version of its file: check it again.
-A note is removed from a file for good, as a file has no Trash; the shell
+A note is removed from a file for good, as a file has no Trash. The shell
 asks first, and the old version stays in the backups. Renaming and moving
 notes, and the Trash calls, work only in a folder. A folder call on a file's
 workspace, such as `save_note`, is `NotWritable` with `Archive`.

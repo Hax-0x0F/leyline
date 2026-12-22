@@ -13,19 +13,19 @@ Entering and leaving the form works as for notes
 ([Editing notes](editing-notes.md#editing-notes)).
 
 - **Where it is saved:** the bar above a resource's details, or a space's or
-  location's overview, holds **Edit…** and **More**; it says nothing else
+  location's overview, holds **Edit…** and **More**, and it says nothing else
   unless nothing can be edited ([ADR 0033](../../../docs/adr/0033-main-window-layout-and-look.md),
   sections 1 and 6). **More › Info** has the file's path (`File:
   spaces/lab/space.yml`, cut in the middle when it is long), the workspace's
   kind and who gets a change, in a popover with **Sync Details**. While changes wait to be combined, a line under the
   bar says that nothing is saved until then, with **Combine…** for the
-  [merge sheet](git-workspaces.md); a rebase, cherry-pick or revert started
+  [merge sheet](git-workspaces.md). A rebase, cherry-pick or revert started
   elsewhere is finished with git. In a `.leyline`
   file the path names the file too, and saving works as in
   [Editing `.leyline` files](editing-leyline-files.md). In a workspace that
   cannot be written, such as one with a newer schema, the bar says why in one
   line and has no **Edit…**. The menu items are dimmed, and their tooltip
-  gives the same reason. The window's title is the space and location; its
+  gives the same reason. The window's title is the space and location, and its
   subtitle is the workspace, when more than one is open.
 - **Edit…, Save, Cancel:** **Edit…** in the bar, File › Edit… (⌘I, only while
   no text editor has focus), or the sidebar's context menu show the form in a
@@ -34,7 +34,7 @@ Entering and leaving the form works as for notes
   changes, the tab's and window's close buttons have a dot, and closing the
   tab, workspace or window, or quitting, asks first.
 - **New Space…, New Location… and New Resource…** (File menu, the toolbar's
-  New menu and the sidebar's context menu; New Location… is also under
+  New menu and the sidebar's context menu, and New Location… is also under
   **More** in a space's bar and the last item of the resource form's Location
   pop-up) open the form in a sheet at once, with the cursor in **Name** and
   no alert first (issue #110). The form says which workspace the object goes
@@ -43,7 +43,7 @@ Entering and leaving the form works as for notes
   empty name is refused at Save, at the field. Unlike New Note, nothing is
   written yet: the file (and a new space's folder) is made
   at the first Save, at a path the core suggests from the name in the form at
-  that moment. The form has no tab; once saved, the new object shows in the
+  that moment. The form has no tab. Once saved, the new object shows in the
   preview tab. Cancel and Don't Save leave nothing on disk. A new resource
   starts as a device without access entries. New Space… works without spaces
   too.
@@ -55,12 +55,12 @@ Entering and leaving the form works as for notes
   form. The person's other changes to the form stay, and the resource's own
   file is not touched until Save.
 - **The form** holds the fields of the core's form. A resource: name (and a
-  new one's space), type, status, address; each access entry: protocol, label,
-  URL (`web`) or connector (`mcp`), host, port, route, login, emergency mark;
-  under **Details**: description, colour, category, platform, version, model,
+  new one's space), type, status, address. Each access entry: protocol, label,
+  URL (`web`) or connector (`mcp`), host, port, route, login, emergency mark.
+  Under **Details**: description, colour, category, platform, version, model,
   serial number, location, parent (pop-ups of the space's), comma-separated
-  tags; links to other spaces. **Add Access Entry** adds one at the end and
-  **Remove Access Entry** removes it; the core refuses reordering. A space:
+  tags. It also has links to other spaces. **Add Access Entry** adds one at the end and
+  **Remove Access Entry** removes it, and the core refuses reordering. A space:
   name, description, tags, and the defaults of each protocol: port, route and
   login for `ssh`, `rdp` and `winbox`, and the route only for the others.
   Defaults with nothing set say when they are saved. The core keeps every
@@ -74,25 +74,25 @@ Entering and leaving the form works as for notes
   have. A web entry says that its URL is what opens, and shows host and port
   only if it has them.
 - **Empty fields say what they will use,** in their placeholder: the
-  resource's address as the host; a port or route with the level it comes
-  from, such as "22, from the space", or the protocol's default; and under
-  an empty login, the one it inherits. For a saved entry this is the core's
+  resource's address as the host. A port or route shows the level it comes
+  from, such as "22, from the space", or the protocol's default. An
+  empty login shows the one it inherits under it. For a saved entry this is the core's
   resolution. For a new entry, or after a change of protocol or location, it
   comes from the space's defaults, and with a location it names neither
-  level ([Limits](#limits)). **Route** is a pop-up of the space's routes by name; its first item says what
+  level ([Limits](#limits)). **Route** is a pop-up of the space's routes by name, and its first item says what
   no route means there, such as "Local network, from the space".
 - **Logins are references.** A login is none (worded for where it is: an
   entry that inherits, one that does not, or a space's defaults), a personal
   account with a slot and an optional method, or a shared account with a user
   name, a secret and a key. The slot is one combo box: the workspace's slots,
   or a typed name. A secret is a vault entry
-  found in the unlocked vaults, as in Settings, or a slot on this computer;
-  a locked vault has an **Unlock…** button. A key is one in the SSH agent,
+  found in the unlocked vaults, as in Settings, or a slot on this computer.
+  A locked vault has an **Unlock…** button. A key is one in the SSH agent,
   by fingerprint, or a key slot. There is no field for a secret value, and a
   reference that the person cannot choose now, such as one in a locked vault,
   stays as it is.
 - **Problems:** the core checks the result before it writes. Each error is
-  shown at its field, by the JSON Pointer that the core gives; an error of an
+  shown at its field, by the JSON Pointer that the core gives. An error of an
   access entry as a whole, such as a web entry without a URL, is shown at the
   top of its section, and an error that no field shows is listed at the top
   of the form. A port that is not a number from 1 to 65535 is refused before
@@ -104,7 +104,7 @@ Entering and leaving the form works as for notes
   that the form does not show too, such as one in `facts`. Such a field is
   named by its keys in the file and marked as not in the form, and the
   alert says to fix it by hand in the file.
-  **Keep Editing** is the default; **Save Anyway** saves again only after
+  **Keep Editing** is the default, and **Save Anyway** saves again only after
   that choice. The fields are marked in the form.
 - **Refusals:** a generated resource, or a file that does not pass its
   checks, shows no form. An alert says why in plain words, that the file can
@@ -117,7 +117,7 @@ Entering and leaving the form works as for notes
   and Reapply My Changes** (the default), **Keep Editing** (Escape), or
   **Reload and Discard My Changes**. Reapply reads the file again and puts
   back only the fields the person changed, with access entries matched by
-  their id. The form stays open and says so; the person checks it and saves.
+  their id. The form stays open and says so, and the person checks it and saves.
   A changed entry that is gone on disk is named, and its changes are not put
   back. If the file was removed, the alert offers **Keep Editing** or
   **Discard My Changes**. If a file with a new object's name appears on disk
@@ -135,13 +135,13 @@ Entering and leaving the form works as for notes
 ### Parents and links
 
 Issue #97. A resource's `parent` names a resource of its own space, such as
-the hypervisor of a virtual machine; `links` name resources in other spaces
+the hypervisor of a virtual machine, and `links` name resources in other spaces
 ([data model](../../../docs/data-model.md#rules)).
 
 - **The sidebar nests** a resource under its parent, wherever the parent is:
   at a location or not. A parent id that no resource of the space has, or
   that several have, and parents that form a loop, leave the resource where it
-  would be without a parent, so no row disappears; the check reports them.
+  would be without a parent, so no row disappears, and the check reports them.
   While the filter is in use, a resource is nested only under a parent that
   the filter keeps. Rows that the person collapsed stay collapsed on this
   computer, in the app's preferences (HIG, Outline views: retain expansion
@@ -149,16 +149,16 @@ the hypervisor of a virtual machine; `links` name resources in other spaces
 - **The parent's page** lists its child resources, each opening its page, and
   offers **New Resource Under “name”…**.
 - **A drag** of a resource's row onto another resource of its space makes that
-  one its parent; onto a location, it moves the resource there without a
-  parent; onto the space, it clears the parent and keeps the location. Rows
+  one its parent. Onto a location, it moves the resource there without a
+  parent. Onto the space, it clears the parent and keeps the location. Rows
   keep their order by name, so a drop between rows is a drop on the row that
   holds them. A drop that would make a loop, onto itself, onto a resource
   without a unique id, or into another space or workspace is refused before
   anything is saved: no row takes it, and if the drag ends there an alert
   says why. A workspace that cannot be written offers no drag.
 - **The same moves without a mouse:** the resource's context menu has
-  **Move Under…** (a pop-up of the resources it can be under; those under it
-  are left out) and, when it has a parent, **Move to Top Level** (HIG, Drag
+  **Move Under…** (a pop-up of the resources it can be under, with those under it
+  left out) and, when it has a parent, **Move to Top Level** (HIG, Drag
   and drop: offer alternatives).
 - **A move is a save** of the resource's form with only `parent`, and for a
   location `location`, changed: the same checks, minimal edit, conflicts and
@@ -186,7 +186,7 @@ The Debug bridge ([driving the Debug app](debug-driving.md)) has
 id>`. `sidebar-tree` prints the sidebar's rows, indented by level, with `>`
 or `v` on a row that can open. `sidebar-drop <file> <object id>` drops a
 resource's row on a row, with the checks and the save of a drag that ends
-there; the pointer and the drop highlight are not driven. `undo` and `redo`
+there. The pointer and the drop highlight are not driven. `undo` and `redo`
 run Edit › Undo and Redo in the main window. Identifiers: `object.field./parent`,
 `moveUnder.parent`, `object.links`, `object.links.add`,
 `object.links.<n>.relation`, `object.links.<n>.resource`,
@@ -213,12 +213,12 @@ identifier of its own. It has no shortcut, because ⌘⌫ is Move to Trash for a
   forms: for a space its locations, resources, access entries, notes,
   procedures and other files, and for a resource its access entries, events
   and jump routes. A jump route of another space that goes through a deleted
-  space goes with it; one more line names it and its space instead of
+  space goes with it, and one more line names it and its space instead of
   counting it with the space's routes. What changes is named, up to five and
   a count of the rest: the resources that move to the top level or lose their
   location, the objects whose links, evidence, procedure targets or routes
   are cleared, and the notes that link to what goes. The deletion does not
-  change note text, so those links will need fixing; they are found by the
+  change note text, so those links will need fixing. They are found by the
   ids that object links carry. Other files that change are counted, and a
   file that a line names is not counted again. For a location, or when a
   route or a default loses its route, one more line says that resources which
@@ -232,7 +232,7 @@ identifier of its own. It has no shortcut, because ⌘⌫ is Move to Trash for a
   and only while the app runs.
 - **Undo and Redo** work as for a move. Undo moves the files back from the
   Trash and puts the references back. It stops, and changes nothing, if a
-  file is no longer in the Trash or the place is taken; a reference that
+  file is no longer in the Trash or the place is taken. A reference that
   changed since is kept as it is and named. Redo plans the deletion again
   from the workspace as it is. It runs without a second question only when
   the new plan removes and clears the same things as the one the person
@@ -240,14 +240,14 @@ identifier of its own. It has no shortcut, because ⌘⌫ is Move to Trash for a
   it shows the confirmation again. If a file changed in the Trash after the
   move, the deletion reports it and keeps the files in the Trash. The
   references stay cleared, so Undo is still registered and puts both back.
-- **Refused:** a generated resource; a file that names the object in a way
-  Leyline does not rewrite; an `any` route that would be left with one
-  option (the message names the file to fix first); and, while a form or a
+- **Refused:** a generated resource. Also a file that names the object in a way
+  Leyline does not rewrite. Also an `any` route that would be left with one
+  option (the message names the file to fix first). Also, while a form or a
   note editor holds one of the files that go or change, until it is saved
   or cancelled.
 - **Tabs:** the page tabs of a deleted object close when the workspace is
   read again. A session tab (SSH, RDP, web) of a deleted resource keeps
-  running until the person closes it; the alert says how many are open.
+  running until the person closes it, and the alert says how many are open.
 - Bindings and login choices in the keychain that name a deleted resource
   are not removed.
 - A note's text is not changed. Its link to a deleted object becomes a link
@@ -255,10 +255,10 @@ identifier of its own. It has no shortcut, because ⌘⌫ is Move to Trash for a
 
 ### Driving locations and deletion
 
-The Debug bridge has `object-new-location` (File › New Location…; the form
+The Debug bridge has `object-new-location` (File › New Location…: the form
 opens at once, and `object-set /name` types its name), `object-new-location-in-form` (New
 Location… in the open resource form's Location pop-up), `object-delete`
-(Edit › Delete… for the selected tab; the alert's Delete is button 1), and
+(Edit › Delete… for the selected tab, where the alert's Delete is button 1), and
 `object-menu` and `object-menu-run <object id> <n or title>`, which now
 also serve a location's row. `object-validate` takes `new-location`,
 `edit-location` and `delete`. A deletion logs `object deleted name=… kind=…
@@ -278,7 +278,7 @@ app. Then it repeats a space's deletion in a `.leyline` file. Last, it
 deletes a space that a jump route of another space goes through, in a folder
 and in a `.leyline` file: the route's file goes, the other space's resource
 loses its route, `leyline check` finds no error, and Undo puts all of it
-back. The files go to the real Trash of the session; they are synthetic. The loops read the alert texts from the string catalogs by
+back. The files go to the real Trash of the session, and they are synthetic. The loops read the alert texts from the string catalogs by
 their English keys (`scripts/xc_text.py`), so the same steps run in both
 languages. It prints `PASS: locations and deletion`.
 

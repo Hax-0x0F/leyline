@@ -28,7 +28,7 @@ still holds no vault password after unlocking.
 
 ## How each rule is kept
 
-The rules are in LeylineKit's `QuickUnlock`; the app gives it the Keychain
+The rules are in LeylineKit's `QuickUnlock`, and the app gives it the Keychain
 store and Touch ID (`QuickUnlockKeychain.swift`).
 
 | Rule (ADR 0004) | Where |
@@ -50,7 +50,7 @@ store and Touch ID (`QuickUnlockKeychain.swift`).
 | On: the threats, then Touch ID | `QuickUnlockFlow.confirmTurnOn`, with Cancel as the default, then a Touch ID check. The item is written at the vault's next typed unlock |
 
 Locks follow ADR 0004's table: the idle time, **Lock**, screen lock and sleep
-keep the items within their 24 hours; logout, quitting and a crash delete them.
+keep the items within their 24 hours. Logout, quitting and a crash delete them.
 
 ## Screens
 
@@ -65,7 +65,7 @@ keep the items within their 24 hours; logout, quitting and a crash delete them.
 - **Settings › Vaults** has a group **Quick unlock** with a switch for each
   vault that a quick unlock can open, titled by the vault (HIG, *Toggles*:
   "Use the switch style only in a list row"). The HIG advises against an
-  app's own biometric opt-in; ADR 0004 says why this one is needed.
+  app's own biometric opt-in. ADR 0004 says why this one is needed.
 
 HIG source: the local copy, release 2026-09-27 (Apple's pages of 2026-09-12):
 `managing-accounts.md` and `toggles.md`.
@@ -90,12 +90,12 @@ session has them. No UI loop can press a finger. Check by hand:
 4. Press **Unlock with Touch ID**: one system prompt, without a password button, then the vault is unlocked. Cancel it instead: the field comes back and the item stays.
 5. Check that `SecItemAdd` gives no `errSecMissingEntitlement` with the profile, and that the prompt never offers the login password.
 6. Quit and start again: the first unlock takes the password. Crash the app (`kill -9`) and start: the same.
-7. Add or remove a finger in System Settings, then press the button: Leyline says the fingers changed, the switch is off, and after typing it offers to turn it on again. Check which `OSStatus` macOS gives; Leyline expects `errSecItemNotFound`. Another code keeps the item and asks for the password each time, which is safe but not the decided path.
+7. Add or remove a finger in System Settings, then press the button: Leyline says the fingers changed, the switch is off, and after typing it offers to turn it on again. Check which `OSStatus` macOS gives. Leyline expects `errSecItemNotFound`. Another code keeps the item and asks for the password each time, which is safe but not the decided path.
 8. Turn it on, quit, add a finger, start: after the typed unlock Leyline says the fingers changed since quick unlock was turned on, keeps no item and offers to turn it on again. Check that `stateHash` is the same in two runs with no change, so the check does not fire every run.
 9. Change the KDBX password in KeePassXC, then quick unlock: one failure, the item goes, the field asks for the new password.
 10. Remap the vault in Settings: the switch is off.
 11. A Vaultwarden account after `bw logout` in Leyline's `bw` folder: quick unlock sends nothing and asks for the password.
 12. Close the lid with an external display and no Touch ID keyboard: no button, and after opening the lid the button is back. Check whether Settings still show the group while the lid is closed.
 13. Wait 24 hours (or move the clock in a Debug build): the password is required.
-14. Screen lock and sleep keep the items; log out and log in: the password.
+14. Screen lock and sleep keep the items. Log out and log in: the password.
 15. VoiceOver, keyboard only, Polish text, light and dark appearance, Increase Contrast, for the unlock screen, the threats alert and the Settings group.

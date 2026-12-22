@@ -19,7 +19,7 @@ profiles "must not be used when building against macOS SDK >= 27.0" and that
 strings. A profile string still works on 27.2.1: the spike's option A applies
 the prototype's own helper.sb and passes every check.
 
-- Evidence: the SDK's `usr/include/sandbox.h`; `man 3 sandbox_init`; spike run `a-seatbelt`.
+- Evidence: the SDK's `usr/include/sandbox.h`, `man 3 sandbox_init`, spike run `a-seatbelt`.
 - Confidence: confirmed (2026-12-08)
 
 ## A second profile cannot narrow a sandbox that is already in place
@@ -50,7 +50,7 @@ with its own sandbox under an unsandboxed app. The page on
 [accessing files](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox)
 mentions sandbox containers "for helper tools, including launch agents".
 
-- Evidence: spike runs `c-sandbox` and `c-noplist`; the crash reports in `/Library/Logs/DiagnosticReports`; [Embedding a command-line tool in a sandboxed app](https://developer.apple.com/documentation/xcode/embedding-a-helper-tool-in-a-sandboxed-app).
+- Evidence: spike runs `c-sandbox` and `c-noplist`, the crash reports in `/Library/Logs/DiagnosticReports`, [Embedding a command-line tool in a sandboxed app](https://developer.apple.com/documentation/xcode/embedding-a-helper-tool-in-a-sandboxed-app).
 - Confidence: confirmed (2026-12-08)
 
 ## com.apple.security.inherit needs a sandboxed parent
@@ -60,7 +60,7 @@ app, stops with SIGTRAP before `main`. The crash reason is "Process is not in
 an inherited sandbox." Apple's page on embedding a tool asks for exactly these
 two entitlements, for a tool inside a sandboxed app.
 
-- Evidence: spike run `c-inherit`; [Embedding a command-line tool in a sandboxed app](https://developer.apple.com/documentation/xcode/embedding-a-helper-tool-in-a-sandboxed-app); the entitlement's own page returned 404 on 2026-12-08.
+- Evidence: spike run `c-inherit`, [Embedding a command-line tool in a sandboxed app](https://developer.apple.com/documentation/xcode/embedding-a-helper-tool-in-a-sandboxed-app). The entitlement's own page returned 404 on 2026-12-08.
 - Confidence: confirmed (2026-12-08)
 
 ## What the helper needs works under the App Sandbox without entitlements
@@ -69,20 +69,20 @@ With only `com.apple.security.app-sandbox`, as a plain executable or as an
 XPC service, the helper can:
 
 - use a connected TCP socket from the app, while its own connection to
-  127.0.0.1 fails with EPERM;
+  127.0.0.1 fails with EPERM,
 - receive a descriptor over a Unix socket (`SCM_RIGHTS`) and read a file in
-  the home folder through it, while opening that file by its path fails;
+  the home folder through it, while opening that file by its path fails,
 - write into the app's IOSurface, create its own, and send a Mach message to
-  a port of the app;
+  a port of the app,
 - read `sysctl` values, write in its container's temporary folder, and use a
-  library linked from the app's `Contents/Frameworks`;
+  library linked from the app's `Contents/Frameworks`,
 - decode an H.264 key frame with VideoToolbox, on the hardware decoder.
 
 Apple's page on `com.apple.security.network.client` says that for TCP the
 network entitlements "restrict only the initiation of a network connection,
-not the flow of data". A UDP socket can be created; sending was not tried.
+not the flow of data". A UDP socket can be created, but sending was not tried.
 
-- Evidence: spike runs `c-sandbox` and `b-xpc`, every need probe PASS; [com.apple.security.network.client](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.network.client).
+- Evidence: spike runs `c-sandbox` and `b-xpc`, every need probe PASS, [com.apple.security.network.client](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.network.client).
 - Confidence: confirmed (2026-12-08)
 
 ## The App Sandbox allows more than helper.sb
@@ -101,7 +101,7 @@ session the spike ran in, no process reached a pasteboard, sandboxed or not.
 The profile allows the lookup, and the App Sandbox has no entitlement that
 takes it away.
 
-- Evidence: `grep -c '(global-name "' application.sb` gives 170; its lines 664, 718 and 377; spike probes `exec-true`, `read-etc-hosts`, `mach-*` in runs `a-seatbelt` and `c-sandbox`; the app's own check `INFO app pasteboard`.
+- Evidence: `grep -c '(global-name "' application.sb` gives 170. Its lines 664, 718 and 377. Spike probes `exec-true`, `read-etc-hosts`, `mach-*` in runs `a-seatbelt` and `c-sandbox`. The app's own check `INFO app pasteboard`.
 - Confidence: confirmed (2026-12-09): in a GUI login, the App Sandbox helpers of options B and C wrote to and read the pasteboard (the spike run after the move to core)
 
 ## An XPC service runs one process for all of the app's connections
@@ -114,7 +114,7 @@ reached the same process. All RDP sessions would then share one helper. The
 man page also says that the system can end an idle service, and that it
 starts again on the next message.
 
-- Evidence: `man 5 xpcservice.plist`; [ServiceType](https://developer.apple.com/documentation/bundleresources/information-property-list/xpcservice/servicetype); spike probe `second-connection`.
+- Evidence: `man 5 xpcservice.plist`, [ServiceType](https://developer.apple.com/documentation/bundleresources/information-property-list/xpcservice/servicetype), spike probe `second-connection`.
 - Confidence: confirmed (2026-12-08)
 
 ## XPC carries descriptors, IOSurfaces and Mach rights
@@ -127,7 +127,7 @@ message, and the sandboxed service uses each. When the service calls
 connection's event handler sees one interruption, and the next message on
 the same connection starts a new process.
 
-- Evidence: the SDK's `xpc/xpc.h` and `IOSurface/IOSurfaceAPI.h`; spike run `b-xpc`, probes `crash-seen` and `after-crash`.
+- Evidence: the SDK's `xpc/xpc.h` and `IOSurface/IOSurfaceAPI.h`, spike run `b-xpc`, probes `crash-seen` and `after-crash`.
 - Confidence: confirmed (2026-12-08)
 
 ## A URL bookmark from the app opens one folder to a sandboxed helper
@@ -138,10 +138,10 @@ folder is denied. This is the documented way to share file access between
 processes, named for "a launch agent or an XPC service". The private
 `sandbox_extension_issue_file` works too, with the class
 `com.apple.app-sandbox.read-write`. Under helper.sb a bookmark does not
-resolve; helper.sb allows only its own extension class. Ending the access
+resolve, and helper.sb allows only its own extension class. Ending the access
 was not tested with a bookmark.
 
-- Evidence: spike probes `share-before`, `bookmark-resolve`, `share-bookmark` and `share-extension`; [Share file access between processes with URL bookmarks](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox).
+- Evidence: spike probes `share-before`, `bookmark-resolve`, `share-bookmark` and `share-extension`. [Share file access between processes with URL bookmarks](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox).
 - Confidence: confirmed (2026-12-08)
 
 ## The container belongs to the helper's code signature
@@ -152,7 +152,7 @@ container to the code signature, and asks the person before another identity
 enters it. Five ad hoc rebuilds of the spike, each a new signature, all
 started their helpers. Whether macOS showed a prompt was not watched.
 
-- Evidence: [Accessing files from the macOS App Sandbox](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox), section "Use files in your app's container"; the spike's runs on 2026-12-08.
+- Evidence: [Accessing files from the macOS App Sandbox](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox), section "Use files in your app's container". The spike's runs on 2026-12-08.
 - Confidence: unknown (2026-12-08), for prompts after a new signature
 
 ## Hardened Runtime refuses the bundle's own library under an ad hoc signature
@@ -164,7 +164,7 @@ IDs". This holds with and without a sandbox. The spike adds
 `com.apple.security.cs.disable-library-validation` to get past it. Whether a
 self-signed identity without a Team ID passes was not tested.
 
-- Evidence: spike build without the key, every helper ended with SIGABRT; the dyld message from `tool-a`.
+- Evidence: spike build without the key, every helper ended with SIGABRT. The dyld message from `tool-a`.
 - Confidence: confirmed (2026-12-08)
 
 ## Notarization does not list the sandbox among its checks

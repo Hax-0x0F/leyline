@@ -94,7 +94,7 @@ See [results.md](results.md) for every test. Each result means:
 - **NOT TESTED:** it needs something this kit does not have, which the row names.
 
 Some PASS rows test only this app's own logic for a rule, such as the plain
-HTTP consent table; the row says so. They show that WebKit gives the shell
+HTTP consent table, and the row says so. They show that WebKit gives the shell
 what it needs to apply the rule, not that the rule is right.
 
 ### What WKWebView does on macOS 27.2
@@ -105,7 +105,7 @@ what it needs to apply the rule, not that the rule is right.
 - **Connections are reused.** A changed route or certificate takes effect only on a new connection: WebKit keeps an open one, also for a new tab of the same store (T2, T5). On every new connection the delegate is asked, and a refusal is not remembered (T6 to T8). Two stores never share a connection, so one store's trust decision never covers another (T9).
 - **Client certificate:** an identity imported with `kSecImportToMemoryOnly` works, with no keychain (C1).
 - **Basic authentication:** with persistence `.forSession`, the login goes to the protected path's requests only, not to other paths or origins (B1, B2). It stays in the store for the life of the process: after closing the tab, with a new store object, and after `removeData(ofTypes: allWebsiteDataTypes)` (B3, B4, B6). It is gone after a restart (B10) and after `remove(forIdentifier:)` (B11). With `.none`, the delegate is asked for every request (B7), so Leyline can keep the login in memory and decide when it ends.
-- **Removing a store fails while a service worker keeps it in use** ("Data store is in use (by network process)"), also after its tabs closed and its data was removed. In six tries this lasted 10.2 to 11.3 s, against 0.5 s without a service worker (G6d). Sign out of space therefore removes the data, closes the tabs and retries the removal until it works; only then is the Basic login gone too (G6, G6c). Using Basic authentication with persistence `.none` would avoid the cached login altogether.
+- **Removing a store fails while a service worker keeps it in use** ("Data store is in use (by network process)"), also after its tabs closed and its data was removed. In six tries this lasted 10.2 to 11.3 s, against 0.5 s without a service worker (G6d). Sign out of space therefore removes the data, closes the tabs and retries the removal until it works. Only then is the Basic login gone too (G6, G6c). Using Basic authentication with persistence `.none` would avoid the cached login altogether.
 - **Store class methods crash** (`allDataStoreIdentifiers`, `fetchAllDataStoreIdentifiers` and `remove(forIdentifier:)`, EXC_BAD_ACCESS on WebKit's `WebsiteDataStoreIO` queue) if the process has not made any data store yet. Making one first avoids it (S00).
 - **Pasting needs the Edit menu.** In the manual Google test, Cmd+V into Google's fields did not work: WebProbe has no Edit menu, and AppKit sends Cmd+V to WKWebView through the Paste item of the main menu. The real shell must have the standard Edit menu, and pasting into a web tab must work.
 - **What the page can read once a field is filled:** everything. Its own scripts read the value and get the input events, and can send it at once, before anyone submits (W3, W22). A capture listener in Leyline's world can block a submission to another origin by a button (W19), but not `form.submit()` from a script (W20). A snapshot shows a password field as dots, unless the page copies the value into its text (W26, W27).

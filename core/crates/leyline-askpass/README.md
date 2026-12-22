@@ -17,10 +17,10 @@ environment value.
 
 Tests (`tests/askpass.rs`) run the real binary against `AskpassHandoff`:
 the value goes once with its exact bytes and the socket is removed (folder
-0700, socket 0600); nothing goes when `ssh` never asks, or after the wait;
-a value for another target never reaches the helper; a value with a line
-break, carriage return or zero byte is refused with nothing written; the
-helper without a socket prints nothing; a parent that cannot hold the
-socket cancels the delivery; a keyboard-interactive `Password:` prompt gets
+0700, socket 0600). Nothing goes when `ssh` never asks, or after the wait.
+A value for another target never reaches the helper. A value with a line
+break, carriage return or zero byte is refused with nothing written. The
+helper without a socket prints nothing. A parent that cannot hold the
+socket cancels the delivery. A keyboard-interactive `Password:` prompt gets
 the value, and a code, a new password or a confirmation never reaches the
 socket. Unit tests in `src/main.rs` list the prompts that count.

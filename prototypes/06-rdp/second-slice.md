@@ -48,7 +48,7 @@ and the live checks that the coordinator runs. The last automated run is in
 - **VideoToolbox inside Seatbelt** needs `mach-lookup` of
   `com.apple.coremedia.videodecoder` and `com.apple.trustd.agent`. Without
   them `VTDecompressionSessionCreate` fails with -12906 and every H.264
-  frame is dropped. Found by allowing groups of names in turn; why trustd
+  frame is dropped. Found by allowing groups of names in turn. Why trustd
   is needed is not established.
 - **Hardware decoding cannot be switched off** through FreeRDP with
   VideoToolbox: `H264_CONTEXT_OPTION_HW_ACCEL`, which FreeRDP sets from
@@ -123,8 +123,8 @@ Run the PowerShell commands in the session, as the test user.
    `Get-PnpDevice -PresentOnly` and the printers list show no redirected
    printer, smart card, serial port, USB device or microphone.
 3. **Picture** (`--gfx avc444`, then `avc420`, `progressive`, `rfx` and
-   `none`; once more with `--check hardware-off`). Scroll a long page, drag
-   a window, play a 1080p video. The program prints frames per second;
+   `none`, and once more with `--check hardware-off`). Scroll a long page, drag
+   a window, play a 1080p video. The program prints frames per second, and
    `stats` prints CPU and memory. Resize the window and type `resize W H`
    with the new size: the desktop follows without a new connection (one
    type 10 4624 for the run).
@@ -135,7 +135,7 @@ Run the PowerShell commands in the session, as the test user.
    the agent's text stops at the space.
 5. **Reconnection** (on by default since the third slice). Type `drop`,
    or block the server's port in the Mac's firewall for 30 s: the session
-   comes back on its own with the password the app holds; count the 4624.
+   comes back on its own with the password the app holds. Count the 4624.
    Then type `wrong-password` and `drop`: one 4625, no second attempt, and
    the window asks to connect again.
 6. **Crash.** During a file copy and during a video, `kill -ABRT` the

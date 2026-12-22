@@ -36,8 +36,8 @@ An ad hoc signature has no Team ID, so Hardened Runtime refuses the bundle's
 own library. The spike therefore gives the helpers that load it
 `com.apple.security.cs.disable-library-validation`. With one signing identity
 for the app and its libraries this key should not be needed
-([FreeRDP's release step](../../../platform/macos/freerdp/README.md#in-the-app));
-the spike does not check that.
+([FreeRDP's release step](../../../platform/macos/freerdp/README.md#in-the-app)).
+The spike does not check that.
 
 ## How the helper gets its inputs
 
@@ -52,7 +52,7 @@ Before the helper starts, the app sends one descriptor over the Unix socket
 (`SCM_RIGHTS`), for a file in the work folder. It also encodes one H.264 key
 frame with VideoToolbox, makes a URL bookmark (no security scope) for one
 shared folder, and issues a sandbox extension for another. A gets the
-extension class that helper.sb names, `leyline.rdp.drive`; B and C get
+extension class that helper.sb names, `leyline.rdp.drive`, and B and C get
 `com.apple.app-sandbox.read-write`.
 
 ## What each probe means

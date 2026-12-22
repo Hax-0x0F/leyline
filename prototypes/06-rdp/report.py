@@ -60,7 +60,7 @@ def main():
         f"{tool('rustc', '--version')}, {tool('swift', '--version')}."
     )
     print("Written by `run.sh --update`. The meaning of each result is in README.md.")
-    print("The live run at the end was filled in by hand; run.sh live-all writes the Live checks.")
+    print("The live run at the end was filled in by hand, and run.sh live-all writes the Live checks.")
     print()
     print(f"FreeRDP build options that matter here: {kept}.")
     print()

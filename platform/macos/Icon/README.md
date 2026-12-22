@@ -19,7 +19,7 @@ asks (*Layer design*, *Specifications*):
 `lines.svg` and `nodes.svg` in `Assets/`. Edit the layers in `layers/`, copy
 both files into `Leyline.icon/Assets/` and check that the two copies match.
 Open `Leyline.icon` in Icon Composer (Xcode, *Open Developer Tool*) to preview
-the appearances. It has a default and a dark fill; the system derives clear
+the appearances. It has a default and a dark fill, and the system derives clear
 and tinted from the layers.
 
 ## Design choices

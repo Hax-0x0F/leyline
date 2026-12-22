@@ -14,7 +14,7 @@ helper and the core's choice of logins use it.
   check of crate dependencies can enforce that. If `Sealed` lived in
   `leyline-core`, every crate that reads a workspace would also reach it.
 - **No cycle.** The core (which decides) and the vault crates and helper
-  (which read vaults) both depend on this crate; neither depends on the other
+  (which read vaults) both depend on this crate, and neither depends on the other
   for these types.
 - **Small helpers.** A vault helper holds an unlocked vault. It links only
   this crate, not the workspace, YAML and archive code.
@@ -37,7 +37,7 @@ helper and the core's choice of logins use it.
   `deliver` or `cancel`, and a receipt by `settle`. Using any of them twice
   does not compile. A value sent again needs a new permit for each copy.
 - **Only to its target:** `deliver` compares the sink's `target()` with the
-  permit's, byte for byte. A sink for another target never sees the value; the
+  permit's, byte for byte. A sink for another target never sees the value. The
   value is cleared and the receipt says `WrongTarget`, so it cannot then be
   sent elsewhere.
 - **No value in errors:** a sink's error is reduced to its `io::ErrorKind`,
@@ -68,8 +68,8 @@ can reach swap. Same-user malware is out of scope
 `cargo test -p leyline-sealed` runs:
 
 - **Checks when the tests compile** (`static_assertions`): `Sealed` has none
-  of the traits listed above; `Permit`, `Delivery` and `Receipt` are not
-  `Clone`, `Copy`, `Default` or `PartialEq`; `Sealed`, `Delivery` and `Permit`
+  of the traits listed above. `Permit`, `Delivery` and `Receipt` are not
+  `Clone`, `Copy`, `Default` or `PartialEq`. `Sealed`, `Delivery` and `Permit`
   are `Send` and `Sync`.
 - **Examples that must not compile** (in the documentation): printing,
   cloning and comparing a `Sealed`, borrowing its bytes, sealing two values
@@ -78,23 +78,23 @@ can reach swap. Same-user malware is out of scope
   `compile_fail` example gives, so the checks above are the ones that name the
   trait.
 - **Unit tests** (`src/tests.rs`): a value reaches a sink for its target
-  once, with its exact bytes, and is cleared; a copy goes once to its
+  once, with its exact bytes, and is cleared. A copy goes once to its
   target under a permit of its own, is cleared, and leaves the original
-  whole; a sink for another target, also
-  one that differs in a single byte of the digest, never sees it; a sink that
-  fails, with the value in its error message, leaves only the error's kind;
-  a sink that panics carries no part of the value, and the permit stays
-  outstanding; a cancelled or dropped delivery is cleared; `Debug` of a
-  delivery shows no value; a receipt is settled only by its issuer, and
-  another issuer gives it back unchanged; permits are never issued twice;
+  whole. A sink for another target, also
+  one that differs in a single byte of the digest, never sees it. A sink that
+  fails, with the value in its error message, leaves only the error's kind.
+  A sink that panics carries no part of the value, and the permit stays
+  outstanding. A cancelled or dropped delivery is cleared. `Debug` of a
+  delivery shows no value. A receipt is settled only by its issuer, and
+  another issuer gives it back unchanged. Permits are never issued twice.
   withdrawing or settling another issuer's permit with the same serial number
-  changes nothing; reads of an exact length, short reads, reader errors and a
+  changes nothing. Reads of an exact length, short reads, reader errors and a
   reader that panics, each clearing the partial value and keeping it out of
-  errors and panics; the length limit; control characters; and `from_string`
+  errors and panics. The length limit. Control characters. And `from_string`
   keeps the allocation it was given.
 
 Clearing is observed through a hook inside `Drop`, after the bytes in use are
 overwritten and before the allocation is released. A test cannot read memory
-after it is freed without `unsafe` code; the final step is `zeroize`'s own.
+after it is freed without `unsafe` code. The final step is `zeroize`'s own.
 Removing the overwrite in `Drop` makes the clearing tests fail, and so does
 removing the target check in `deliver`.

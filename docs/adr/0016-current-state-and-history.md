@@ -59,9 +59,9 @@ changed there: Leyline only drafts the change.
 not an exception to reviewing workspace changes
 ([ADR 0009](0009-assisted-entries.md)). The core proposes a change only if:
 
-- it is to `version` or an entry in `facts`, and that field already has a value. Network, access and selected settings qualify only when they are recorded as `facts`, never as `intended`;
-- the route and the device identity are confirmed, the serial number matches when one is recorded, and no difference on that resource is waiting for a decision;
-- two separate reads agree, and nobody has changed the field since Leyline loaded it;
+- it is to `version` or an entry in `facts`, and that field already has a value. Network, access and selected settings qualify only when they are recorded as `facts`, never as `intended`.
+- the route and the device identity are confirmed, the serial number matches when one is recorded, and no difference on that resource is waiting for a decision.
+- two separate reads agree, and nobody has changed the field since Leyline loaded it.
 - the new value is present and valid. **A missing value never deletes anything.**
 
 The user sees the old and new values, the time and source of the reads, and the

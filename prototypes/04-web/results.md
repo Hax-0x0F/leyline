@@ -129,7 +129,7 @@ again, so copy them back after a new run.
 
 ## Loopback in the macOS shell
 
-Added by hand on 2026-12-02; `run.sh --update` does not write this section,
+Added by hand on 2026-12-02. `run.sh --update` does not write this section,
 so copy it back after a new run. The shell's web tab, not WebProbe, on
 macOS 27.2.1 (26B131), with `platform/macos/scripts/ui-web.sh`: a synthetic
 panel on a container's own address (OrbStack, no published port) and a

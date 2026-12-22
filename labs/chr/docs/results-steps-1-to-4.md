@@ -138,7 +138,7 @@ the device check now reads `/dev` in the containers. `routes-up` read the
 build id from a short container with the guest's name, which clashed with a
 running guest, so the id is now an image label. In `faults.sh`, the first runs
 did not reach the SSH client, and a 1 s delay let `routes-up` finish before the
-signal; those runs counted as NOT TESTED and were repeated.
+signal. Those runs counted as NOT TESTED and were repeated.
 
 - **Guest image:** build id `97430a040f34505f85261175e7f7040124afbc62700286951a6045ffa27a3410`. Each build gave the same `vmlinuz` as step 1 and a new `initramfs`. The last one, `088f2e9f7a38`, has 213,516,508 bytes and an `initramfs` of 37,184,502 bytes with SHA-256 `5d629a3d8a5c21a0fbdc14cb1cd6a0aa182a64b97a593417e810241ec6c165dc`.
 - **Memory:** `podman stats` showed about 240 MB for the guest's container and 0.3 MB for the namespace owner. The guest saw 736,924 KiB in total and about 557,000 KiB available.

@@ -30,7 +30,7 @@ Each numbered decision can be accepted or rejected on its own. Facts about git, 
 
 **What changes in the core.** The core starts `git`, and reads the repository's own config through it ([section 2](#2-what-repository-content-can-reach-and-how-it-is-turned-off)). Only one module in the core runs git, with a fixed argument list built by the core. Shells never run git themselves. The `leyline` command, which Claude can run through Bash, gets no command that commits, pulls or pushes.
 
-**Which git.** Git runs only with the executable chosen in Settings, which is local state. Shared data never names it. When none is chosen and the person makes or clones a git workspace, or makes a folder a git repository, Leyline takes the first git that Settings offers under "Found on this Mac" (`/opt/homebrew/bin/git`, `/usr/local/bin/git`, `/usr/bin/git`, in this order), checks it as Settings does, and keeps it as the choice. If it cannot run, nothing is kept and the step stops with a way to Settings. The person can change the choice in Settings at any time. Changed by the user on 2026-12-15: before, the person chose the executable in Settings before any git ran. Leyline shows its path and version, and runs `git --version` before work. An update of git needs no new approval, because security fixes must not wait; the version check runs each time.
+**Which git.** Git runs only with the executable chosen in Settings, which is local state. Shared data never names it. When none is chosen and the person makes or clones a git workspace, or makes a folder a git repository, Leyline takes the first git that Settings offers under "Found on this Mac" (`/opt/homebrew/bin/git`, `/usr/local/bin/git`, `/usr/bin/git`, in this order), checks it as Settings does, and keeps it as the choice. If it cannot run, nothing is kept and the step stops with a way to Settings. The person can change the choice in Settings at any time. Changed by the user on 2026-12-15: before, the person chose the executable in Settings before any git ran. Leyline shows its path and version, and runs `git --version` before work. An update of git needs no new approval, because security fixes must not wait. The version check runs each time.
 
 **A git without the latest security fix.** GHSA-vp2w-7xxj-jvxr (CVE-2026-111760, "Cloning malicious repositories can lead to arbitrary code execution", published 2026-11-10) is fixed in 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1 and 2.56.1. On 2026-12-08 the git in Apple's Command Line Tools on a development Mac reported `2.54.0 (Apple Git-157)`, and Leyline cannot tell whether Apple backported the fix. Decided by the user on 2026-12-08: Leyline warns and does not refuse. Before each operation with such a git, the warning says that a hostile server can run code on this computer during a pull or checkout, and how to install a fixed git. The person can go on.
 
@@ -91,7 +91,7 @@ Leyline's [core](../../core/README.md) never reads a private key or returns a to
 
 A commit is local: nothing leaves the computer. It still needs a person's click in the native UI, and a delegation never covers it.
 
-- **Files.** The sheet lists every change in the working tree. Leyline's own files are checked by default, with Leyline's readable difference for each. Other files are listed unchecked and marked as not Leyline's. Leyline commits only the checked paths, named explicitly. Notes already passed the check for secrets when saved ([ADR 0018](0018-notes.md)); other files did not, and the sheet says so.
+- **Files.** The sheet lists every change in the working tree. Leyline's own files are checked by default, with Leyline's readable difference for each. Other files are listed unchecked and marked as not Leyline's. Leyline commits only the checked paths, named explicitly. Notes already passed the check for secrets when saved ([ADR 0018](0018-notes.md)). Other files did not, and the sheet says so.
 - **Message.** The person writes it. Leyline fills in a first line naming the changed objects, which the person can change. Claude does not write it.
 - **Author.** Name and email for each workspace are local state, entered by the person the first time. Leyline may suggest the values of the person's global git config, which the person confirms. They are passed with `-c user.name`, `-c user.email` and `-c user.useConfigOnly=true`, so git never guesses an identity from the host name. Without them there is no commit.
 - **Signing.** Commits are not signed. A remote that requires signatures rejects the push, and the message says why. Signing is a later decision.
@@ -100,9 +100,9 @@ A commit is local: nothing leaves the computer. It still needs a person's click 
 
 A push sends the commits to everyone who can read the remote. It runs only after a person's click on a sheet that shows:
 
-- the remote's name and URL, without any user name or token in it, and its host in large type. This URL is the only place the push goes ([section 2](#2-what-repository-content-can-reach-and-how-it-is-turned-off));
-- the branch on the remote, and the commits and files that will leave (`@{upstream}..HEAD`);
-- the sentence: everyone who can read this repository on this host, now or later, may get these changes, and Leyline cannot see who that is;
+- the remote's name and URL, without any user name or token in it, and its host in large type. This URL is the only place the push goes ([section 2](#2-what-repository-content-can-reach-and-how-it-is-turned-off)).
+- the branch on the remote, and the commits and files that will leave (`@{upstream}..HEAD`).
+- the sentence: everyone who can read this repository on this host, now or later, may get these changes, and Leyline cannot see who that is.
 - the person's own description of the audience, if they wrote one: an optional text for each remote, kept in local state and never read from shared data.
 
 **What Leyline cannot know:** whether the repository is public, who its members are, its forks, mirrors, backups or the CI that reads it. It calls no hosting service's API to find out. A push to a remote URL that this computer never pushed to before asks for a second confirmation that names the host.
@@ -137,10 +137,10 @@ An integration test of the crate that runs git, for example `tests/git_two_peopl
 1. A bare remote, with `receive.denyNonFastForwards=true`, and clones A and B, both through Leyline's runner. Only this test allows the `file` protocol.
 2. A changes a line of a note and one field of a resource, commits and pushes.
 3. B changes the same line and another field of the same resource, and commits. B's push is rejected as not a fast-forward, and the remote is unchanged.
-4. B keeps an unsaved draft of another note, and pulls. The resource merges without a conflict; the note conflicts. While the merge runs, the core refuses an ordinary save, and the draft is unchanged.
+4. B keeps an unsaved draft of another note, and pulls. The resource merges without a conflict, and the note conflicts. While the merge runs, the core refuses an ordinary save, and the draft is unchanged.
 5. B's three versions of the note match A's text, B's text and the base. B resolves it keeping both lines, finishes and pushes. A pulls by fast-forward.
 
-**Pass:** A and B end with the same commit; both lines and both fields are in it; all four commits are in its history; the remote's branch only moved forward; no argument in the runner's log is on the list in section 7; and the draft is the same. The test runs in both CI jobs, and fails there, rather than skipping, when git is missing.
+**Pass:** A and B end with the same commit. Both lines and both fields are in it. All four commits are in its history. The remote's branch only moved forward. No argument in the runner's log is on the list in section 7. The draft is the same. The test runs in both CI jobs, and fails there, rather than skipping, when git is missing.
 
 ### 9. Scope
 
@@ -148,7 +148,7 @@ Inside: the current branch and its upstream remote, commit, pull, push, conflict
 
 Outside: switching or creating branches, editing remotes, tags, stash, rebase, cherry-pick, blame, a history browser, merge requests and code review. A detached workspace gets no git operations, and the person uses another tool. The line is the [scope test](../../AGENTS.md#scope-test): Leyline shows what it needs to get a workspace's changes to others and theirs back. Anything that helps work on history itself is a git client and fails question 2.
 
-Changed since: [ADR 0030](0030-creating-workspaces.md) adds a new repository, a clone, and the one remote set when a workspace is made. Under [ADR 0029](0029-automatic-commit-and-pull.md#1-each-save-is-a-commit), a branch without an upstream still gets its saves committed; pull and push wait until it has one.
+Changed since: [ADR 0030](0030-creating-workspaces.md) adds a new repository, a clone, and the one remote set when a workspace is made. Under [ADR 0029](0029-automatic-commit-and-pull.md#1-each-save-is-a-commit), a branch without an upstream still gets its saves committed, and pull and push wait until it has one.
 
 ### 10. Rename suggestions (issue #54)
 
@@ -176,7 +176,7 @@ All read on 2026-12-08.
 - Git security advisories: <https://github.com/git/git/security/advisories>, GHSA-vp2w-7xxj-jvxr (2026-11-10), CVE-2025-48384 and CVE-2025-48385 (2025-07-08), CVE-2024-32002, CVE-2024-32004 and CVE-2024-32465 (2024-05-14).
 - Git LFS, `docs/man/git-lfs-install.adoc` and `git-lfs-config.adoc`: <https://github.com/git-lfs/git-lfs>, main branch. `git lfs install` writes the `lfs` filter to global config and a pre-push hook.
 - OpenSSH `ssh_config(5)`, OpenSSH 10.5p1 man page: `IdentityFile` accepts a public key file for a key in the agent, `IdentitiesOnly`.
-- gix 0.91.0 (2026-11-22, MIT OR Apache-2.0, Rust 1.95): <https://crates.io/crates/gix>, `crate-status.md`, `README.md` and `STABILITY.md` at commit 8b8bb8b of <https://github.com/GitoxideLabs/gitoxide>; sources of gix-transport 0.63.0, gix-credentials 0.43.0, gix-filter 0.37.0, gix-sec 0.17.0 and gix-diff 0.71.0; advisories at <https://github.com/GitoxideLabs/gitoxide/security/advisories>.
-- git2 0.21.0 (2026-05-18, MIT OR Apache-2.0) and libgit2-sys 0.18.8+1.9.7: <https://crates.io/crates/git2>, its CHANGELOG (no transports by default; `ssh` uses libssh2). libgit2 1.9.7: <https://github.com/libgit2/libgit2/blob/v1.9.7/COPYING> (GPLv2 with a linking exception that gives "unlimited permission to link the compiled version of this library into combinations with other programs"), `README.md`, `include/git2/*.h`, releases and advisories. libssh2 is BSD-3-Clause.
-- Licences against [ADR 0014](0014-licence.md): gix and git2 are MIT OR Apache-2.0, compatible with GPL-3.0-or-later. libgit2 may be linked unmodified under its exception; a modified libgit2 stays GPLv2-only, which is not compatible. The system git is a separate program and is not shipped.
-- Local tests on 2026-12-08 with git 2.56.1 (Homebrew) and 2.54.0 (Apple Git-157), with isolated config: `core.hooksPath=/dev/null` stopped a pre-commit hook; a `.gitattributes` naming an undefined filter ran nothing, and the same filter ran once defined with `-c`; two clones of a bare remote reproduced the rejected push and the conflict of section 8; `log --follow` reported the rename of section 10.
+- gix 0.91.0 (2026-11-22, MIT OR Apache-2.0, Rust 1.95): <https://crates.io/crates/gix>, `crate-status.md`, `README.md` and `STABILITY.md` at commit 8b8bb8b of <https://github.com/GitoxideLabs/gitoxide>. Sources of gix-transport 0.63.0, gix-credentials 0.43.0, gix-filter 0.37.0, gix-sec 0.17.0 and gix-diff 0.71.0. Advisories at <https://github.com/GitoxideLabs/gitoxide/security/advisories>.
+- git2 0.21.0 (2026-05-18, MIT OR Apache-2.0) and libgit2-sys 0.18.8+1.9.7: <https://crates.io/crates/git2>, its CHANGELOG (no transports by default, `ssh` uses libssh2). libgit2 1.9.7: <https://github.com/libgit2/libgit2/blob/v1.9.7/COPYING> (GPLv2 with a linking exception that gives "unlimited permission to link the compiled version of this library into combinations with other programs"), `README.md`, `include/git2/*.h`, releases and advisories. libssh2 is BSD-3-Clause.
+- Licences against [ADR 0014](0014-licence.md): gix and git2 are MIT OR Apache-2.0, compatible with GPL-3.0-or-later. libgit2 may be linked unmodified under its exception. A modified libgit2 stays GPLv2-only, which is not compatible. The system git is a separate program and is not shipped.
+- Local tests on 2026-12-08 with git 2.56.1 (Homebrew) and 2.54.0 (Apple Git-157), with isolated config: `core.hooksPath=/dev/null` stopped a pre-commit hook. A `.gitattributes` naming an undefined filter ran nothing, and the same filter ran once defined with `-c`. Two clones of a bare remote reproduced the rejected push and the conflict of section 8. `log --follow` reported the rename of section 10.

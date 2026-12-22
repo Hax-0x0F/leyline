@@ -20,7 +20,7 @@ is proposed, and no routes.
   context menu, and Option-Return in Open Quickly do the same. The tabs share
   the resource's store, so a sign-in, a confirmed certificate, an HTTP login
   and the plain HTTP consent are not asked again. A new tab opens in the
-  tab group with focus; **Move Tab to New Group** (⌃⌘T) or a drag puts the
+  tab group with focus. **Move Tab to New Group** (⌃⌘T) or a drag puts the
   two views side by side ([tab groups](../README.md#what-works)).
 - **The target** comes from the core (`web_target`): scheme, host, port and
   path of the entry's URL. Shared data chooses nothing else. The core refuses
@@ -45,7 +45,7 @@ is proposed, and no routes.
   blocked.
 - **Only the resource's origin:** the top-level page stays at the entry's
   origin, or the same host over HTTPS on port 443 when the entry is plain
-  HTTP. Any other navigation is stopped and the tab says so; frames may show
+  HTTP. Any other navigation is stopped and the tab says so. Frames may show
   other origins. A link that opens a new window opens in this tab when it is
   the resource's origin. Downloads are refused, with a message. The page's
   alerts, confirmations and prompts are sheets that name its origin, and
@@ -57,7 +57,7 @@ is proposed, and no routes.
   for this access entry, host and port only. **A changed key that the system
   does not trust is a hard stop with no override.** Expected keys in the
   workspace are compared on every connection, also for a certificate that
-  the system trusts; a match never grants trust by itself. Every other host
+  the system trusts. A match never grants trust by itself. Every other host
   and port keeps the system's checks. The app has
   `NSAllowsArbitraryLoadsInWebContent` (prototype 4: without it WebKit
   refuses a certificate that the tab accepted, and plain HTTP), which
@@ -74,7 +74,7 @@ is proposed, and no routes.
   every request (prototype 4, B7 and B8). `HTTPLoginMemory` answers those
   requests from memory, per protection space: a typed login for the open
   tabs of its access entry, never another entry of the resource, until the
-  last of them closes; a login from a vault only for the tab it was filled
+  last of them closes, and a login from a vault only for the tab it was filled
   in (see below). The sheet says which of the two applies. Every lock and
   closing the workspace clear both, and a vault that locks after its idle
   time clears the vault ones. Only the resource's own origins get a
@@ -114,18 +114,18 @@ submits:** nothing clicks, presses Enter or submits a form.
   The core then binds the origin: protocol, host, port and key. A changed
   key asks again.
 - **Plain HTTP is never filled.** ADR 0004 allows a password there only
-  after route and peer checks, which are not built; the core refuses
+  after route and peer checks, which are not built, and the core refuses
   (`web-identity-not-confirmed`) and the person types the login.
 - **Auto** fills only a clear login form in the top-level page at the bound
   origin, when the form and its buttons submit to that origin
   (`WebFillRules`). Fields are found by type, `autocomplete`
-  (`username`, `current-password`; `new-password` is left out) and
+  (`username`, `current-password`, with `new-password` left out) and
   visibility. Several password fields, several forms, a hidden field or a
   field outside a form are unclear: the bar says to use **Fill Here**. A user
   name page and a password page are each checked and filled. Auto runs when
   a page loads or a script adds a form, and it never opens the picker by
   itself: the bar offers **Log In As…**.
-- **Fill Here** (*Session › Fill Here* and the page's context menu; the
+- **Fill Here** (*Session › Fill Here* and the page's context menu, and the
   [glossary](../../../docs/glossary/data.md#fill-here) has its PL term) fills the field that the person clicked
   in: a user name field gets the user name, a password field the password.
   The same checks apply, and the field may be in a frame whose origin is
@@ -137,10 +137,10 @@ submits:** nothing clicks, presses Enter or submits a form.
   entry, and the bar offers Log In As…. The core also opens the picker
   (`already-filled`) for auto on that connection, and `fill_web` refuses an
   attempt of auto made before the first fill (`AlreadyFilled`). Fill Here
-  with auto's login is refused too; a login the person chooses with Log In
+  with auto's login is refused too, but a login the person chooses with Log In
   As… fills again, also through Fill Here when the form is unclear
   (ADR 0004: a person's own choice may fill again). A page without a password
-  field after the fill records the login as accepted; closing the tab first
+  field after the fill records the login as accepted. Closing the tab first
   records it as unknown. The server's status alone never decides a form,
   because a rejected form often comes back with 200.
 - **HTTP authentication** over HTTPS at the bound origin fills Leyline's own
@@ -159,7 +159,7 @@ submits:** nothing clicks, presses Enter or submits a form.
 - **The scripts** run in Leyline's own content world. They set the value and
   dispatch the `input` and `change` events, and check the origin, the form
   and the field again just before filling. After a fill, a submission by a
-  button to another origin is blocked; a page script that calls
+  button to another origin is blocked, but a page script that calls
   `form.submit()` is not (W20).
 - **Claude's view** pauses before every fill (`ClaudeViewGate`). The tab has
   no Claude feature yet, so the pause is a seam that nothing reads.
@@ -195,5 +195,5 @@ in step 18 (issue #5, 2026-12-04), a certificate that the system trusts
 changes but keeps its key, Digest authentication, the page's alerts, uploads,
 a real panel (RouterOS WebFig, a NAS), VoiceOver through a whole page, and
 Intel Macs. The HTTP login sheet's sentence for a login from a vault
-(issue #10, 2026-12-04) is checked by `swift test` only; the loop's HTTP
+(issue #10, 2026-12-04) is checked by `swift test` only, and the loop's HTTP
 login step has not run with it.

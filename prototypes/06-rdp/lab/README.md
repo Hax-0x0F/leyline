@@ -91,16 +91,16 @@ virsh start leyline-rdgw
 To remove the lab: `virsh undefine leyline-rdgw --nvram --snapshots-metadata`,
 delete its volumes from the `default` pool with `virsh vol-delete`, then
 delete `~/leyline-lab/rdgw`. The two ISO volumes are copies of the files in
-`~/leyline-lab/iso` (about 9 GB); once no VM uses them, delete either copy.
+`~/leyline-lab/iso` (about 9 GB). Once no VM uses them, delete either copy.
 
 ## Limits
 
 - The evaluation runs for 180 days and must be activated online within the
   first 10, or it shuts down on its own. `slmgr /xpr` shows the date.
 - RD Gateway's UDP transport listens on UDP 3391, not 443. On 26100 the
-  `RDS:` drive has no transport settings; `rdgw-setup.ps1` uses the WMI
+  `RDS:` drive has no transport settings, and `rdgw-setup.ps1` uses the WMI
   class `Win32_TSGatewayServerSettings`. It does not name its transport
-  types; types 0 and 1 both listen on TCP 443 and type 2 on UDP 3391.
+  types. Types 0 and 1 both listen on TCP 443 and type 2 on UDP 3391.
 - Without credentials, `/remoteDesktopGateway/` (HTTP transport, with an
   `RDG-Connection-Id` header) and `/rpc/rpcproxy.dll` (RPC over HTTP) both
   answer 401 with Negotiate and NTLM. The HTTP transport also offers Basic

@@ -32,4 +32,4 @@ parser), #373 (no KDBX 4.0 saving) and #389 (history order).
 - <https://github.com/keepassxreboot/keepassxc/releases/tag/2.8.0>
 - AutoOpen and save methods: <https://github.com/keepassxreboot/keepassxc/blob/2.8.0/docs/topics/DatabaseOperations.adoc>
 - Config paths: <https://github.com/keepassxreboot/keepassxc/blob/2.8.0/docs/topics/AdminOptions.adoc> and [UserInterface.adoc](https://github.com/keepassxreboot/keepassxc/blob/2.8.0/docs/topics/UserInterface.adoc)
-- Source files at tag 2.8.0: `src/core/Merger.cpp`, `CustomData.cpp`, `Config.cpp`, `Database.cpp`, `Group.cpp`; `src/crypto/Random.cpp`; `src/format/KdbxXmlReader.cpp`, `KdbxXmlWriter.cpp`, `KeePass2Writer.cpp`; `src/cli/keepassxc-cli.cpp`, `Add.cpp`, `Merge.cpp`; `src/gui/Application.cpp`, `DatabaseWidget.cpp`
+- Source files at tag 2.8.0: `src/core/Merger.cpp`, `CustomData.cpp`, `Config.cpp`, `Database.cpp`, `Group.cpp`, `src/crypto/Random.cpp`, `src/format/KdbxXmlReader.cpp`, `KdbxXmlWriter.cpp`, `KeePass2Writer.cpp`, `src/cli/keepassxc-cli.cpp`, `Add.cpp`, `Merge.cpp`, `src/gui/Application.cpp`, `DatabaseWidget.cpp`

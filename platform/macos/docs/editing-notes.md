@@ -15,7 +15,7 @@ markers hidden away from the cursor and a table drawn as a grid.
 - **Where it is saved:** a bar above the note says where the file is, in one
   line (`File: spaces/lab/notes/backups.md`). Who gets it is the line's help tag,
   and while the note is edited the bar says it in a second line: in a git
-  working tree, others once the changes are sent; in a plain folder, anyone with
+  working tree, others once the changes are sent, and in a plain folder, anyone with
   access may see it at once (ADR 0018). When the
   repository's `.git` is in a folder above the workspace, git may ignore
   the folder, so the bar says both. In a workspace
@@ -24,14 +24,14 @@ markers hidden away from the cursor and a table drawn as a grid.
 - **Edit, Save, Cancel:** **Edit** (or File › Edit Note) shows the text in an
   editor in the same reading column, with undo and find, and
   without smart quotes, dashes or text replacement, so Markdown stays as
-  typed. **Save** (⌘S) saves; **Cancel** (or Esc) stops editing, and asks
+  typed. **Save** (⌘S) saves. **Cancel** (or Esc) stops editing, and asks
   before it discards changes. While there are unsaved changes, the tab's
   close button and the window's close button have a dot, and the subtitle
   says "Edited". The tab keeps its kind's symbol.
 - **Styled as you type** (issue #95): the editor shows the Markdown as text,
   styled, not as a preview. Body text is in the system font. Headings are
   larger and bold. Emphasis, strikethrough, inline code, code blocks and
-  links are styled; a quote is marked by its dimmed `>` and keeps the text
+  links are styled. A quote is marked by its dimmed `>` and keeps the text
   colour, which is dark enough to read. A ticked box is in the text colour and
   an open one is dimmed, so the box does not look like a link. The markers (`#`, `**`, `` ` ``, `[ ]`, the brackets and
   destination of a link) stay in the text, dimmed. Fonts are the system's text
@@ -55,14 +55,14 @@ markers hidden away from the cursor and a table drawn as a grid.
     reads every paragraph once. A line longer than 4,000 UTF-16 units gets
     block styling only.
   - **Where it lives:** `NoteStyle` in `LeylineKit` reads one line and gives
-    ranges and roles; `NoteStyler` paints them on a text storage. A view that
+    ranges and roles, and `NoteStyler` paints them on a text storage. A view that
     shows another Markdown document, such as a procedure, can use both.
 - **New Note…** (⌘N) asks for a space, preset from the active tab, and a
   title. The note is saved at once, named after the title, with the title as
   its heading, and opens for editing.
 - **Secrets:** before each save the core looks for text that looks like a
   secret. An alert lists the lines and what each looks like, never the text.
-  **Keep Editing** is the default; **Save Anyway** saves only after that
+  **Keep Editing** is the default, and **Save Anyway** saves only after that
   choice. This is best effort.
 - **Conflicts:** a save names the version that editing started from. If the
   note changed on disk, the alert offers **Save My Text as a Copy** (the
@@ -79,16 +79,16 @@ markers hidden away from the cursor and a table drawn as a grid.
   overwritten, and the person's text is never dropped without a choice. In
   one rare race the text is saved after all and the other version is kept
   in a file: the alert says that the text was saved and names the file.
-- **Protected notes:** a note which is read-only or locked is not saved; the
+- **Protected notes:** a note which is read-only or locked is not saved, and the
   alert says which, and where to change it in the Finder.
 - **Unsaved changes:** closing a tab asks **Save**, **Cancel** or **Don't
-  Save**. Closing a workspace, closing the window and quitting ask too; with
+  Save**. Closing a workspace, closing the window and quitting ask too. With
   several notes, **Review Changes…** asks about each.
 - Saves run one at a time, off the main thread. The editor takes no typing
-  while its save runs; if its text differs from what was saved anyway, it
+  while its save runs. If its text differs from what was saved anyway, it
   stays in edit mode, based on the version that was written. Closing a tab,
   the window or the app waits for a running save before it asks. After a save, every tab of
-  the workspace, the sidebar and the check show the workspace read again; a
+  the workspace, the sidebar and the check show the workspace read again, and a
   note which is being edited in another tab keeps its text.
 - Strings of the editor are in their own catalogue,
   [Notes.xcstrings](../Sources/Leyline/Resources/Notes.xcstrings), so other work
@@ -104,13 +104,13 @@ markers hidden away from the cursor and a table drawn as a grid.
   ([core: Drafts](../../../core/docs/writing-notes.md#drafts)). Save, Cancel, Don't Save and
   Move to Trash remove it. After a crash or a forced quit, opening the
   workspace again opens each note with a draft in the editor, with the text
-  not saved and a line that says when it was kept; Save writes it (based on
+  not saved and a line that says when it was kept. Save writes it (based on
   the version it was kept from, so a note which changed since is a conflict),
   Cancel discards it. A draft that has no version to start from (it was
   kept after its note was removed) is saved as a new note, so a note which
   is at its path again gives the usual conflict, and the line says so. A
   draft of a note which is gone asks: **Save as New Note**, **Keep for
-  Later** (Escape) or **Discard**; if the text looks like it holds a secret,
+  Later** (Escape) or **Discard**. If the text looks like it holds a secret,
   the alert lists the lines and kinds, and Cancel keeps the draft. After
   either choice, drafts of a note at that path are kept as usual. Drafts
   of notes that cannot be edited now (a workspace that opens read-only, a
@@ -130,7 +130,7 @@ markers hidden away from the cursor and a table drawn as a grid.
   `undo:` and `redo:` while it has the focus. Edit › Undo then undoes typing,
   and the window's moves and deletions otherwise. After a note goes to the
   Trash, ⌘Z runs the window's previous action, named in the menu, if there
-  is one; it never puts the note back.
+  is one, and it never puts the note back.
 - **Move to Trash** (File menu, ⌘⌫, or the trash button in the bar) asks
   first, then moves the note to the macOS Trash, from where the Finder can
   put it back. The alert says that Undo does not bring it back, and its
@@ -138,16 +138,16 @@ markers hidden away from the cursor and a table drawn as a grid.
   leaves the editor. The core checks the note before the move and the same
   file after it ([core: Moving a note to the Trash](../../../core/docs/writing-notes.md#moving-a-note-to-the-trash)):
   a note which changed since it was read, or while the confirmation was
-  open, is not moved, and the alert says that nothing was moved; one that
-  changed during the move has its text put back, and the alert says so; if
+  open, is not moved, and the alert says that nothing was moved. One that
+  changed during the move has its text put back, and the alert says so. If
   another file was moved, the alert says to look in the Trash. If another
   program renamed the note in the workspace at the same moment (a sync
   tool's conflict copy), the alert names its new name, says it was not
   moved, and that another file may be in the Trash. In a folder nothing
   is deleted for good. In a `.leyline` file the command is Delete Note…
-  and it is final, as a file has no Trash; the note then stays only in the
+  and it is final, as a file has no Trash. The note then stays only in the
   file's backups on this computer
-  ([Editing `.leyline` files](editing-leyline-files.md#editing-leyline-files)). The move is by path; what that leaves open, and File
+  ([Editing `.leyline` files](editing-leyline-files.md#editing-leyline-files)). The move is by path. What that leaves open, and File
   Provider folders, are in the core's README.
 - **Changes waiting to be combined:** the note says that notes are not saved
   until then, with **Combine…**, which opens the merge sheet
@@ -155,7 +155,7 @@ markers hidden away from the cursor and a table drawn as a grid.
   in a workspace that syncs.
 - **Conflict copies:** a note with a sync tool's conflict copy (Syncthing,
   Dropbox) has a warning under its bar that names the copy. The copy is not
-  listed as a note; the check report lists it. Nothing is merged or deleted.
+  listed as a note, but the check report lists it. Nothing is merged or deleted.
 - **Git operations:** while a merge, rebase, cherry-pick or revert is in
   progress in the workspace's repository, the bar warns, and Save, New Note
   and Move to Trash are refused with a message that names the operation. A
@@ -167,7 +167,7 @@ markers hidden away from the cursor and a table drawn as a grid.
 Links follow [ADR 0018](../../../docs/adr/0018-notes.md#decided-on-2026-12-04-links)
 and [core: Links in notes](../../../core/docs/note-links.md#links-in-notes).
 In the file they are ordinary relative Markdown links, so the note reads and
-links well in another editor. The core finds and resolves them; the shell
+links well in another editor. The core finds and resolves them, and the shell
 shows, asks and saves.
 
 - **Reading:** an object link or a note link, in a note and in a front page,
@@ -194,10 +194,10 @@ shows, asks and saves.
 - **Broken link** ([glossary](../../../docs/glossary/working-on-connections.md#broken-link)):
   the text is struck through and followed by "(broken link)", so colour is not
   the only sign. A click opens a menu with the reason and the core's
-  suggestions (notes with the same file name); a choice shows the change.
+  suggestions (notes with the same file name). A choice shows the change.
 - **Every fix** shows each change (note, line, destination before and after)
   and is saved only after **Fix Links**. Cancel is the Escape button. Suspected
-  secrets are listed per note, with Cancel as the default; **Save Anyway**
+  secrets are listed per note, with Cancel as the default, and **Save Anyway**
   resends the set only on that choice. A note which could not be saved (changed
   on disk) is named afterwards and stays in the list of links to fix. A fix is
   saved through the same one-at-a-time writer as a note, and the workspace read
@@ -205,13 +205,13 @@ shows, asks and saves.
 - **Insert Link…** (Edit menu and the editor's context menu, only while
   editing) opens Open Quickly for this workspace: a resource, one of its
   access entries, or a note. It writes the core's `markdown_link` at the
-  selection; a one-line selection becomes the link text, and a selection over
+  selection. A one-line selection becomes the link text, and a selection over
   several lines is kept, with the link after it. When the character before
   the link is not whitespace, a space goes before it, so a link after
-  "first." does not run into the word; at the start of the text or after a
+  "first." does not run into the word. At the start of the text or after a
   space or line break nothing is added. Undo takes it back. It has no
   shortcut, because ⌘K is Open Quickly.
-- **Rename or Move…** (File menu, or the folder button in a note's bar; not
+- **Rename or Move…** (File menu, or the folder button in a note's bar, but not
   while the note is edited) asks for a file name and a folder, then shows the
   core's proposal: the note's own links that change for its new folder, the
   notes that link to it with each change, the procedures that link to it and
@@ -228,7 +228,7 @@ shows, asks and saves.
 
 ## Driving the editor in the Debug app
 
-The Debug bridge ([driving the Debug app](debug-driving.md)) drives notes; Debug builds only.
+The Debug bridge ([driving the Debug app](debug-driving.md)) drives notes, in Debug builds only.
 
 - **Clicks in the note editor:** `ui.sh editor-tick <n>` ticks or unticks
   checklist box `n` (from 0, in the order of the text) as a click on it does,
@@ -250,7 +250,7 @@ The Debug bridge ([driving the Debug app](debug-driving.md)) drives notes; Debug
   follows link `n` (not a broken one: its menu waits for the pointer),
   `insert-link resource|access|note <file or path> [access]` inserts a link
   at the end of the text being edited (also when the caret is there: the range
-  is clamped, not intersected, so it never lands at offset 0; a space goes
+  is clamped, not intersected, so it never lands at offset 0. A space goes
   before it after a character that is not whitespace, as in the menu), `fix-paths` asks to fix the note's
   out-of-date paths, `links-window` opens the list of links to fix, and
   `move-note` starts Rename or Move…, whose file name field `alert-field`

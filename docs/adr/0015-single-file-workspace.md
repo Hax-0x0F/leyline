@@ -33,7 +33,7 @@ The archive is untrusted input. Leyline reads it **without extracting it to
 disk**, and checks all of it before it shows any of it:
 
 - limits on file size, entry count, path length, unpacked size and compression ratio,
-- only regular files in the documented layout; no absolute paths, `..`, backslashes, links, encrypted entries or special files,
+- only regular files in the documented layout, and no absolute paths, `..`, backslashes, links, encrypted entries or special files,
 - no duplicate names, including ones that differ only in case or Unicode form,
 - the same schema checks as a directory. Unknown files or a newer schema version open read-only, and are never dropped on save.
 

@@ -9,7 +9,7 @@
 
 Leyline must feel native on both major Linux desktops, GNOME and KDE Plasma,
 so **a Qt shell is required**. One Linux
-shell, as in ADR 0001, is not enough. The requirement is decided; the
+shell, as in ADR 0001, is not enough. The requirement is decided, but the
 technical choices below are proposals.
 
 The web searches on 2026-12-01 were short and read only as summaries. They

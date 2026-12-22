@@ -11,7 +11,7 @@ platform/macos/scripts/build-freerdp.sh   # prints the prefix on its last line
 ```
 
 It needs Xcode's command line tools (clang, `make`, `perl`, `install_name_tool`, `codesign`), CMake
-3.23 or later, Ninja and `curl`. Those are build tools only; any source will do. Downloads and build
+3.23 or later, Ninja and `curl`. Those are build tools only, and any source will do. Downloads and build
 trees go to `$LEYLINE_FREERDP_WORK`, by default `$TMPDIR/leyline-macos-freerdp-<digest>`, outside
 the checkout. A prefix whose stamp matches the pins and options is reused.
 
@@ -22,14 +22,14 @@ the checkout. A prefix whose stamp matches the pins and options is reused.
 | FreeRDP | 3.34.1 | `https://pub.freerdp.com/releases/freerdp-3.34.1.tar.gz` | `2f20a493…3211c59` |
 | OpenSSL | 3.5.10 | GitHub release `openssl-3.5.10`, `openssl-3.5.10.tar.gz` | `809c7302…c456ca03` |
 
-The full hashes are in the script. FreeRDP's hash is the published `.sha256` file; the GitHub
+The full hashes are in the script. FreeRDP's hash is the published `.sha256` file, and the GitHub
 release file of the same tag has the same hash. OpenSSL's hash is the release's `.sha256` file.
 OpenSSL 3.5 is the long-term release, supported until 2030-04-08
 (<https://openssl-library.org/policies/releasestrat/>). All checked on 2026-12-08. The script stops
 before unpacking when a hash differs, deletes the file and builds nothing.
 
 FreeRDP needs nothing else here. zlib, VideoToolbox, CoreMedia, CoreVideo, IOKit and Foundation come
-from macOS. Downloads happen only in this script; the libraries never download anything.
+from macOS. Downloads happen only in this script, and the libraries never download anything.
 
 ## Options
 
@@ -109,7 +109,7 @@ A clean build, downloads included, took 54 s on an Apple M2 Pro with 10 cores (2
 tarballs are 65 MB and the work folder 397 MB. The five shipped libraries take 9,599,344 bytes (9.2 MiB): libcrypto 4,999,824, libfreerdp3 2,113,032,
 libwinpr3 1,063,752, libssl 979,456 and libfreerdp-client3 443,280. The headers take 5.1 MB and do not ship.
 
-`run.sh` builds the prefix, so the release does too; CI does not, as it downloads 65 MB. Proposed, not
+`run.sh` builds the prefix, so the release does too, but CI does not, as it downloads 65 MB. Proposed, not
 applied: a weekly or manual job for the pins, the `otool` checks and a helper build, cached by stamp.
 
 ## Licences
@@ -123,7 +123,7 @@ Both are compatible with GPL-3.0-or-later ([ADR 0014](../../../docs/adr/0014-lic
 script copies both files into `licenses/`. Of the 376 FreeRDP sources compiled with these options,
 369 carry the Apache-2.0 header and six are FreeRDP's own files without one. The last holds
 third-party data: `winpr/libwinpr/timezone/WindowsZones.c`, a table generated from Unicode CLDR's
-`windowsZones.xml`; the app carries its Unicode License v3 notice ([WindowsZones-Unicode-3.0.txt](WindowsZones-Unicode-3.0.txt)). Nothing from `third-party/` is compiled. A search of the compiled sources for MIT, BSD, ISC and
+`windowsZones.xml`, and the app carries its Unicode License v3 notice ([WindowsZones-Unicode-3.0.txt](WindowsZones-Unicode-3.0.txt)). Nothing from `third-party/` is compiled. A search of the compiled sources for MIT, BSD, ISC and
 public-domain notices found only `winpr/libwinpr/utils/collections/HashTable.c`, which says it is
 based on public-domain code and needs no notice.
 
@@ -137,11 +137,11 @@ based on public-domain code and needs no notice.
 
 With `CHANNEL_RAIL=OFF`, `client/common/client.c` fails: it uses `rdpClientContext.railIpc`, which
 `include/freerdp/client.h` declares only with `CHANNEL_RAIL_CLIENT`. The script keeps the rail
-client in the static table; the helper never loads it. `freerdp_client_common_new` also calls
+client in the static table, but the helper never loads it. `freerdp_client_common_new` also calls
 `rail_ipc_new`, which only allocates a buffer and a lock. The helper creates its context with
-`freerdp_new`, so that code does not run; a move to `freerdp_client_context_new` would run it.
+`freerdp_new`, so that code does not run, but a move to `freerdp_client_context_new` would run it.
 
-- Evidence: the build log of 2026-12-08; `client.c` lines 203 to 227 and `client.h` line 166 at 3.34.1.
+- Evidence: the build log of 2026-12-08, `client.c` lines 203 to 227 and `client.h` line 166 at 3.34.1.
 - Confidence: confirmed (2026-12-08)
 
 ### WinPR compiles in its install folders
@@ -152,7 +152,7 @@ looks for a system-wide configuration there. OpenSSL likewise compiles in `OPENS
 and `MODULESDIR`. Built in a temporary folder, each names that folder. The script installs both from
 a fixed prefix under `/var/empty` with `DESTDIR`.
 
-- Evidence: `strings` on the libraries of the first builds; `OpenSSL_version(OPENSSL_DIR)` and `OPENSSL_MODULES_DIR` from a test program print `/var/empty/leyline-openssl`.
+- Evidence: `strings` on the libraries of the first builds, and `OpenSSL_version(OPENSSL_DIR)` and `OPENSSL_MODULES_DIR` from a test program print `/var/empty/leyline-openssl`.
 - Confidence: confirmed (2026-12-08)
 
 ### NTLM needs OpenSSL's legacy provider
@@ -161,7 +161,7 @@ a fixed prefix under `/var/empty` with `DESTDIR`.
 RC4. With `no-module`, OpenSSL builds it into libcrypto (`providers/build.info`). A test program
 fetched MD4 and RC4 from it, and NLA passed in the kit.
 
-- Evidence: `ssl.c` at 3.34.1, `providers/build.info` at 3.5.10; kit tests L3 to L7.
+- Evidence: `ssl.c` at 3.34.1, `providers/build.info` at 3.5.10, and kit tests L3 to L7.
 - Confidence: confirmed (2026-12-08)
 
 ### H.264 needs no FFmpeg on macOS
@@ -170,7 +170,7 @@ FreeRDP 3.34.1 decodes H.264 with VideoToolbox directly (`h264_videotoolbox.m`,
 `WITH_APPLE_VIDEOTOOLBOX`, on by default for macOS 10.10 and later). `WITH_GFX_H264` is not an
 option: `CMakeLists.txt` turns it on when any H.264 backend is on.
 
-- Evidence: `cmake/ConfigOptionsVideoToolbox.cmake` and `CMakeLists.txt` line 477 at 3.34.1; kit tests G-avc420, G-avc444 and C4 with `WITH_FFMPEG=OFF`.
+- Evidence: `cmake/ConfigOptionsVideoToolbox.cmake` and `CMakeLists.txt` line 477 at 3.34.1, and kit tests G-avc420, G-avc444 and C4 with `WITH_FFMPEG=OFF`.
 - Confidence: confirmed (2026-12-08)
 
 ### macOS loads its own libcrypto into the helper too

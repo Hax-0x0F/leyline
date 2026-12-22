@@ -23,7 +23,7 @@ Part of [Glossary](../glossary.md).
 - **PL:** Klucz hosta (decided). It is the usual translation in SSH documentation, chosen on 2026-12-02. *Klucz serwera* was not chosen.
 - **Is:** the public key with which an SSH server identifies itself. Before any login is sent, Leyline compares it with the key that a person confirmed and, on every connection, with the keys that the workspace expects.
 - **Is not:** the key that a person logs in with, or a secret.
-- **ADR:** [0008](../adr/0008-sessions-and-routes.md) (proposed); the SSH tab's provisional rules are in the [macOS shell's README](../../platform/macos/docs/ssh-tab.md#ssh-tab)
+- **ADR:** [0008](../adr/0008-sessions-and-routes.md) (proposed). The SSH tab's provisional rules are in the [macOS shell's README](../../platform/macos/docs/ssh-tab.md#ssh-tab)
 
 ### Fingerprint
 
@@ -37,7 +37,7 @@ Part of [Glossary](../glossary.md).
 - **PL:** Wymiana kluczy (decided)
 - **Is:** how the SSH client and server agree on the session's keys, named by its algorithm, such as `mlkem768x25519-sha256`. The SSH tab shows the one that OpenSSH negotiated.
 - **Is not:** the host key or the key that a person logs in with.
-- **ADR:** none; the SSH tab's behaviour is in the [macOS shell's docs](../../platform/macos/docs/ssh-tab.md#ssh-tab)
+- **ADR:** none. The SSH tab's behaviour is in the [macOS shell's docs](../../platform/macos/docs/ssh-tab.md#ssh-tab)
 
 ### Redirection
 
@@ -48,7 +48,7 @@ Part of [Glossary](../glossary.md).
 ### Shared folder
 
 - **PL:** Udostępniony folder (in use)
-- **Is:** one folder of this Mac that an RDP session lets the server read and change, as a drive. The person turns it on for one connection; it is off by default, and the bar says what is shared.
+- **Is:** one folder of this Mac that an RDP session lets the server read and change, as a drive. The person turns it on for one connection. It is off by default, and the bar says what is shared.
 - **Is not:** a file sync, a network share, or the clipboard.
 
 ### Reconnect prompt
@@ -56,14 +56,14 @@ Part of [Glossary](../glossary.md).
 - **PL:** Pytanie o ponowne połączenie (in use)
 - **Is:** the question that an RDP tab asks after a lost link before it connects again. A link lost in the first seconds of a connection that a person just started is tried again without it.
 - **Is not:** a reconnection that Leyline starts by itself later, which it never does.
-- **ADR:** [0012](../adr/0012-shared-views.md#using-a-web-panel-or-console); facts in [RDP clients](../rdp-clients.md#4-claudes-viewing-and-control)
+- **ADR:** [0012](../adr/0012-shared-views.md#using-a-web-panel-or-console). Facts in [RDP clients](../rdp-clients.md#4-claudes-viewing-and-control)
 
 ### RD Gateway
 
 - **PL:** Brama RD (decided).
 - **Is:** a Remote Desktop Gateway: a server that carries an RDP session over HTTPS to a server behind it, with its own certificate, login and access policies. Leyline checks its identity separately from the server's.
 - **Is not:** Leyline's [Gateway](outside-leyline.md#gateway), the MCP server for Claude, or a network's default gateway.
-- **ADR:** [0008](../adr/0008-sessions-and-routes.md#first-connection); the prototype is in [prototype 6](../prototypes/6-to-11.md#6-rdp-and-helper-isolation)
+- **ADR:** [0008](../adr/0008-sessions-and-routes.md#first-connection). The prototype is in [prototype 6](../prototypes/6-to-11.md#6-rdp-and-helper-isolation)
 
 ### Space web store
 
@@ -180,7 +180,7 @@ Part of [Glossary](../glossary.md).
 ### Commit
 
 - **PL:** Commit (decided), chosen on 2026-12-08.
-- **Is:** a git commit in a git workspace with the person's own name and email from local state. Leyline makes one for each save, with a one-line message and only the files that save wrote; other files are committed by a person's click on Commit…. It stays on this computer until a push.
+- **Is:** a git commit in a git workspace with the person's own name and email from local state. Leyline makes one for each save, with a one-line message and only the files that save wrote. Other files are committed by a person's click on Commit…. It stays on this computer until a push.
 - **Is not:** a [change set](claude.md#change-set), a push, or anything Claude or a delegation can do.
 - **ADR:** [0029](../adr/0029-automatic-commit-and-pull.md#1-each-save-is-a-commit), [0025](../adr/0025-git-workspaces-in-the-app.md#4-commit-what-the-person-sees-and-approves)
 
@@ -201,14 +201,14 @@ Part of [Glossary](../glossary.md).
 ### Fetch
 
 - **PL:** undecided. Candidate: *Pobierz*. Until it is decided, the PL interface uses the EN term.
-- **Is:** reading which commits wait on a git workspace's remote, on a person's click, and by itself when the workspace opens and every 5 minutes. By itself, Leyline also moves the branch forward when that cannot surprise anyone; it never merges. The list of commits not pulled is up to date afterwards.
+- **Is:** reading which commits wait on a git workspace's remote, on a person's click, and by itself when the workspace opens and every 5 minutes. By itself, Leyline also moves the branch forward when that cannot surprise anyone, but it never merges. The list of commits not pulled is up to date afterwards.
 - **Is not:** a [pull](#pull), which also merges them, or something that shows a dialog when it runs by itself.
 - **ADR:** [0029](../adr/0029-automatic-commit-and-pull.md#2-pull-runs-by-itself-when-it-cannot-surprise-anyone), [0025](../adr/0025-git-workspaces-in-the-app.md#6-pull-and-conflicts)
 
 ### Merge
 
-- **PL:** Scalanie (decided), chosen on 2026-12-22. The interface says *Scal zmiany* for combining changes; *połączenie* and *Połącz* are only for devices and servers.
-- **Is:** the part of a [pull](#pull) that joins the remote's commits with this computer's when neither contains the other. It ends in a merge commit; when git cannot join a file, it waits as a [merge conflict](#merge-conflict) until the person finishes or aborts it.
+- **PL:** Scalanie (decided), chosen on 2026-12-22. The interface says *Scal zmiany* for combining changes, and *połączenie* and *Połącz* are only for devices and servers.
+- **Is:** the part of a [pull](#pull) that joins the remote's commits with this computer's when neither contains the other. It ends in a merge commit. When git cannot join a file, it waits as a [merge conflict](#merge-conflict) until the person finishes or aborts it.
 - **Is not:** a rebase, or a [conflict](#conflict) that Leyline refuses at a save.
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#6-pull-and-conflicts)
 
@@ -222,7 +222,7 @@ Part of [Glossary](../glossary.md).
 ### Clone
 
 - **PL:** Klon (in use). The command is *Klonuj*.
-- **Is:** a git workspace made on this computer from a [remote](#remote)'s default branch. Leyline fetches the branch, checks its files from git's objects, and writes them only if every check passes; the remote becomes the workspace's one remote.
+- **Is:** a git workspace made on this computer from a [remote](#remote)'s default branch. Leyline fetches the branch, checks its files from git's objects, and writes them only if every check passes. The remote becomes the workspace's one remote.
 - **Is not:** `git clone`, which Leyline never runs, or a copy of a folder or a `.leyline` file.
 - **ADR:** [0030](../adr/0030-creating-workspaces.md#3-a-clone-is-fetched-checked-then-checked-out)
 
@@ -236,7 +236,7 @@ Part of [Glossary](../glossary.md).
 ### Merge conflict
 
 - **PL:** Konflikt git (decided), chosen on 2026-12-08.
-- **Is:** a file that git could not merge during a pull, with conflict markers. Leyline combines its own files by object and field and asks only where both sides changed the same place; the person resolves another file with the base, this computer's and the remote's versions side by side.
+- **Is:** a file that git could not merge during a pull, with conflict markers. Leyline combines its own files by object and field and asks only where both sides changed the same place, and the person resolves another file with the base, this computer's and the remote's versions side by side.
 - **Is not:** a [conflict](#conflict), which is a save that Leyline refuses, or a [conflict copy](#conflict-copy).
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#6-pull-and-conflicts)
 

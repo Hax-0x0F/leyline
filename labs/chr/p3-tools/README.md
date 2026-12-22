@@ -29,7 +29,7 @@ P3_TEST_IMAGE=IMAGE labs/chr/p3-tools/test.sh   # also the Linux binaries, in a 
 - **HTTPS:** TLS 1.3 only. It reads at most 16 KiB of the request head, records each `Authorization` header and answers `401` with a Basic challenge.
 - **What it records:** `record RUN PROTOCOL METHOD user=expected|other|none secret=match|other-target|mismatch|none seen=yes|no time=MS`. `secret` compares the password with this protocol's canary, then with the other protocol's (`other-target`). `seen` says whether either canary appears anywhere in what it read: the user name, the password, or the HTTP head and the decoded Basic value. It also prints `connection` for each accepted connection and `tls-failed` for a failed handshake.
 - It compares in constant time, keeps the canaries only in memory and clears its own copies when they are dropped. On Linux it turns off core files and makes itself non-dumpable, so other processes of the same user cannot read its memory through `/proc` or `ptrace`.
-- At most 32 connections at once per protocol; others are closed at once. Every step has a time limit.
+- At most 32 connections at once per protocol, and others are closed at once. Every step has a time limit.
 
 ### The fake vault
 
@@ -72,7 +72,7 @@ runs `test_tools.py` with the Linux binaries in that container image, as
 
 `test_tools.py` makes a new run id, canaries and vault for each run, and uses
 OpenSSH and curl as clients. `ssh` gets the password from the fake vault
-through `SSH_ASKPASS`; in the guest, `sshpass` does this.
+through `SSH_ASKPASS`. In the guest, `sshpass` does this.
 
 | Group | Checks |
 |---|---|
@@ -112,7 +112,7 @@ hold the example keys of some crates' tests, which the secret scan of
 `target/guest/`, which Git ignores and `lab.sh` reads. The paths of this
 computer are replaced in the binaries, which contain none.
 Two clean builds on 2026-12-02 gave the same bytes. Another computer, or
-another clang, can give other bytes; the pins in `routes.sh` then refuse them
+another clang, can give other bytes. The pins in `routes.sh` then refuse them
 until a person compares and updates them.
 
 | Binary | Size | SHA-256 |

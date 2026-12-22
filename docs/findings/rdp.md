@@ -15,7 +15,7 @@ Homebrew's FreeRDP is **3.34.0** (bottle for macOS 27, arm64). Its build has
 The library warns at every connection that the assertion option is a
 runtime check.
 
-- Evidence: `freerdp-shadow-cli /buildconfig` and `freerdp_get_build_config()` from the helper (`rdp-helper --version`); Homebrew's `INSTALL_RECEIPT.json`. Checked on 2026-12-04.
+- Evidence: `freerdp-shadow-cli /buildconfig` and `freerdp_get_build_config()` from the helper (`rdp-helper --version`), Homebrew's `INSTALL_RECEIPT.json`. Checked on 2026-12-04.
 - Confidence: confirmed (2026-12-04)
 
 ## Authentication only reports its result inverted
@@ -37,7 +37,7 @@ then closed the connection, FreeRDP asked the transport for a second TCP
 connection, which would carry the password again. Leyline's helper refuses
 every connection after the first in its `TCPConnect` callback.
 
-- Evidence: `libfreerdp/core/freerdp.c` at tag `3.34.0`, `freerdp_connect`; test L6 of the [kit's results](../../prototypes/06-rdp/results.md).
+- Evidence: `libfreerdp/core/freerdp.c` at tag `3.34.0`, `freerdp_connect`. Test L6 of the [kit's results](../../prototypes/06-rdp/results.md).
 - Confidence: confirmed (2026-12-04)
 
 ## Every certificate reaches the callback
@@ -49,7 +49,7 @@ it for this session only. FreeRDP then wrote nothing into its configuration
 folder. Without this setting, a certificate that a CA accepts never reaches
 `VerifyCertificateEx`, so a pinned fingerprint could not be enforced there.
 
-- Evidence: `libfreerdp/crypto/tls.c` at tag `3.34.0`; tests L1 to L4 and S0. Only self-signed certificates were tested.
+- Evidence: `libfreerdp/crypto/tls.c` at tag `3.34.0`. Tests L1 to L4 and S0. Only self-signed certificates were tested.
 - Confidence: confirmed (2026-12-04)
 
 ## The password setting is freed with zeroing
@@ -69,7 +69,7 @@ that FreeRDP then uses for TLS and NLA. A connected socket inherited from
 the app works, also when the helper's Seatbelt profile denies all network
 access.
 
-- Evidence: `include/freerdp/transport_io.h` of 3.34.0; tests L3, S1 and S15.
+- Evidence: `include/freerdp/transport_io.h` of 3.34.0. Tests L3, S1 and S15.
 - Confidence: confirmed (2026-12-04)
 
 ## Seatbelt cannot name one remote host
@@ -89,7 +89,7 @@ Sandbox. `<sandbox.h>` marks `sandbox_init` "No longer supported" from macOS
 10.8 and says the header may be removed. Both still apply a custom profile
 string on macOS 27.2.1.
 
-- Evidence: `man sandbox-exec`; the macOS 27.2 SDK's `usr/include/sandbox.h`; the kit's sandbox tests S1 to S17.
+- Evidence: `man sandbox-exec`, the macOS 27.2 SDK's `usr/include/sandbox.h`, the kit's sandbox tests S1 to S17.
 - Confidence: confirmed (2026-12-04)
 
 ## What FreeRDP needs inside Seatbelt
@@ -101,7 +101,7 @@ FreeRDP fails before it connects. Without the folder's metadata, the first
 IOSurface call crashes the process with SIGSEGV in `CFBundleCopyBundleURL`.
 No Mach service lookup was needed.
 
-- Evidence: [helper.sb](../../core/crates/leyline-rdp-helper/helper.sb), each rule removed in turn against the synthetic server; a backtrace of the crash. Against a real server more may be needed.
+- Evidence: [helper.sb](../../core/crates/leyline-rdp-helper/helper.sb), each rule removed in turn against the synthetic server. A backtrace of the crash. Against a real server more may be needed.
 - Confidence: confirmed (2026-12-04)
 
 ## IOSurfaces cross processes through registered Mach ports
@@ -113,7 +113,7 @@ and the parent's `IOSurfaceLookupFromMachPort` gives surfaces that a layer
 shows as its contents. Without registration, a process can still inherit
 other registered ports, so the helper uses them only when told to.
 
-- Evidence: tests P1 and P2; a minimal C program on macOS 27.2.1.
+- Evidence: tests P1 and P2, a minimal C program on macOS 27.2.1.
 - Confidence: confirmed (2026-12-04)
 
 ## No local NLA server ships for macOS
@@ -124,7 +124,7 @@ screen. `sfreerdp-server` turns NLA off in its code. A small server on
 `winpr-hash` does NLA with NTLM on 127.0.0.1. Lockout, expiry and similar
 errors cannot be produced with it: it only accepts or refuses.
 
-- Evidence: `freerdp-shadow-cli /subsystem`; `server/Sample/sfreerdp.c` at tag `3.34.0`; the kit's `server/synth-server.c`.
+- Evidence: `freerdp-shadow-cli /subsystem`, `server/Sample/sfreerdp.c` at tag `3.34.0`, the kit's `server/synth-server.c`.
 - Confidence: confirmed (2026-12-04)
 
 ## A removed drive can be answered through rdpdr's device manager
@@ -141,8 +141,8 @@ fails, and an open file's next read fails. The key layout of
 `devman->devices` is FreeRDP's own and not documented.
 
 - Evidence: `<freerdp/channels/rdpdr.h>` and `<freerdp/client/rdpdr.h>` of
-  3.34.0 (Homebrew), read on 2026-12-08; tests R9 and R10 of the
-  [kit's results](../../prototypes/06-rdp/results.md); `core/crates/leyline-rdp-helper/src/channels.rs`.
+  3.34.0 (Homebrew), read on 2026-12-08. Tests R9 and R10 of the
+  [kit's results](../../prototypes/06-rdp/results.md). `core/crates/leyline-rdp-helper/src/channels.rs`.
 - Confidence: confirmed (2026-12-08), against the synthetic server only.
 
 ## Reconnection runs the whole connection sequence each time
@@ -156,7 +156,7 @@ gives `ERRCONNECT_LOGON_FAILURE`, as on a first connection. A refusal in
 `AuthenticateEx` gives `ERRCONNECT_CONNECT_CANCELLED`. FreeRDP keeps the
 server's ARC cookie across attempts and sends it after a success.
 
-- Evidence: tests A1 to A6 on 2026-12-08, FreeRDP 3.34.0;
+- Evidence: tests A1 to A6 on 2026-12-08, FreeRDP 3.34.0.
   `core/crates/leyline-rdp-helper/src/session.rs`, `reconnect`.
 - Confidence: confirmed (2026-12-08), against the synthetic server only.
 
@@ -168,7 +168,7 @@ callback returns comes from outside FreeRDP, so its owner sets these
 options. The kit's app sets the same values on its sockets.
 
 - Evidence: a C program printing these settings from `freerdp_settings_new`,
-  FreeRDP 3.34.0 (Homebrew), on 2026-12-08; `app/Net.swift`, `keepAlive`.
+  FreeRDP 3.34.0 (Homebrew), on 2026-12-08. `app/Net.swift`, `keepAlive`.
 - Confidence: confirmed for the values (2026-12-08). That FreeRDP leaves
   an outside socket's options alone is not read in the source.
 
@@ -177,14 +177,14 @@ options. The kit's app sets the same values on its sockets.
 On macOS 27.2.1, from an account logged in over SSH only, on a Mac with no
 display attached (`launchctl managername` prints `Background`), RdpProbe
 creates its windows, receives the helper's IOSurfaces through registered
-Mach ports and shows frames in its layers; VideoToolbox decodes H.264 there
+Mach ports and shows frames in its layers. VideoToolbox decodes H.264 there
 too (G-avc420, G-avc444). The Mac's pasteboard is not
 reachable there: `pbcopy` exits with 1, and `NSPasteboard.setString`
 returns false. A check of the Mac's pasteboard needs a GUI login of that
 account.
 
 - Evidence: `./run.sh` and a small `NSPasteboard` program on 2026-12-08,
-  macOS 27.2.1 (26B131); `system_profiler SPDisplaysDataType` lists no
+  macOS 27.2.1 (26B131). `system_profiler SPDisplaysDataType` lists no
   display.
 - Confidence: confirmed (2026-12-08).
 
@@ -201,10 +201,10 @@ third during the session. The gateway's certificate reaches
 
 - Evidence: `libfreerdp/core/utils.c` line 760, `tcp.c` lines 1113 and
   1568, `gateway/rdg.c` line 1392, `gateway/rpc.c` lines 714 and 812,
-  `crypto/tls.c` lines 1852 to 1869, FreeRDP 3.34.1, read on 2026-12-08;
-  tests W3 to W5 against a synthetic gateway with Homebrew's 3.34.0
+  `crypto/tls.c` lines 1852 to 1869, FreeRDP 3.34.1, read on 2026-12-08.
+  Tests W3 to W5 against a synthetic gateway with Homebrew's 3.34.0
   ([fourth-slice.md](../../prototypes/06-rdp/fourth-slice.md#rd-gateway)).
-- Confidence: confirmed for WebSocket and HTTP (2026-12-08); RPC from the
+- Confidence: confirmed for WebSocket and HTTP (2026-12-08). RPC from the
   source only, until the lab's gateway is used.
 
 ## FreeRDP changes RD Gateway's transport by itself
@@ -216,10 +216,10 @@ makes it close the socket and repeat the whole exchange on a new one. An
 HTTP transport that the gateway refuses (404, 403, 410, or no answer) falls
 back to RPC over HTTP when `GatewayRpcTransport` is on. Each is a new login
 at the gateway. A limit on sockets per attempt, in the helper's
-`TCPConnect`, stops the first two; leaving RPC off stops the third.
+`TCPConnect`, stops the first two, and leaving RPC off stops the third.
 
 - Evidence: `gateway/rdg.c` lines 1439 to 1454 and 1548 to 1574,
-  `transport.c` lines 576 to 625, FreeRDP 3.34.1, read on 2026-12-08; test
+  `transport.c` lines 576 to 625, FreeRDP 3.34.1, read on 2026-12-08. Test
   W8 with the synthetic gateway answering 200.
 - Confidence: confirmed (2026-12-08).
 
@@ -232,7 +232,7 @@ answered with SPNEGO made the client fail with "NTLM_MESSAGE_HEADER Invalid
 signature". Windows' answer to it was not seen yet.
 
 - Evidence: FreeRDP's log with the synthetic gateway, 2026-12-08,
-  FreeRDP 3.34.0 (Homebrew); `winpr/libwinpr/sspi/Negotiate/negotiate.c`
+  FreeRDP 3.34.0 (Homebrew). `winpr/libwinpr/sspi/Negotiate/negotiate.c`
   lines 876 to 881 in 3.34.1.
 - Confidence: confirmed against the synthetic gateway (2026-12-08).
 
@@ -247,14 +247,14 @@ enabled.
 
 - Evidence: `libfreerdp/core/info.c` lines 616 and 617,
   `libfreerdp/common/settings.c` lines 1094 to 1120, FreeRDP 3.34.1, read
-  on 2026-12-08; test P5 (flags 0x0f with both settings on).
+  on 2026-12-08. Test P5 (flags 0x0f with both settings on).
 - Confidence: confirmed (2026-12-08).
 
 ## A clipboard offer before Monitor Ready is lost
 
-Monitor Ready came seconds late; the helper's empty list replaced an offer.
+Monitor Ready came seconds late, and the helper's empty list replaced an offer.
 
-- Evidence: `cliprdr_main.c` lines 716 to 760, FreeRDP 3.34.1; V3 to V5.
+- Evidence: `cliprdr_main.c` lines 716 to 760, FreeRDP 3.34.1. V3 to V5.
 - Confidence: confirmed (2026-12-08).
 
 ## Windows PowerShell 5.1 writes HTML to the clipboard in ANSI
@@ -262,14 +262,14 @@ Monitor Ready came seconds late; the helper's empty list replaced an offer.
 `Set-Clipboard -AsHtml` wrote CF_HTML in Windows-1252, not UTF-8.
 
 - Evidence: V7 of the live runs on 2026-12-08, before and after the change.
-- Confidence: likely; the cause is most likely WinForms' .NET 4.0 mode.
+- Confidence: likely. The cause is most likely WinForms' .NET 4.0 mode.
 
 ## An SSH logon during an RDP logon of the same user can hang
 
 SSH logons hung as the user's RDP session signed out or a new one started.
 
 - Evidence: the lab's OpenSSH and LSM logs, 16:09 and 17:07 UTC, 2026-12-08.
-- Confidence: likely; the cause is unknown.
+- Confidence: likely. The cause is unknown.
 
 ## Windows starts drive redirection only with rdpsnd
 
@@ -278,7 +278,7 @@ also joined the static `rdpsnd` channel, as FreeRDP's own clients do.
 Decision of 2026-12-09: the helper joins rdpsnd with the fake backend,
 which plays nothing, whenever the drive is on, and never otherwise.
 
-- Evidence: V15b and V15c, 2026-12-09, FreeRDP 3.34.0; `cmdline.c` lines
+- Evidence: V15b and V15c, 2026-12-09, FreeRDP 3.34.0. `cmdline.c` lines
   6874 to 6890, 3.34.1.
 - Confidence: confirmed at the protocol level (2026-12-09).
 
@@ -287,14 +287,14 @@ which plays nothing, whenever the drive is on, and never otherwise.
 With `SoftwareGdi` off, FreeRDP still logged a hardware decoder: it passes
 no decoder specification, so Apple picks it.
 
-- Evidence: `h264_videotoolbox.m` lines 358 to 387, 3.34.1; V19, 2026-12-09.
+- Evidence: `h264_videotoolbox.m` lines 358 to 387, 3.34.1. V19, 2026-12-09.
 - Confidence: confirmed (2026-12-09).
 
 ## Windows ended a fresh session with a display stack failure
 
 Through RD Gateway at 1280 x 720 with the default settings, a fresh logon
 got `SetErrorInfo(0x11)` 5 s after logon and reason 17
-(`ERRINFO_CLOSE_STACK_ON_DRIVER_FAILURE`); it was no reconnection.
+(`ERRINFO_CLOSE_STACK_ON_DRIVER_FAILURE`). It was no reconnection.
 
 - Evidence: RdpCoreTS and LSM logs, 00:04:24 to 00:04:47 UTC, 2026-12-09.
-- Confidence: unknown cause; seen once.
+- Confidence: unknown cause, seen once.

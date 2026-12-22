@@ -14,7 +14,7 @@ resources from forms
 also in a `.leyline` file ([`.leyline` files](docs/single-file.md)).
 Outside a workspace it writes only the drafts of
 notes ([core: Drafts](../../docs/writing-notes.md#drafts)). It never connects or returns a
-secret value; [logins](#logins) start vault helpers, which read vaults in
+secret value, but [logins](#logins) start vault helpers, which read vaults in
 their own processes, and hand a password to OpenSSH's askpass helper over a
 private socket, or write it into an RDP session's pipe, never to the shell.
 The one exception is a web login's password, which only the shell can put into a page (`fill_web`).
@@ -70,7 +70,7 @@ The one exception is a web login's password, which only the shell can put into a
   one day's events in path order.
 - **Procedures** of a resource are the core's `resource_procedures`. A space's
   overview lists all of the space's procedures and the shared ones that apply
-  to any of its resources; a location's overview lists those that apply to
+  to any of its resources, and a location's overview lists those that apply to
   its resources.
 - **Search** is the core's: every word of the query must be found in the
   same file ([core search](../../docs/library.md#search)). A query with more than
@@ -115,7 +115,7 @@ workspaces, and a comparison of every inherited value with the core's.
 `tests/notes.rs` writes notes in copies of the example workspace: editable
 documents, saving and the workspace read again, new notes, conflicts,
 suspected secrets, read-only workspaces, a git working tree and a folder
-renamed while it is open; moving a note to the Trash, a merge in progress, a
+renamed while it is open, moving a note to the Trash, a merge in progress, a
 change before the move that is put back, conflict markers and conflict
 copies, and drafts outside the workspace. `tests/links.rs` resolves links with
 UTF-8 and UTF-16 positions, writes new ones, and saves the fixes for a renamed
@@ -169,29 +169,29 @@ vault helper and the `bw` program. Every vault starts locked.
 | `remove_bw_folders(bw_data, keychain, open, remembered, names)` | a person removed these folders: in use is checked again, and each is removed or refused on its own (`BwRemoval`). It never runs `bw` and never removes anything by itself |
 
 - **Only a person:** no call takes a caller, so the shell cannot act as a plan, connector or anything else.
-- **No value comes back:** no call returns a secret, its length or whether it has control characters; `fill_web` gives one to the shell's sink, for a ready web attempt only. Untrusted names come as `ShownText`, cut and flagged.
-- **Tokens** belong to one `Logins`; a token of an earlier load, or one already used, is refused.
+- **No value comes back:** no call returns a secret, its length or whether it has control characters. `fill_web` gives one to the shell's sink, for a ready web attempt only. Untrusted names come as `ShownText`, cut and flagged.
+- **Tokens** belong to one `Logins`. A token of an earlier load, or one already used, is refused.
 - **Worker-only:** `open_logins`, the unlocks, `connect`, `try_again`, `log_in_as`, `choose`, `manual_login`, `manual_key`, `confirm_emergency_connection`, `picker_search`, `hand_password`, `hand_rdp_password`, `fill_web`, `finish_attempt`, `vault_settings`, `set_vault_mapping`, `remove_vault_mapping`, `login_slots`, `set_login_slot`, `remove_login_slot`, `set_separate_login`, `remove_separate_login`, `reload`, `bw_program_version`, `unused_bw_folders` and `remove_bw_folders` read the keychain or ask a helper, which can take seconds. `check_bw_program` reads the file system, so it runs off the main thread too. The other calls wait for those, so the shell calls everything off its main thread except the five below. `fill_web` calls its sink on the same worker thread, and `Logins` stays busy until the sink returns.
-- **Main thread allowed:** `lock_all`, `tick`, `set_auto_lock_minutes`, `check_vault_mapping` and `check_slot_login` never wait for a helper or another call. Locking stops each helper at once; an unlock in progress then fails as `Cancelled` and unlocks nothing.
+- **Main thread allowed:** `lock_all`, `tick`, `set_auto_lock_minutes`, `check_vault_mapping` and `check_slot_login` never wait for a helper or another call. Locking stops each helper at once, and an unlock in progress then fails as `Cancelled` and unlocks nothing.
 - **Quick unlock** (Touch ID) is the shell's: it keeps the vault password in a Keychain item named by `quick_unlock_key`, reads it only after a person's click, and hands it to `quick_unlock` ([macOS: Quick unlock](../../../platform/macos/docs/quick-unlock.md)). The core never asks for it, stores it or returns it. A KDBX database that needs a hardware key cannot be unlocked at all: keepass-rs is built without its challenge-response feature, and a mapping has no field for one.
 
-- **SFTP** gets exactly SSH's rules; Telnet is refused with `plain-text-typed-only` and VNC with `opens-outside-leyline`.
+- **SFTP** gets exactly SSH's rules. Telnet is refused with `plain-text-typed-only` and VNC with `opens-outside-leyline`.
 
 Tests (`tests/logins.rs`): a binding confirmed once and saved, then auto is
-ready, also after loading again; a key attempt recorded, a rejection that
-stops the entry (kept after loading again) and a try again that clears it;
-a typed password that goes once through the askpass socket and is then
-gone; a handed password never asked for, which records nothing; a rejected
-handed password that stops the entry; disconnecting, which forgets the
-typed password and the host key; a token used twice or from an earlier load
-is refused; no value in any result; emergency access refused for auto;
-`log_in_as` opening the picker for an emergency, an ordinary and a web entry; an emergency account's vault item chosen for another entry, which gets the emergency screen; local state carried over after a mode change, without bindings and with its
-limits; locking during an unlock that never ends; a hand-over cancelled after the helper asked, whose stop holds after a new load; an SSH password refused
-until a host key is confirmed for that connection, address and port;
-vaults start locked, and unlock failures (no helper, no mapping); a quick unlock named by the mapping, refused with another item's name or after a remap, and the same name for each way the default Vaultwarden account is named; the idle time refused outside 1 to 240 minutes; the settings' list of named and mapped vaults; a mapping saved at once and read again, which the helpers then know; remapping or removing a mapping, which drops the vault's bindings in the keychain; invalid mappings and unknown vaults, which change nothing; a keychain that refuses the save, which leaves the mapping and its binding as they were; a mapping changed during an unlock, which cancels it; each Vaultwarden account unlocked in its own `bw` folder, so a remap never reaches the old account's `bw`; and the check without saving. Personal login slots (`mod slots`): a slot the workspace names is listed and the picker's `slot-not-mapped` names it; a slot set up through the FFI is saved at once, read again by a new load, and logs in after one click; a method the slot lacks opens the picker; invalid slots, an unknown resource and a separate login of a slot that is not set up change nothing; a change drops the confirmed use and a confirmation that waits for a click; removing a slot; a resource's own login and removing it; a keychain that refuses the save leaves the slot unset.
+ready, also after loading again. A key attempt recorded, a rejection that
+stops the entry (kept after loading again) and a try again that clears it.
+A typed password that goes once through the askpass socket and is then
+gone. A handed password never asked for, which records nothing. A rejected
+handed password that stops the entry. Disconnecting, which forgets the
+typed password and the host key. A token used twice or from an earlier load
+is refused. No value in any result. Emergency access refused for auto.
+`log_in_as` opening the picker for an emergency, an ordinary and a web entry. An emergency account's vault item chosen for another entry, which gets the emergency screen. Local state carried over after a mode change, without bindings and with its
+limits. Locking during an unlock that never ends. A hand-over cancelled after the helper asked, whose stop holds after a new load. An SSH password refused
+until a host key is confirmed for that connection, address and port.
+Vaults start locked, and unlock failures (no helper, no mapping). A quick unlock named by the mapping, refused with another item's name or after a remap, and the same name for each way the default Vaultwarden account is named. The idle time refused outside 1 to 240 minutes. The settings' list of named and mapped vaults. A mapping saved at once and read again, which the helpers then know. Remapping or removing a mapping, which drops the vault's bindings in the keychain. Invalid mappings and unknown vaults, which change nothing. A keychain that refuses the save, which leaves the mapping and its binding as they were. A mapping changed during an unlock, which cancels it. Each Vaultwarden account unlocked in its own `bw` folder, so a remap never reaches the old account's `bw`. And the check without saving. Personal login slots (`mod slots`): a slot the workspace names is listed and the picker's `slot-not-mapped` names it. A slot set up through the FFI is saved at once, read again by a new load, and logs in after one click. A method the slot lacks opens the picker. Invalid slots, an unknown resource and a separate login of a slot that is not set up change nothing. A change drops the confirmed use and a confirmation that waits for a click. Removing a slot. A resource's own login and removing it. A keychain that refuses the save leaves the slot unset.
 
-`tests/rdp_logins.rs`: the RDP target; no RDP password without a TLS key confirmed for that connection, address and port (an SSH host key, another port or connection); a typed password that goes into the matched session's pipe and never to the askpass helper, not twice for one session attempt, and again to each matched reconnection; another key in a reconnection, `disconnect`, `lock_all` and `cancel_attempt`, after which it goes no more (a unit test in `src/logins.rs` checks that the end of the attempt clears it in the core); another key at the first delivery, which gets nothing and drops the attempt; a descriptor that is not a pipe; and, with a synthetic vault helper, a reconnection that reads the vault again once per matched attempt, nothing after a lock, and a result recorded once.
+`tests/rdp_logins.rs`: the RDP target. No RDP password without a TLS key confirmed for that connection, address and port (an SSH host key, another port or connection). A typed password that goes into the matched session's pipe and never to the askpass helper, not twice for one session attempt, and again to each matched reconnection. Another key in a reconnection, `disconnect`, `lock_all` and `cancel_attempt`, after which it goes no more (a unit test in `src/logins.rs` checks that the end of the attempt clears it in the core). Another key at the first delivery, which gets nothing and drops the attempt. A descriptor that is not a pipe. And, with a synthetic vault helper, a reconnection that reads the vault again once per matched attempt, nothing after a lock, and a result recorded once.
 
-`tests/bw_folders.rs`: folders mapped by open logins and by a remembered location are kept and the others, the earlier shared folder included, listed and removed, each refusal with its reason; an unreadable state keeps every folder; an unlocked vault's folder is refused as unlocked, and after a remap the old account's folder goes; a link and a linked `bw` folder are reported.
+`tests/bw_folders.rs`: folders mapped by open logins and by a remembered location are kept and the others, the earlier shared folder included, listed and removed, each refusal with its reason. An unreadable state keeps every folder. An unlocked vault's folder is refused as unlocked, and after a remap the old account's folder goes. A link and a linked `bw` folder are reported.
 
-`tests/web_logins.rs`: no web password without a TLS key confirmed for that connection, address and port (plain HTTP, another port or connection, an SSH host key); a typed password that goes once into the fill sink and never to the askpass helper, after which `connect` and `try_again` open the picker with `already-filled` while a person's own choice may fill again, and a cancelled fill that is recorded as unknown and stops the entry; a sink that refuses, which records nothing; a rejected fill that stops the entry; two ready attempts of auto for one connection, with a synthetic vault helper, of which only the first fills; and an SSH attempt that never goes into a page.
+`tests/web_logins.rs`: no web password without a TLS key confirmed for that connection, address and port (plain HTTP, another port or connection, an SSH host key). A typed password that goes once into the fill sink and never to the askpass helper, after which `connect` and `try_again` open the picker with `already-filled` while a person's own choice may fill again, and a cancelled fill that is recorded as unknown and stops the entry. A sink that refuses, which records nothing. A rejected fill that stops the entry. Two ready attempts of auto for one connection, with a synthetic vault helper, of which only the first fills. And an SSH attempt that never goes into a page.

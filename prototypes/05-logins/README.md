@@ -111,8 +111,8 @@ LibreSSL 3.3.6. [results.txt](results.txt) has 53 PASS, 2 NOTE and
 R7 shows why the options matter: OpenSSH's defaults would lock an account
 quickly. The options that gave one attempt are:
 
-- always: `-F /dev/null`, its own `UserKnownHostsFile`, `GlobalKnownHostsFile=/dev/null`, `StrictHostKeyChecking=yes`, `ControlMaster=no`, `ControlPath=none`, no forwarding, `GSSAPIAuthentication=no`, `HostbasedAuthentication=no`, `KbdInteractiveAuthentication=no` and `NumberOfPasswordPrompts=1`;
-- for a key: `PreferredAuthentications=publickey`, `PasswordAuthentication=no`, `BatchMode=yes`, `IdentitiesOnly=yes`, the agent's socket in `IdentityAgent`, and the chosen key's **public** key in `IdentityFile`;
+- always: `-F /dev/null`, its own `UserKnownHostsFile`, `GlobalKnownHostsFile=/dev/null`, `StrictHostKeyChecking=yes`, `ControlMaster=no`, `ControlPath=none`, no forwarding, `GSSAPIAuthentication=no`, `HostbasedAuthentication=no`, `KbdInteractiveAuthentication=no` and `NumberOfPasswordPrompts=1`.
+- for a key: `PreferredAuthentications=publickey`, `PasswordAuthentication=no`, `BatchMode=yes`, `IdentitiesOnly=yes`, the agent's socket in `IdentityAgent`, and the chosen key's **public** key in `IdentityFile`.
 - for a password: `PreferredAuthentications=password`, `PubkeyAuthentication=no`, `IdentityAgent=none` and `IdentityFile=none`. The password reaches `ssh` through `SSH_ASKPASS` with `SSH_ASKPASS_REQUIRE=force`. The askpass helper fetches it once over a private unix socket, so it is never an argument or an environment variable of `ssh`.
 
 The server allows 30 attempts (`MaxAuthTries`), so only the client limits

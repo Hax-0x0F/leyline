@@ -13,7 +13,7 @@ on HFS+, exFAT and FAT32 (`MS-DOS`). On those volumes every save of a
 person can only save a copy. USB sticks often use exFAT or FAT32, and older
 external drives HFS+.
 
-- Evidence: `crates/leyline-core/tests/manual/save-on-shared-folders.sh` (`init`, then `run` with 50 saves) on 40 MB disk images made with `hdiutil create -fs <type>`: APFS and case-sensitive APFS saved 50 of 50; HFS+, ExFAT and MS-DOS gave `no-exchange` 50 of 50. macOS 27.2.1 (arm64), commit d6a5e48.
+- Evidence: `crates/leyline-core/tests/manual/save-on-shared-folders.sh` (`init`, then `run` with 50 saves) on 40 MB disk images made with `hdiutil create -fs <type>`: APFS and case-sensitive APFS saved 50 of 50. HFS+, ExFAT and MS-DOS gave `no-exchange` 50 of 50. macOS 27.2.1 (arm64), commit d6a5e48.
 - Confidence: confirmed (2026-12-08)
 
 ## exFAT has no rename without replace and no hard links
@@ -62,7 +62,7 @@ running save checked it. Each save now holds a `flock` on its temporary file,
 and cleaning up skips a file it cannot lock. Over a network share the lock
 may not reach another computer.
 
-- Evidence: `save-on-shared-folders.sh run` twice at once on one folder: before the fix, a `leftover … removed=false` line for the other process's file; after it, none, and 39 `saved` lines gave 39 lines in the note (no save lost). `cleaning_up_never_touches_a_save_that_is_running` covers it.
+- Evidence: `save-on-shared-folders.sh run` twice at once on one folder: before the fix, a `leftover … removed=false` line for the other process's file. After it, none, and 39 `saved` lines gave 39 lines in the note (no save lost). `cleaning_up_never_touches_a_save_that_is_running` covers it.
 - Confidence: confirmed (2026-12-08)
 
 ## A started program keeps a closed file's lock for a moment
@@ -76,7 +76,7 @@ holds, and a save started right after another could get `Locked`. Both leave
 the files as they are, so nothing was lost. Each lock is now given up with
 `LOCK_UN` before its file is closed, which frees it for every process that
 shares the open file. Cleaning up now skips a leftover only for that lock or
-a file that is gone; any other error, such as too many open files, keeps it
+a file that is gone. Any other error, such as too many open files, keeps it
 and lists it without a version, instead of hiding it in the same way.
 
 It showed up as one failure of
@@ -87,7 +87,7 @@ one process, and the `git_ops` tests start `git` at any time. The app has the
 same fault, since `d6a5e48` (2026-12-08): the core runs in the app's process,
 which starts `git`.
 
-- Evidence: macOS 27.2, APFS, Rust 1.100.1. Saves stopped at `BackedUp`, each followed by `clean_leftovers`, while 4 threads ran `/usr/bin/true` in a loop. Before the fix, 89 of 300, 87 of 200 and 35 of 300 leftovers were missed in three runs; in the run that logged it, each of the 87 was `flock` failing with `EWOULDBLOCK`. Without the threads, 0 of 300. After the fix, 0 of 300 with them. `a_lock_given_up_is_free_while_a_started_process_holds_a_copy` keeps a copy of each locked file, as a started process does: without the fix it fails with the leftover missing, and with that check removed with `Locked` on the next save. `a_leftover_that_cannot_be_opened_is_kept_and_listed` fails without the change for other errors. Only macOS on APFS was measured. On Linux, `flock(2)` documents the same for local file systems; on NFS and CIFS it is emulated with POSIX record locks, which belong to the process, so this finding does not describe them. Network shares on macOS were not measured.
+- Evidence: macOS 27.2, APFS, Rust 1.100.1. Saves stopped at `BackedUp`, each followed by `clean_leftovers`, while 4 threads ran `/usr/bin/true` in a loop. Before the fix, 89 of 300, 87 of 200 and 35 of 300 leftovers were missed in three runs. In the run that logged it, each of the 87 was `flock` failing with `EWOULDBLOCK`. Without the threads, 0 of 300. After the fix, 0 of 300 with them. `a_lock_given_up_is_free_while_a_started_process_holds_a_copy` keeps a copy of each locked file, as a started process does: without the fix it fails with the leftover missing, and with that check removed with `Locked` on the next save. `a_leftover_that_cannot_be_opened_is_kept_and_listed` fails without the change for other errors. Only macOS on APFS was measured. On Linux, `flock(2)` documents the same for local file systems. On NFS and CIFS it is emulated with POSIX record locks, which belong to the process, so this finding does not describe them. Network shares on macOS were not measured.
 - Confidence: confirmed (2026-12-15)
 
 ## Comparing by field and section misses changes that only the bytes show
@@ -113,5 +113,5 @@ this path was found, so it may change. Dropbox's `~/Library/CloudStorage`
 and Syncthing's `.stfolder` marker are in their vendors' documentation. The
 result is only a hint for the shell and blocks nothing.
 
-- Evidence: the folder `~/Library/Mobile Documents/com~apple~CloudDocs` exists on macOS 27.2.1 with iCloud Drive on (2026-12-08). The vendor check of the same day found an Apple page for none of it; the Dropbox and Syncthing pages are cited in `core/docs/single-file.md#volumes`.
-- Confidence: unknown (2026-12-08); low, because Apple may move the folder without notice.
+- Evidence: the folder `~/Library/Mobile Documents/com~apple~CloudDocs` exists on macOS 27.2.1 with iCloud Drive on (2026-12-08). The vendor check of the same day found an Apple page for none of it. The Dropbox and Syncthing pages are cited in `core/docs/single-file.md#volumes`.
+- Confidence: unknown (2026-12-08), low, because Apple may move the folder without notice.

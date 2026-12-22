@@ -73,7 +73,7 @@ and to change a password that was pasted into the conversation.
 
 ### Vaultwarden
 
-- The helper sends the item to `bw create item` through **stdin**; local help (2026.11.1, checked 2026-12-01) documents this. The value is never an argument or a file. How an item is put in an organisation collection still needs a test.
+- The helper sends the item to `bw create item` through **stdin**. Local help (2026.11.1, checked 2026-12-01) documents this. The value is never an argument or a file. How an item is put in an organisation collection still needs a test.
 - Each space maps its vault collection and item name template **in local settings**. Pulled data cannot choose where a secret is stored. The user's vault permissions still apply.
 - The helper syncs before it reads or creates an item, so it sees changes made by hand. Before creating an item, it looks for likely duplicates and shows them to the user only.
 
@@ -161,7 +161,7 @@ A vault and a workspace cannot be changed in one transaction:
 
 If step 2 has an uncertain result, Leyline syncs, looks for the operation id,
 and **never creates a second item automatically**. One match is shown to the
-user to link; none or several mean the user decides. If step 3 fails, Leyline
+user to link. None or several mean the user decides. If step 3 fails, Leyline
 keeps the item's UUID, and only the file step can be repeated, after a new
 review if the files changed. Leyline shows an unused item but never deletes it.
 

@@ -50,11 +50,11 @@ resource is listed.
 
 - **A single click only selects a resource and shows its details.** Opening an [access entry](../glossary/data.md#access-entry) starts a connection, so a single click never does it.
 - **Double-click or Return** on a resource with one access entry opens it.
-- With **several access entries**, for example a hypervisor with a web panel and SSH, a double click or Return opens the one that the user opened last for this resource on this computer, and the first one the first time. The resource's row shows one small button per access entry, with the protocol's icon, while the pointer is over the row or the row is selected; a click on a button opens that entry. Changed by the user on 2026-12-11 (issue #99): before, a small menu listed the entries. **"Last used" is local state on this computer, never workspace data.**
+- With **several access entries**, for example a hypervisor with a web panel and SSH, a double click or Return opens the one that the user opened last for this resource on this computer, and the first one the first time. The resource's row shows one small button per access entry, with the protocol's icon, while the pointer is over the row or the row is selected. A click on a button opens that entry. Changed by the user on 2026-12-11 (issue #99): before, a small menu listed the entries. **"Last used" is local state on this computer, never workspace data.**
 - The context menu (Connect With) and the command palette (for example "pve ssh") always offer each access entry directly.
 - **The resource's details show a Connect button next to each access entry.** Decided by the user on 2026-12-10, after a first-run review in which a new user found no way to connect from the details. Pressing a button is a deliberate act, so a single click in the tree still never connects.
 - A team's default access entry in shared data is not part of this. It may be added later, and would then skip the menu.
-- **Check in each shell:** a single click, and selection with the arrow keys, never start a connection; Return in the menu opens the preselected entry; the menu works with the keyboard and the screen reader; and "last used" is never written to the workspace.
+- **Check in each shell:** a single click, and selection with the arrow keys, never start a connection. Return in the menu opens the preselected entry. The menu works with the keyboard and the screen reader. And "last used" is never written to the workspace.
 - Only the tab group with focus shows the accent colour. Selected tabs in other groups are neutral.
 - Tab selection is subtle, as the platform draws it, never a loud fill.
 - Tab titles are short: the resource name and a protocol icon. The context (space › location) is in the window title and the tree.
@@ -77,9 +77,9 @@ resource is listed.
 Under an SSH or RouterOS session, the [status strip](../glossary/working-on-connections.md#status-strip)
 ([ADR 0016](0016-current-state-and-history.md#status-strip)) is one short line:
 
-- a shield for the route and the device's identity;
-- a warning when there is one, as text;
-- otherwise two values, such as CPU or load and disk;
+- a shield for the route and the device's identity.
+- a warning when there is one, as text.
+- otherwise two values, such as CPU or load and disk.
 - the age of the reading.
 
 Every reading, the thresholds and exact times are in the details, on hover or
@@ -104,12 +104,12 @@ made from Apple's pages captured on 2026-09-12.
 
 - **Toolkits** ([ADR 0001](0001-rust-core-native-ui.md#clarifications-2026-12-02)): AppKit for windows, splits, the tree, tabs, session views, menus, focus and the keyboard. SwiftUI, hosted in AppKit, for forms and panels.
 - **Deployment target:** macOS 26 or later.
-- **Glass** comes from system elements: the toolbar, the sidebar and the inspector of the split view. A custom glass view is used only where the system has none. HIG, *Materials*: "Use Liquid Glass effects sparingly on custom controls; system components provide the appearance and behavior automatically." The mock-up's only custom glass is behind its command palette.
+- **Glass** comes from system elements: the toolbar, the sidebar and the inspector of the split view. A custom glass view is used only where the system has none. HIG, *Materials*: "Use Liquid Glass effects sparingly on custom controls", and "system components provide the appearance and behavior automatically." The mock-up's only custom glass is behind its command palette.
 - **Sidebar:** HIG, *Sidebars*: "do not hide it by default" and, on macOS, offer "a show/hide button or View-menu commands". The sidebar honours the accent colour that the person chose.
 - **Right panel:** the trailing inspector of the split view. HIG, *Panels*: consider "a split view pane" for an inspector, "which updates automatically to show the selected item's details".
 - **Tab groups:** split panes with draggable dividers (HIG, *Split views*: "draggable dividers resize them"), each with its own tab bar.
 - **Full screen:** the system's full-screen experience (HIG, *Going full screen*), with Control-Command-F (HIG, *Keyboards*).
-- **Menus:** every command is in the menu bar, with a standard shortcut where one exists (HIG, *The menu bar*). The command palette is Command-K. Close Tab closes a tab; Close Window closes the window.
+- **Menus:** every command is in the menu bar, with a standard shortcut where one exists (HIG, *The menu bar*). The command palette is Command-K. Close Tab closes a tab, and Close Window closes the window.
 - **Colour:** system colours, which work in light, dark and Increase Contrast (HIG, *Color*).
 
 ### GNOME

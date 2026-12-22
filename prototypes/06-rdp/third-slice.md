@@ -17,7 +17,7 @@ one, and the Windows client does not reconnect after it either.
 Each attempt:
 
 1. The helper asks the app for a socket (`socket_needed`). The app opens
-   it within 5 s or answers without one; then the attempt fails as a
+   it within 5 s or answers without one, and then the attempt fails as a
    network failure.
 2. `freerdp_reconnect` runs the whole connection sequence. TLS calls
    `VerifyX509Certificate` again, so the identity is checked in every
@@ -36,7 +36,7 @@ event carries `needs_person`, and the window asks "Connect again?". The
 app drops the password when the session ends in any way.
 
 The app's sockets get TCP keepalive with FreeRDP's own defaults (5 s idle,
-every 2 s, 3 probes; read from `freerdp_settings_new` of 3.34.0 on
+every 2 s, 3 probes, read from `freerdp_settings_new` of 3.34.0 on
 2026-12-08). The helper's `TCPConnect` replaces FreeRDP's connect, so the
 app sets them. Without them, an idle session notices a silent outage only
 when it next sends.
@@ -60,11 +60,11 @@ are public in `<freerdp/channels/rdpdr.h>` (3.34.0, Homebrew, read on
 
 - registers its own add-in provider, which returns FreeRDP's entries except
   the drive's `DeviceServiceEntry`. It wraps that one and keeps
-  `DEVICE_SERVICE_ENTRY_POINTS.devman`;
+  `DEVICE_SERVICE_ENTRY_POINTS.devman`.
 - after `RdpdrUnregisterDevice`, adds a stand-in `DEVICE` under the removed
   id to `devman->devices` (`ListDictionary_Add`, key = the id). Its
   `IRPRequest` answers every request with `STATUS_ACCESS_DENIED` and the
-  reply's fields at zero, and a close with success;
+  reply's fields at zero, and a close with success.
 - removes the drive from the settings' device list, so a reconnection does
   not announce it again (R10).
 
@@ -84,8 +84,8 @@ nothing, whenever the drive is on, and never otherwise (`channels.rs`,
 `fake_audio`). The app's FreeRDP build keeps rdpsnd with only that backend
 ([platform/macos/freerdp](../../platform/macos/freerdp/README.md)). Tests:
 R13, a session with the drive names `rdpdr` and `rdpsnd` in its MCS
-Connect Initial (the synthetic server logs it); R14, one without it names
-no `rdpsnd`; R12, the drive is still announced with it.
+Connect Initial (the synthetic server logs it). R14, one without it names
+no `rdpsnd`. R12, the drive is still announced with it.
 
 FreeRDP's log goes to the helper's standard error (`main.rs`,
 `log_to_stderr`). Through standard output, WLog's default for INFO and
@@ -133,16 +133,16 @@ does not end in time fails with its name. Short reads and task starts are
 tried again (a start with the same nonce never runs a task twice). An
 SSH logon of the test user can hang while an RDP logon or sign-out of the
 same user runs. So after a session connects, the run waits for the
-user's logon event (22 or 25), read as the administrator, and 10 s more;
-after a sign-out it waits 15 s, then makes one short call; and each step
+user's logon event (22 or 25), read as the administrator, and 10 s more.
+After a sign-out it waits 15 s, then makes one short call. And each step
 starts with one. With `--gateway-ssh` to the same machine, the time,
 the logons and `quser` are read as the administrator
 ([findings](../../docs/findings/rdp.md#an-ssh-logon-during-an-rdp-logon-of-the-same-user-can-hang)).
 A new session starts at least 5 s after the last one ended, and the
 switch step starts after a sign-out, so its drive comes with a fresh
 logon.
-`test_live_all.py` tests these parts offline; `run.sh` runs it. The run
-takes about 30 minutes; `--big` adds a file over 4 GB to the copy.
+`test_live_all.py` tests these parts offline, and `run.sh` runs it. The run
+takes about 30 minutes, and `--big` adds a file over 4 GB to the copy.
 
 | Id | Check |
 |---|---|
@@ -183,10 +183,10 @@ takes about 30 minutes; `--big` adds a file over 4 GB to the copy.
   same user may use `schtasks.exe` and the COM API. The run does not use
   `schtasks /tr`: it holds at most 261 characters, too few for the
   task's arguments. A task has the interactive-token logon type, the
-  limited run level, a 20-minute limit and no trigger; the run starts it
+  limited run level, a 20-minute limit and no trigger. The run starts it
   at once and deletes it after reading its result.
 - **What a task can see:** a task's process starts in the background, so
-  Windows does not give its window the foreground; the run's click on the
+  Windows does not give its window the foreground. The run's click on the
   window does. The input check selects the Polish (Programmers) input
   language in its own window, and records it, the clicks and keys that
   reached the window, and whether it had the foreground. HTML goes to and
@@ -214,7 +214,7 @@ Once, as an administrator, on the Windows 11 lab server:
 2. A key for the test account: its public key in
    `.ssh\authorized_keys` in the account's profile folder, owned by it,
    with no write access for other accounts. For an administrator, sshd reads
-   `administrators_authorized_keys` instead; the test account is not one.
+   `administrators_authorized_keys` instead, but the test account is not one.
    On the Mac, a `Host` entry in `~/.ssh/config` with that key, so that
    `ssh -o BatchMode=yes <target> whoami` works without a prompt.
 3. The Security log: add the test account to the local group "Event Log
@@ -225,7 +225,7 @@ Once, as an administrator, on the Windows 11 lab server:
    NLA.
 
 A standard user may register, through the COM API, a task that runs as
-itself only while it is logged on; nothing needs enabling unless a policy
+itself only while it is logged on, and nothing needs enabling unless a policy
 forbids it. Remove the
 key, the account and the firewall rule after the tests. The run removes
 its tasks and its folder (`%LOCALAPPDATA%\LeylineP6`) at the end.
@@ -233,7 +233,7 @@ its tasks and its folder (`%LOCALAPPDATA%\LeylineP6`) at the end.
 Not yet seen on the lab, because this slice had no access to it: that the
 task starts in the RDP session, that "Event Log Readers" may read the
 Security log, and how `Set-Clipboard -Path` files reach the client. The
-first run shows each; V3, V1 and V10 fail with the reason if one does not
+first run shows each. V3, V1 and V10 fail with the reason if one does not
 hold.
 
 ### Dropping the link
@@ -266,10 +266,10 @@ Sharing, and keep the session open.
 
 ## Decisions made in the third slice
 
-- Reconnection follows the rule of 2026-12-08; `--arc` and `--arc-password`
+- Reconnection follows the rule of 2026-12-08, and `--arc` and `--arc-password`
   are gone.
 - The app holds the password for the session and passes it only after the
-  identity matched again; the helper checks the same.
+  identity matched again, and the helper checks the same.
 - A removed drive gets a stand-in in rdpdr's device manager instead of a
   FreeRDP change.
 - The drive comes with the static rdpsnd channel and its fake backend

@@ -16,8 +16,8 @@ advances are no immediate and widespread threat. NSA advised moving to
 post-quantum cryptography now, with RSA-3072 as an interim step. Nothing new
 appeared on 3 or 4 December.
 
-- Evidence: [CIRG statement](https://cirg.org/statements/1/) (30 November), [NCSC statement](https://ncsc.gov.uk/news/ncsc-statement-on-recent-post-quantum-cryptography-research) (1 December), [joint statement](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities) (2 December). The NSA advisory returned 403; its content is from [The Record](https://therecord.media/cisa-oncd-nsa-cryptography-warnings-quantum-resistance-guidance) (updated 3 December). All checked on 2026-12-04.
-- Confidence: confirmed (2026-12-04) for the statements; the NSA details are likely.
+- Evidence: [CIRG statement](https://cirg.org/statements/1/) (30 November), [NCSC statement](https://ncsc.gov.uk/news/ncsc-statement-on-recent-post-quantum-cryptography-research) (1 December), [joint statement](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities) (2 December). The NSA advisory returned 403. Its content is from [The Record](https://therecord.media/cisa-oncd-nsa-cryptography-warnings-quantum-resistance-guidance) (updated 3 December). All checked on 2026-12-04.
+- Confidence: confirmed (2026-12-04) for the statements, and the NSA details are likely.
 
 ## RSA and ECC are deprecated after 2030 and disallowed after 2035
 
@@ -39,7 +39,7 @@ show this warning in every terminal. The macOS 27.2.1 system client is
 OpenSSH 10.5p1, so Leyline's SSH tabs negotiate post-quantum key exchange
 without any setting. They do not show the warning: see the next finding.
 
-- Evidence: [OpenSSH release notes](https://www.openssh.org/releasenotes.html), checked on 2026-12-04; `ssh -V` on macOS 27.2.1 printed `OpenSSH_10.5p1, LibreSSL 3.3.6`.
+- Evidence: [OpenSSH release notes](https://www.openssh.org/releasenotes.html), checked on 2026-12-04. `ssh -V` on macOS 27.2.1 printed `OpenSSH_10.5p1, LibreSSL 3.3.6`.
 - Confidence: confirmed (2026-12-04)
 
 ## Leyline's tabs never show the post-quantum warning
@@ -70,7 +70,7 @@ an RSA host key, so an SSH host key never brings a SHA-1 signature, and
 Leyline does not confirm DSA host keys at all. The note for RSA below 2048
 bits is the only one an SSH confirmation can show today (#48).
 
-- Evidence: [NIST SP 800-131A Rev. 2](https://doi.org/10.6028/NIST.SP.800-131Ar2), PDF read on 2026-12-05; `man ssh_config` of OpenSSH 10.5p1 on macOS 27.2.1, read on 2026-12-05; `SSHPublicKey.hostKeyAlgorithms` and `SSHPublicKey.types`.
+- Evidence: [NIST SP 800-131A Rev. 2](https://doi.org/10.6028/NIST.SP.800-131Ar2), PDF read on 2026-12-05. `man ssh_config` of OpenSSH 10.5p1 on macOS 27.2.1, read on 2026-12-05. `SSHPublicKey.hostKeyAlgorithms` and `SSHPublicKey.types`.
 - Confidence: confirmed (2026-12-05)
 
 ## What each library tells Leyline

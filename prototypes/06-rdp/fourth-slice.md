@@ -82,7 +82,7 @@ reached without the gateway (`nego.c`, line 424).
 - The gateway's certificate is checked against its own confirmed identity,
   the certificate's or the public key's SHA-256, in every connection.
   A mismatch ends the session with exit 11 and outcome
-  `gateway_identity_mismatch`; first use ends with exit 10 and
+  `gateway_identity_mismatch`. First use ends with exit 10 and
   `gateway_first_use`. Neither reads a password.
 - The same account (the default): the session's password, on fd 3, is read
   when the gateway's identity matched, and goes into `GatewayPassword`. The
@@ -90,7 +90,7 @@ reached without the gateway (`nego.c`, line 424).
   `Password`. If the server is never reached or does not match, it is
   dropped and zeroed.
 - A separate account (`--gateway-user`): the gateway's password comes on fd
-  7 and is read when the gateway matched; the session's is read when the
+  7 and is read when the gateway matched, and the session's is read when the
   server matched.
 - `GatewayUseSameCredentials` stays off, so FreeRDP never copies one into
   the other (`utils_sync_credentials`, `utils.c`, line 303). Both settings
@@ -104,7 +104,7 @@ reached without the gateway (`nego.c`, line 424).
 FreeRDP authenticates each HTTP connection with Negotiate. Built without
 Kerberos, WinPR sends bare NTLM under that scheme, not SPNEGO (observed
 with the stub). A refusal is HTTP 401 after the exchange, which FreeRDP
-reports as `ERRCONNECT_ACCESS_DENIED` (`rdg.c`, line 1555; `rpc_client.c`,
+reports as `ERRCONNECT_ACCESS_DENIED` (`rdg.c`, line 1555, and `rpc_client.c`,
 line 681). The helper maps it to `gateway_logon_failed` (exit 12) and stops
 reconnecting at once, as for a refused login at the server. A policy
 refusal (`E_PROXY_RAP_ACCESSDENIED` and the other policy codes of
@@ -127,7 +127,7 @@ its own certificate. It checks each NTLMv2 response against a SAM file from
 connection, login and channel, so the tests count attempts at the
 gateway. It has modes for a refused login, a refused resource and a gateway
 without WebSocket, and commands to drop every connection and change its
-certificate. RPC over HTTP has no stub; the lab's Windows gateway covers it.
+certificate. RPC over HTTP has no stub, and the lab's Windows gateway covers it.
 
 | Id | Check |
 |---|---|
@@ -151,7 +151,7 @@ only TCP between the Mac's address and the VM's address and port 443, in
 both directions, on the lower device of the VM's macvtap (the host's
 NIC): it reads that device from the macvtap's link (`macvtap3@enp8s0`),
 which it finds through libvirt, or takes `--dev`. From the VM, netem on
-the lower device's egress; towards the VM, its ingress redirected to an
+the lower device's egress. Towards the VM, its ingress redirected to an
 `ifb` device with its own netem. SSH to the VM, which the run uses to read
 the gateway's logs, and every other packet of the host pass unchanged.
 
@@ -221,7 +221,7 @@ A sudoers rule would let `live_all.py` change the profile itself, over SSH
 to the KVM host:
 `<user> ALL=(root) NOPASSWD: /usr/local/sbin/leyline-netem.sh`.
 It works only if that copy belongs to root and no other account can write
-it or its folder; on an atomic Fedora host, `/usr/local` is writable
+it or its folder. On an atomic Fedora host, `/usr/local` is writable
 `/var/usrlocal`. The cost: any process of that account, a herdr pane or a
 Claude Code session included, could then shape or cut the VM's link at any
 time without a password. The script accepts only the fixed profiles and an
@@ -235,7 +235,7 @@ interfaces. `schedule` needs no such rule, so none was added.
 turns off the wallpaper, full-window drag, menu animations, themes, font
 smoothing and desktop composition, and selects the small GFX cache.
 `live_all.py` adds 16 bits per pixel (`--color-depth 16`) and no GFX
-(`--gfx none`, bitmap updates; `--minimum-gfx` picks another codec).
+(`--gfx none`, bitmap updates, and `--minimum-gfx` picks another codec).
 FreeRDP 3.34.1 cannot turn off the cursor's shadow and blinking: `info.c`
 (line 616) rebuilds `PerformanceFlags` with `freerdp_performance_flags_make`
 (`common/settings.c`, lines 1094 to 1120), which ignores both settings.
@@ -284,7 +284,7 @@ the Security log, and the ids of RD Gateway's own events in
 `Microsoft-Windows-TerminalServices-Gateway/Operational`, by count.
 Messages are not copied, because they name the client's address. The
 lab's VM has OpenSSH with the lab key for Administrator
-([lab/README.md](lab/README.md)), which may read both logs; the Mac needs
+([lab/README.md](lab/README.md)), which may read both logs, and the Mac needs
 a `Host` entry with that key. FreeRDP's source suggests one NTLM logon per
 connection: 1 for WebSocket, 2 for HTTP, 3 for RPC over HTTP (two
 channels and the bind). The first run shows what Windows logs.
@@ -347,16 +347,16 @@ What differs from Homebrew's build:
 
 ## Decisions made in the fourth slice
 
-- RD Gateway uses the helper's `TCPConnect`; the app opens every gateway
+- RD Gateway uses the helper's `TCPConnect`. The app opens every gateway
   socket, and the transport fixes how many one connection may have.
 - The gateway's identity is checked separately from the server's, and
   each password goes only to the side whose identity matched.
 - One password for both sides stays in the helper between the two matches,
   not in FreeRDP's gateway copy.
 - The link profiles shape only TCP 443 between the Mac and the gateway VM,
-  on the KVM host; the run follows the script's schedule by the round trip
+  on the KVM host, and the run follows the script's schedule by the round trip
   instead of a sudoers rule.
-- The minimum settings use no GFX and 16 bits per pixel; another codec is
+- The minimum settings use no GFX and 16 bits per pixel, and another codec is
   one option away.
 - With `FREERDP_PREFIX`, only the helper uses the prefix, through
-  `PKG_CONFIG_LIBDIR`; the synthetic server keeps Homebrew's FreeRDP.
+  `PKG_CONFIG_LIBDIR`, and the synthetic server keeps Homebrew's FreeRDP.

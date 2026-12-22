@@ -55,7 +55,7 @@ was built against. The profile never names Homebrew's folder.
 
 `leyline-rdp-helper --sandbox-selftest` runs probes inside the sandbox: the
 home folder, another folder, `/etc`, a connection, the pasteboard, the
-keychain and the window server are denied; its own folder and an IOSurface
+keychain and the window server are denied, and its own folder and an IOSurface
 are allowed. With `--control` the same probes run without the sandbox.
 
 ## Building
@@ -76,15 +76,15 @@ FREERDP_PREFIX="$(platform/macos/scripts/build-freerdp.sh | tail -n 1)"
 `run.sh` builds the prefix when it is missing (about a minute and 65 MB of
 downloads the first time), builds the helper against it and then:
 
-- copies the helper to `Contents/Helpers/leyline-rdp-helper`;
+- copies the helper to `Contents/Helpers/leyline-rdp-helper`,
 - copies `libfreerdp3.3`, `libfreerdp-client3.3`, `libwinpr3.3`, `libssl.3`
   and `libcrypto.3` to `Contents/Frameworks`, under the names of their
-  install ids (`@rpath/<name>`);
+  install ids (`@rpath/<name>`),
 - replaces the helper's build rpath with `@executable_path/../Frameworks`,
   and stops if the helper or a library links anything outside `@rpath`,
-  `/usr/lib` and `/System/Library`;
+  `/usr/lib` and `/System/Library`,
 - copies FreeRDP's and OpenSSL's licences and the Unicode CLDR notice to
-  `Contents/Resources/Licenses` ([DEPENDENCIES.md](../DEPENDENCIES.md));
+  `Contents/Resources/Licenses` ([DEPENDENCIES.md](../DEPENDENCIES.md)),
 - signs the libraries, then the helpers, then the app, and finally starts
   the signed helper with `--version`, which fails if it cannot load the
   bundle's libraries.
@@ -103,7 +103,7 @@ identity is set. Library validation was tested with each kind on macOS
 | Self-signed release identity (no Team ID) | fails: "mapping process and mapped file (non-platform) have different Team IDs" | `com.apple.security.cs.disable-library-validation` |
 
 With the self-signed release identity, and only then, the helper gets
-`com.apple.security.cs.disable-library-validation`; the app and the other
+`com.apple.security.cs.disable-library-validation`, and the app and the other
 helpers get nothing. A comment in `run.sh` gives the reason. The helper
 still cannot load much else: Hardened Runtime still
 ignores `DYLD_*` variables, the app starts it with its own small
@@ -116,10 +116,10 @@ needs no exception.
 `Sources/LeylineRDP` is the app's side of one session, without a view. A tab
 creates an `RDPSession` with:
 
-- the helper's path, `Contents/Helpers/leyline-rdp-helper`;
-- an `RDPTarget` from the resource's address: host, port, user and domain;
+- the helper's path, `Contents/Helpers/leyline-rdp-helper`,
+- an `RDPTarget` from the resource's address: host, port, user and domain,
 - an `RDPIdentity`: `.firstUse`, or `.confirmed` with the SHA-256 of the
-  certificate or of its public key that the person confirmed;
+  certificate or of its public key that the person confirmed,
 - an `RDPPasswordWriter`, called only for a confirmed identity, once for
   each attempt in which the helper reported that the server's certificate
   matched it, with the write end of the pipe that the helper reads and the
@@ -127,7 +127,7 @@ creates an `RDPSession` with:
   helper waits for the password on its pipe, which starts empty, so a wrong
   identity never calls the writer and no vault is read for it. The writer
   runs on a queue of its own, never on the helper's event thread, and must
-  not wait for a person;
+  not wait for a person,
 - `RDPOptions` (size, scale, graphics, display control, clipboard, a shared
   folder, keyboard layout, reconnection), a local clipboard
   (`RDPPasteboard` is the Mac's) and a folder for files from the server.
@@ -135,7 +135,7 @@ creates an `RDPSession` with:
   asks: AppKit's pasteboard belongs to it, and a read on the helper's event
   thread crashed the app (`EXC_BAD_ACCESS` in `NSPasteboard stringForType:`,
   a `ui-rdp.sh` run on 2026-12-09). The requirements of `RDPLocalClipboard`
-  are `@MainActor`; `ClipboardBridge` hops with `DispatchQueue.main.async`
+  are `@MainActor`, and `ClipboardBridge` hops with `DispatchQueue.main.async`
   (never `sync`), reads there, and a serial queue of the bridge builds and
   sends the answers in the order asked.
   The app does not ignore SIGPIPE, so a write to a closed pipe would end
@@ -143,7 +143,7 @@ creates an `RDPSession` with:
   `F_SETNOSIGPIPE`, and each socket sets `SO_NOSIGPIPE`. A command sent
   after the helper's end closed fails with `EPIPE`, and `HelperProcess.send`
   takes that as the end of the input.
-  A line from the helper is at most 64 MiB; past that the app kills the
+  A line from the helper is at most 64 MiB. Past that the app kills the
   helper. A picture from the server goes to ImageIO only after
   `RDPFormats.dibPixelOffset` checked its header: uncompressed, at most
   16384 pixels a side, 2^26 pixels and 48 MiB, with every row present.
@@ -163,20 +163,20 @@ frame on them, and the session reports that generation's surfaces before its
 frames (`SurfaceOrder`): it keeps surfaces that came early until their event,
 and the latest frame until the surfaces came. Nothing waits on a thread. A
 generation that never arrives (not sent, refused or lost) shows none of its
-frames; the picture stays until the next size.
+frames, and the picture stays until the next size.
 
 With `RDPOptions.askBeforeReconnecting`, the helper runs with
 `--ask-reconnect`: after each lost link it reports `reconnect_question`
 and waits, with no deadline, before its first attempt, so no socket is
-asked for while a person decides. The session reports `reconnectQuestion`;
+asked for while a person decides. The session reports `reconnectQuestion`.
 `answerReconnect(true)` sends `reconnect go`, and `answerReconnect(false)`
 ends the session as `end` does. Only the first answer to an open question
 counts. A refused socket during the attempts is one failed attempt, as
-FreeRDP counts it; no attempt asks again.
+FreeRDP counts it, and no attempt asks again.
 
 The app gives a new socket only for the session's own host and port
 (`Reconnection`). A request for another one, such as a server that sends
-the session on to another server, gets no socket and no password; the
+the session on to another server, gets no socket and no password. The
 session reports `elsewhereRefused` with that host and port and ends. The
 real helper already refuses a second socket within one attempt when there
 is no RD Gateway, so this is the second check (`Reconnection.swift`).
@@ -230,8 +230,8 @@ in New Tab and Log In As….
 
 - **The address:** the core's `rdp_target` applies the SSH entries' rules:
   an entry with a route other than `direct`, or one that cannot be known,
-  is refused; the host
-  must be a plain name or address; the port is 3389 when none is set, and
+  is refused. The host
+  must be a plain name or address. The port is 3389 when none is set, and
   0 is refused. It also gives the workspace's expected keys (`tls_spki`).
 - **The server's identity first** (**provisional** until ADR 0008 is
   accepted, as the SSH tab's host keys). Without a confirmed key, a session
@@ -239,7 +239,7 @@ in New Tab and Log In As….
   question shows the key's fingerprint (`sha256/` and base64, the SPKI hash
   that a workspace's `tls_spki` and the web tab use) and the certificate's
   SHA-256 as a certificate viewer shows it (16 bytes to a line, so a
-  line never splits a byte; the text is selectable), with Cancel as the
+  line never splits a byte, and the text is selectable), with Cancel as the
   default.
   **The confirmed key** is kept in
   `~/Library/Application Support/<bundle id>/rdp/certificates`, next to the
@@ -253,7 +253,7 @@ in New Tab and Log In As….
   needs nothing.
 - **A changed key** is a hard stop with only OK: the confirmed key, the
   presented key and the presented certificate, and nothing was sent. The
-  workspace's expected keys are compared on every connection; one that is
+  workspace's expected keys are compared on every connection. One that is
   not expected stops before any connection.
 - **The login** follows the core's `Logins` with the SSH tab's screens
   (`SSHLoginFlow` with `rdp: true`): binding, emergency screen, unlock,
@@ -287,7 +287,7 @@ in New Tab and Log In As….
   with the Mac's menus. The desktop follows the tab's size in pixels, with
   the display's scale, 0.4 s after the window stops changing (`resize`).
 - **The session status line** says each state in words with a symbol, then
-  the time connected, the address, "Direct" and "Encrypted (TLS)"; while the
+  the time connected, the address, "Direct" and "Encrypted (TLS)". While the
   overlay covers a tab that is not connected it says the state only. The
   states: checking the
   server's identity, choosing the login, connecting, connected, the
@@ -296,7 +296,7 @@ in New Tab and Log In As….
   not reachable, lost, the helper stopped, the server tried to move the
   session to another server). A stop for the server's
   identity says it in one short line ("Stopped: the server's identity
-  changed"); the fingerprints are only in the sheet. A redirection to
+  changed"), and the fingerprints are only in the sheet. A redirection to
   another server is the same: one line ("Stopped: the server tried to
   move the session to rdp2.example.com") and a stop sheet with the full
   reason (HIG, Alerts: short title, the explanation in the body). Its second line is
@@ -306,20 +306,20 @@ in New Tab and Log In As….
   session).
 - **Switches:** Share clipboard and Share a folder… (an open panel), off by
   default and for the next connection only. While a session runs they are
-  hidden, since they would do nothing; **Stop Sharing** appears when
+  hidden, since they would do nothing. **Stop Sharing** appears when
   something is shared, and calls `turnRedirectionOff`, which
   ends both for the rest of the session. The app stops the clipboard at
   once, itself: from then on it answers every clipboard or file request of
   the helper with nothing. With the clipboard shared, a
   change on the Mac's clipboard is offered to the server, and text, HTML
-  or a picture from the server is put on the Mac's; files are not taken.
+  or a picture from the server is put on the Mac's. Files are not taken.
   Files on the Mac's clipboard are not offered, and neither is an item
   marked `org.nspasteboard.ConcealedType` or `TransientType`, as password
   managers mark a copied password ([nspasteboard.org](http://nspasteboard.org)).
 - **Reconnecting** (the [reconnect prompt](../../../docs/glossary/working-on-connections.md#reconnect-prompt)):
   the session runs with `askBeforeReconnecting`. A link lost in the first
   10 s of a connection that a person started comes back without a question
-  (`RDPReconnectRule`); later, or after a reconnection, the tab asks first.
+  (`RDPReconnectRule`). Later, or after a reconnection, the tab asks first.
   The prompt is one at a time, and Disconnect on it ends the session (the
   bar says the connection was lost). Ending the session in another way
   closes an open prompt. The helper checks the identity again before the
@@ -335,9 +335,9 @@ in New Tab and Log In As….
   returns. Closing the tab and quitting also end the login attempt then,
   with what is known at that moment, since the tab lets go of its
   connection and the session's end reaches nobody: the core records the
-  result and drops a typed password, at once when the app quits. A changed key ends the session at once; the app does not wait
+  result and drops a typed password, at once when the app quits. A changed key ends the session at once, and the app does not wait
   for the helper to end by itself.
-- **Strings** are in `RDP.xcstrings` (EN and PL); shared words come from
+- **Strings** are in `RDP.xcstrings` (EN and PL), and shared words come from
   the SSH and logins catalogues.
 
 `swift test` checks the tab's logic against the stand-in helper

@@ -23,7 +23,7 @@ edit.
 ### What is written
 
 - `spaces/<space>/space.yml`, `spaces/<space>/locations/<name>.yml` and `spaces/<space>/resources/<name>.yml`, in a folder or git workspace, and in a `.leyline` file ([ADR 0015](0015-single-file-workspace.md)). A new space makes its folder.
-- Procedures, added for issue #98: `spaces/<space>/procedures/<name>.md` and the shared `procedures/<name>.md`. A form holds `title`, `effect`, `owner`, and `applies_to.platforms` and `applies_to.resources`; the front matter changes by the minimal edit below, and every other field of it stays. The text after the front matter is edited and replaced as a note's ([ADR 0018](0018-notes.md)). A new procedure starts with the five sections that the check expects, with English headings. A rename or move keeps its id, and is refused if the result would not pass the checks.
+- Procedures, added for issue #98: `spaces/<space>/procedures/<name>.md` and the shared `procedures/<name>.md`. A form holds `title`, `effect`, `owner`, and `applies_to.platforms` and `applies_to.resources`. The front matter changes by the minimal edit below, and every other field of it stays. The text after the front matter is edited and replaced as a note's ([ADR 0018](0018-notes.md)). A new procedure starts with the five sections that the check expects, with English headings. A rename or move keeps its id, and is refused if the result would not pass the checks.
 - A form holds the fields a person changes. A space and a location: name, description, tags and defaults. A resource: name, type, category, platform, version, model, serial, status, location, parent, address, tags, its links to resources in other spaces and its access entries. An access entry: label, protocol, host, port, URL, login, route, connector and the emergency mark.
 - Every other field stays as it is: `facts`, `intended`, `macs`, `evidence`, `verified`, an access entry's `identity`, and fields that the form does not know.
 - Ids: a new space, location or resource gets a new random UUID (version 4). A new access entry gets a slug made from its protocol (`ssh`, then `ssh-2`), because the schema makes an access entry's `id` a slug unique within its resource. Ids of existing objects never change.
@@ -59,11 +59,11 @@ make that change by hand.
 - A generated resource, one with `source`: its inventory owns it ([data model](../data-model.md#rules)).
 - A file that does not pass the checks of a single file: a form cannot show it.
 - A result with any error in its file, by the checks of a single file and of the whole workspace, such as a reference to a missing route. The diagnostics are returned.
-- A text field that looks like a secret, by the check for notes, until the person chooses to save anyway. The user decided on 2026-12-08 that this covers every text field of the file, also one that the form does not show; the person is told that such a field must be fixed by hand.
+- A text field that looks like a secret, by the check for notes, until the person chooses to save anyway. The user decided on 2026-12-08 that this covers every text field of the file, also one that the form does not show. The person is told that such a field must be fixed by hand.
 - A flow collection written over several lines, and a block scalar (`|` or `>`).
 - A change of the order of a list's items, and the removal of the first field of a list item, which sits on the line of its `-`.
 - A form based on another version than the file on disk: a conflict, as for notes.
-- Deleting a generated resource; its inventory owns it.
+- Deleting a generated resource. Its inventory owns it.
 - A deletion that would have to clear a reference in a file that cannot be changed here: a generated resource, or a field refused above. The refusal names the file.
 - A deletion whose result would have an error that the workspace did not have, such as an `any` route left with one option.
 - A deletion based on another version of any file that goes or changes: a conflict.

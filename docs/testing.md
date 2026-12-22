@@ -94,7 +94,7 @@ an exception:
 
 `TerminalStyleTests.viewsMadeOneAfterAnotherMeasureTheirCells` makes and
 releases 10,000 terminal views. With the old measuring, the terminal tests
-ended with the exception in 30 of 30 runs; now 30 of 30 passed.
+ended with the exception in 30 of 30 runs, and now 30 of 30 passed.
 
 These are hypotheses, not checked:
 

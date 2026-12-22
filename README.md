@@ -53,7 +53,7 @@ and why. CI ignores both flags and runs everything on every pushed branch.
 ## Distribution
 
 macOS builds are attached to this repository's releases. They are not
-notarized yet; each release's notes say how to check the download and remove
+notarized yet. Each release's notes say how to check the download and remove
 the quarantine ([why](platform/macos/docs/signing.md#builds-for-other-people)).
 
 ## Licence

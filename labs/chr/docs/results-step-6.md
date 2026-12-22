@@ -108,7 +108,7 @@ by the trap's record, the routers' logs and the vault's read count.
 
 **88 PASS, and they show only that the stand-in's own second check works:**
 the approval is a file that the script reads, and every refusal removed it
-(C1: three changes; C2, C3, C4, C5: one each, and the controls with a valid
+(C1: three changes. C2, C3, C4, C5: one each, and the controls with a valid
 approval connected and used it up). Nothing here shows anything about a real
 approval, and it is **not** a pass for any C case.
 
@@ -125,10 +125,10 @@ vault were gone.
 
 ### NOT TESTED
 
-R10 (shared data and local confirmation need the core); C6 and C8 (step 11);
-C1 in `N` (step 8); every case in `M` (step 10); R11 (step 8); the smallest
-extra right in R12; a pause before the write in C7; C7 with HTTPS; a change
-during a session; other devices on the LAN. Interruptions of the two new
+R10 (shared data and local confirmation need the core), C6 and C8 (step 11),
+C1 in `N` (step 8), every case in `M` (step 10), R11 (step 8), the smallest
+extra right in R12, a pause before the write in C7, C7 with HTTPS, a change
+during a session, other devices on the LAN. Interruptions of the two new
 commands (`SIGINT`, `SIGKILL`, a lost SSH connection) were not tested.
 
 ### Regression, which the changes to `tests.sh` and `traps.sh` made necessary

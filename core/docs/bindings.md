@@ -9,7 +9,7 @@ A `Binding` is one exact use of a secret, key, certificate or ticket
 person, and **any change to any field asks again** before the secret is read
 or the key used. Pulled data never renews one: a binding is built from what
 Leyline is about to do and compared with the ones the person confirmed. This
-slice only describes and compares bindings; when to build one and where
+slice only describes and compares bindings. When to build one and where
 confirmed ones are kept come with the choice of logins and local state.
 
 | Field | What it is |
@@ -26,5 +26,5 @@ confirmed ones are kept come with the choice of logins and local state.
 
 - `Binding::changed_fields(&other)` lists the `BindingField`s that differ, so the question can say what changed.
 - A `VaultItem` always writes out its field, with the provider's default, so `field: Password` and no field are the same item. A `local` slot is refused, also when local state is read.
-- `Binding::digest()` is a SHA-256 over a canonical encoding: the bytes `leyline.binding/1` and a zero byte, then for each field in the order above its tag (0 to 16), the length of its bytes as 8 bytes big-endian, and the bytes. Text and lists are length-prefixed, an optional value starts with 0 or 1, and each kind of peer, identity and credential starts with its own tag, so text moved from one field to another never gives the same digest. The digest is not secret; the choice of logins will derive the target of a permit from it ([`leyline-sealed`](../crates/leyline-sealed/README.md)).
+- `Binding::digest()` is a SHA-256 over a canonical encoding: the bytes `leyline.binding/1` and a zero byte, then for each field in the order above its tag (0 to 16), the length of its bytes as 8 bytes big-endian, and the bytes. Text and lists are length-prefixed, an optional value starts with 0 or 1, and each kind of peer, identity and credential starts with its own tag, so text moved from one field to another never gives the same digest. The digest is not secret, and the choice of logins will derive the target of a permit from it ([`leyline-sealed`](../crates/leyline-sealed/README.md)).
 - A new field of `Binding` does not compile until it is encoded and listed in `BindingField`.

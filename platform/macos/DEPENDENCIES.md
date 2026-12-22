@@ -14,7 +14,7 @@ tarballs. It checks each tarball's SHA-256 against the pins in the script and
 its minisign signature against the publisher's public key
 ([scripts/minisign_verify.py](scripts/minisign_verify.py)), then builds
 offline, as `PACKAGING-LIBGHOSTTY.md` at the tag describes. Only the static
-library and its headers go into `.build/ghostty-vt`; nothing is installed on
+library and its headers go into `.build/ghostty-vt`. Nothing is installed on
 the system.
 
 Checked on 2026-12-02 against the release files and

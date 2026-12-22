@@ -69,6 +69,6 @@ Before the run, `build.sh` gave exactly the pinned SHA-256 of both programs.
 - **Guest image:** build id `7ef0b19fbfce3377042704f553c0393edd08fd4b0255d09cc258047179fb7c57`, image `8ea5e456fe2a` of 237,078,667 bytes, 7,812,150 bytes more than in step 3. `initramfs` of 43,340,685 bytes with SHA-256 `96917c5a871d02c68e779138394dfc69b37dae1d484b927f95a8dc202ab52932`. `vmlinuz` is unchanged. The record has 56 guest packages and 41 that are only in the image.
 - **Memory:** in `routes-check`, the guest saw 532,208 KiB available of 736,924 KiB. During `routes-trap-test`, `podman stats` showed about 269 MB for the guest's container, 167 MB for each router and 0.3 MB for the namespace owner.
 - **Disk:** the lab used 681 MB before and 689 MB after, including images. The host had 35 GB free before and after.
-- **Downloads:** one guest build with the same pinned Alpine packages; not measured. The base image was already on the host.
+- **Downloads:** one guest build with the same pinned Alpine packages, not measured. The base image was already on the host.
 - **Left on the host:** the stopped lab with its disks, and the images `leyline-lab-qemu:1`, `leyline-lab-client:1` and `leyline-lab-routes:1`. No container and no untagged image has the lab's id.
 - **Next:** done in the second run above.

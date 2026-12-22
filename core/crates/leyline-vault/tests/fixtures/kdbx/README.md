@@ -43,5 +43,5 @@ printf '%s\n%s\n' "$p" fake-password-router-v3 | \
   kx add -q -u ops --url https://router.example.com/ -p v3-aes.kdbx router
 ```
 
-The files change each time (random salts and UUIDs); the tests do not depend
+The files change each time (random salts and UUIDs), but the tests do not depend
 on their bytes.

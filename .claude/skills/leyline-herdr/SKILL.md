@@ -27,7 +27,7 @@ herdr agent start ley-example --kind claude --pane <root pane id from the respon
 
 ## Briefs
 
-Use the repo-herdr template, with `Mode: autonomous` unless the user asks otherwise. Add only what the task needs: the issue, what to read, the files it may change, the report's path. The agent talks to the user in Polish; that line stays in the brief.
+Use the repo-herdr template, with `Mode: autonomous` unless the user asks otherwise. Add only what the task needs: the issue, what to read, the files it may change, the report's path. The agent talks to the user in Polish. That line stays in the brief.
 
 ## Consent and review
 

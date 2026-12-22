@@ -10,7 +10,7 @@ Since issue #95 (decided on 2026-12-11) a note has two views in the macOS shell.
 
 On 2026-12-15 the user opened v0.5.0 on a workspace with many notes written by a script, and called the note view bad. Two faults were in the reading view: a long table cell wraps under the other columns, and an HTML comment is shown as text (issue #111). In the editor a table stays plain source (issue #104). The user asked for one place to read and write a note.
 
-Obsidian's pages were read on 2026-12-15 for comparison; the application itself was not tried.
+Obsidian's pages were read on 2026-12-15 for comparison. The application itself was not tried.
 
 - [Views and editing mode](https://obsidian.md/help/edit-and-read): a Reading view and an Editing view, and two editing modes, Live Preview and Source mode. Live Preview is the default. It "shows formatted text inline while hiding most Markdown syntax. When your cursor enters formatted content, the underlying syntax becomes visible for editing."
 - Changelog, [desktop 1.5.4](https://obsidian.md/changelog/2024-02-06-desktop-v1.5.4/) (2024-02-06): "Tables are now automatically formatted as you type." The table editor came in desktop 1.5.0 (2023-11-20), read from the changelog's list of versions.

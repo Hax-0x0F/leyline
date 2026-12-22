@@ -1,4 +1,4 @@
-# 0029: A git workspace commits each save and pulls by itself; push stays a click
+# 0029: A git workspace commits each save and pulls by itself, push stays a click
 
 - Status: accepted
 - Date: 2026-12-14
@@ -9,7 +9,7 @@
 
 [ADR 0003](0003-workspace-data.md) says that Leyline commits and pushes only on command, and [ADR 0025](0025-git-workspaces-in-the-app.md) builds a commit sheet and a pull sheet on that. In use after v0.4.0, the user found the Git button in the toolbar to be extra work: every saved note or resource waits for a separate commit, and changes from others arrive only when the person remembers to pull. On 2026-12-14 the user chose automatic commit and pull, with push kept as one click by a person.
 
-Both promises in [AGENTS.md](../../AGENTS.md#two-promises) still apply. A commit is local; a push sends workspace data to other people, so it stays a person's decision ([ADR 0025](0025-git-workspaces-in-the-app.md#5-push-who-may-get-a-change-before-it-leaves)).
+Both promises in [AGENTS.md](../../AGENTS.md#two-promises) still apply. A commit is local. A push sends workspace data to other people, so it stays a person's decision ([ADR 0025](0025-git-workspaces-in-the-app.md#5-push-who-may-get-a-change-before-it-leaves)).
 
 ## Decision
 
@@ -19,7 +19,7 @@ In a git workspace, every write that Leyline makes and that succeeds is committe
 
 - **Paths.** The commit names only the paths that the write changed, explicitly. Other changes in the working tree are never part of it.
 - **Message.** Leyline writes one line that names the action and the objects, in the interface language, for example "Change resource vm-media" or "Add note Backups". There is no body. Claude never writes it.
-- **Author.** As in [ADR 0025](0025-git-workspaces-in-the-app.md#4-commit-what-the-person-sees-and-approves): the name and email for the workspace are local state, asked for at the first save. Until the person gives them, saves work and commits wait; the status says so.
+- **Author.** As in [ADR 0025](0025-git-workspaces-in-the-app.md#4-commit-what-the-person-sees-and-approves): the name and email for the workspace are local state, asked for at the first save. Until the person gives them, saves work and commits wait, and the status says so.
 - **Checks.** Only content that passed the checks of the write is committed: the check for secrets on notes and text fields, and the workspace checks. This is best effort, as before: a secret that the check missed is now in a local commit as well as in the file. The push sheet still lists every commit before anything leaves.
 - **Undo** writes the previous content and commits that. Leyline never amends, resets or rewrites a commit ([ADR 0025](0025-git-workspaces-in-the-app.md#7-what-leyline-never-does)).
 - **Without an upstream.** A commit needs a branch, not an upstream, so a repository without a remote, such as a new one, gets its commits. Fetch, pull and push wait until the branch has an upstream. This changes [ADR 0025 section 9](0025-git-workspaces-in-the-app.md#9-scope), which gave such a workspace no git operations.

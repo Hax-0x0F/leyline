@@ -15,7 +15,7 @@ util-linux's `setpriv` 2.42.3-r1, under the maintainer's consent of that day
 Same host and versions as step 6: Bazzite 45 (x86-64, kernel 7.3.5, SELinux
 enforcing), rootless Podman 6.2.0, QEMU 11.0.5 and RouterOS 7.24.7. The lab
 was stopped at the start. No command was refused in a way that points to
-SELinux; its audit log was not read. The test needed no other new right.
+SELinux. Its audit log was not read. The test needed no other new right.
 
 **Every attempt**, with the times of the host (UTC). There was one attempt of
 each command:
@@ -33,7 +33,7 @@ each command:
 
 `faults.sh refusals` and `routes-idle-cases` were not run: the brief named
 the other commands for this guest change. `routes-idle-cases` uses the helper,
-whose two commands moved into `/run/p3/peers.sh`; `routes-cases` used that
+whose two commands moved into `/run/p3/peers.sh`, and `routes-cases` used that
 helper throughout.
 
 #### The smallest extra right

@@ -25,7 +25,7 @@ An Apple Development certificate is enough for local builds. `run.sh` signs
 the helpers first, then the app, with Hardened Runtime, and checks the result
 with `codesign --verify --strict --deep`. It asks for no timestamp, so it
 needs no network. A release build also fails if it contains the Debug
-automation. Without a provisioning profile the app has no entitlements; `run.sh` says
+automation. Without a provisioning profile the app has no entitlements, and `run.sh` says
 why next to the signing step.
 
 `scripts/release.sh package` is the signing step of a release with Developer
@@ -69,7 +69,7 @@ identity alone is not enough.
 To build with it, make a macOS App Development provisioning profile for your
 bundle id with your Apple Development certificate: in Xcode, or in Certificates,
 Identifiers & Profiles on the developer site. A wildcard profile (`*`)
-covers the Debug app too; one for an exact id covers only that build. Then
+covers the Debug app too. One for an exact id covers only that build. Then
 name its file in `local.env`:
 
 ```sh
@@ -90,7 +90,7 @@ ignores the profile, and a Developer ID build does not use one yet.
 The app checks its own application identifier at start. Without it,
 **Settings › Vaults** says that this build cannot keep vault passwords
 behind Touch ID, and unlocking takes the password. A profile expires after
-a year; macOS then refuses to open the app until `run.sh` signs it with a
+a year. macOS then refuses to open the app until `run.sh` signs it with a
 new one.
 
 ## Builds for other people

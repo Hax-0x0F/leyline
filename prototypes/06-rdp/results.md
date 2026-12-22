@@ -2,7 +2,7 @@
 
 Run on 2026-12-08, macOS 27.2.1 (26B131), arm64, FreeRDP 3.34.0 in the helper from Homebrew, rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew), Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1).
 Written by `run.sh --update`. The meaning of each result is in README.md.
-The live run at the end was filled in by hand; run.sh live-all writes the Live checks.
+The live run at the end was filled in by hand, and run.sh live-all writes the Live checks.
 
 FreeRDP build options that matter here: WITH_APPLE_VIDEOTOOLBOX=ON, WITH_FFMPEG=ON, WITH_FFMPEG_HWACCEL=OFF, WITH_GFX_H264=ON, WITH_OPENH264=OFF, WITH_KRB5=OFF, WITH_FUSE=OFF, WITH_CLIPRDR_FILE_APPLE=ON, WITH_CLIENT_SDL3=ON, WITH_CLIENT_MAC=OFF, WITH_OPENSSL=ON, WITH_PCSC=ON, WITH_SERVER=ON, WITH_VERBOSE_WINPR_ASSERT=ON.
 

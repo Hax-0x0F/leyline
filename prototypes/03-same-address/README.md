@@ -6,7 +6,7 @@ the [build order](docs/build-order.md#build-order) have been built and run**, on
 [step 2](../../labs/chr/docs/results-steps-1-to-4.md#step-2-routes-mode-without-links),
 [step 3](../../labs/chr/docs/results-steps-1-to-4.md#step-3-links-to-both-routers),
 [step 4](../../labs/chr/docs/results-steps-1-to-4.md#step-4-wireguard-tunnels)). **Step 5 passed
-on 2026-12-02, on its second run** (84 PASS and 0 FAIL; the first run had 1 FAIL)
+on 2026-12-02, on its second run** (84 PASS and 0 FAIL, and the first run had 1 FAIL)
 ([results](../../labs/chr/docs/results-step-5.md#step-5-trap-fake-vault-and-stand-in),
 [downloads](docs/build-order.md#step-5-downloads-to-approve)). **Step 6 ran on 2026-12-02**: every
 attempt is recorded and the `T` results are kept apart from the stand-in

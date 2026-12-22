@@ -13,7 +13,7 @@ On 2026-12-14 the user set a new premise: Leyline supports [pi](https://github.c
 
 ### What pi is
 
-Facts from pi's own documentation, read on 2026-12-14 for v1.10.0 (released 2026-12-11, MIT licence). The pages are under [`packages/coding-agent/docs`](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/docs) in the repository; the file is named after each fact.
+Facts from pi's own documentation, read on 2026-12-14 for v1.10.0 (released 2026-12-11, MIT licence). The pages are under [`packages/coding-agent/docs`](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/docs) in the repository, and the file is named after each fact.
 
 - **Start.** The program is `pi`, installed by the person with npm (`@earendil-works/pi-coding-agent`, Node.js 22.19 or later). Its configuration directory is `~/.pi/agent`, and `--agent-dir` moves it. Sessions are JSONL files under that directory or `--session-dir`, and `-c` and `-r` continue one (`cli.md`, `sessions.md`).
 - **Models.** API keys for many providers, sign-in for some subscriptions, and local models: llama.cpp is built in, and Ollama, LM Studio and similar servers are endpoints in `models.json`. Keys and tokens are in `auth.json` in the configuration directory, in the environment, or come from a command (`providers.md`, `models.md`).
@@ -83,10 +83,10 @@ Before the first session with a provider, Leyline says once that the conversatio
 
 Prototype 17 runs first, on a synthetic workspace, for one pinned version of pi. It must show that:
 
-1. with the options of section 2 the model is offered only the gateway's tools: no built-in tool, no `codemode` or tool search, no tool from the person's own extensions, packages or `~/.pi/agent`;
-2. no context file (`AGENTS.md`, `CLAUDE.md`) from the working directory, its parents or the person's configuration reaches the model;
-3. the `/mcp` command and other commands typed in the session cannot add a server or a tool that lasts past the next start, or Leyline detects it and refuses to start;
-4. a session continues with `-c` in its scope and never sees another scope's history;
+1. with the options of section 2 the model is offered only the gateway's tools: no built-in tool, no `codemode` or tool search, no tool from the person's own extensions, packages or `~/.pi/agent`.
+2. no context file (`AGENTS.md`, `CLAUDE.md`) from the working directory, its parents or the person's configuration reaches the model.
+3. the `/mcp` command and other commands typed in the session cannot add a server or a tool that lasts past the next start, or Leyline detects it and refuses to start.
+4. a session continues with `-c` in its scope and never sees another scope's history.
 5. a local model and one cloud provider both work with the gateway's tools, and what happens with a model that calls tools badly.
 6. `auth.json` and `models.json` linked from the person's own configuration work, and pi writes nothing else through the links.
 
@@ -99,7 +99,7 @@ The core names the kind of session by its program, in an adapter, as [ADR 0001](
 ## Consequences
 
 - People who cannot or will not send data to Anthropic, or who run local models, get the read side of Claude's help. They do not get changes, diagnosis or a shell.
-- Promise 1 holds as before, because the core checks every gateway call. Promise 2 holds while the model has no tool besides the gateway's. That rests on pi's options, so it is a tested setting and never a guarantee; the threat model gets a section for it.
+- Promise 1 holds as before, because the core checks every gateway call. Promise 2 holds while the model has no tool besides the gateway's. That rests on pi's options, so it is a tested setting and never a guarantee. The threat model gets a section for it.
 - The gateway's limits on tool descriptions and result sizes ([ADR 0011](0011-connector-hub.md)) were set for Claude. Other models have other context sizes, and some read no images, so views ([ADR 0012](0012-shared-views.md)) are text only for them.
 - Leyline tracks a program that changes often. The version range and prototype 17 are the cost.
 - Order: after v0.6.0, because it reuses that release's read tools and gateway.

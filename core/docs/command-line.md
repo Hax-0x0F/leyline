@@ -37,7 +37,7 @@ characters from the workspace, so a file cannot change the terminal.
 ### JSON output
 
 Each JSON document has a `format` with a version. A change that removes or
-changes a field gets a new version; new fields can be added to the same one.
+changes a field gets a new version, while new fields can be added to the same one.
 Fields with no value are `null`.
 
 `leyline check --json`:
@@ -72,7 +72,7 @@ Fields with no value are `null`.
 
 - `target` is `workspace` or `file`. `workspace` is `null` for a file, or if `leyline.yml` could not be read.
 - `source` is `folder` or `archive` (a `.leyline` file), or `null` for a file.
-- `read_only` is true if a file has a newer schema version or an unknown field. Such files are kept as they are and never rewritten, so an editor would open the workspace read-only. A `.leyline` file is also read-only if it was refused; or if it holds a file that was not read or whose content could not be decoded or parsed (any problem from the walk that skips a file, such as `unknown-file`, `too-deep` or `read-failed`, or a file with `not-utf8` or YAML errors). Saving rewrites the whole archive and would lose it.
+- `read_only` is true if a file has a newer schema version or an unknown field. Such files are kept as they are and never rewritten, so an editor would open the workspace read-only. A `.leyline` file is also read-only if it was refused, or if it holds a file that was not read or whose content could not be decoded or parsed (any problem from the walk that skips a file, such as `unknown-file`, `too-deep` or `read-failed`, or a file with `not-utf8` or YAML errors). Saving rewrites the whole archive and would lose it.
 - `read_only_reasons` lists why, each once: `refused`, `newer-schema` and `not-read`.
 - `refused` is true if a `.leyline` file was refused as a whole. Then `problems` has its one `archive-*` problem, and nothing else was read.
 - `file` is relative to the workspace, with `/` between parts, or `null` for the workspace as a whole. For a single file it is the path as given.
@@ -155,7 +155,7 @@ from files with errors.
 
 - Each of `host`, `port`, `route` and `login` has a `state`: `set`, `not-set` or `unknown`. `value` and `from` are `null` unless it is `set`. `level` is the level that sets the value, or for `unknown` the level that cannot be read.
 - `from` says where the value is written: `level` is `access`, `resource` (the address), `location` or `space`, and `id` is the id of the object in `file`. `line`, `field` and `pointer` are as in `check`.
-- A login has the shape of the workspace file, with every field: `{"account": "personal", "slot", "method"}` or `{"account": "shared", "user", "secret", "key"}`. A secret is `{"provider": "keepass", "database", "entry", "field"}`, `{"provider": "vaultwarden", "item", "field"}` or `{"provider": "local", "slot"}`, and a key `{"provider": "ssh-agent", "fingerprint"}` or `{"provider": "local", "slot"}`. These are references; the workspace never holds a secret.
+- A login has the shape of the workspace file, with every field: `{"account": "personal", "slot", "method"}` or `{"account": "shared", "user", "secret", "key"}`. A secret is `{"provider": "keepass", "database", "entry", "field"}`, `{"provider": "vaultwarden", "item", "field"}` or `{"provider": "local", "slot"}`, and a key `{"provider": "ssh-agent", "fingerprint"}` or `{"provider": "local", "slot"}`. These are references, and the workspace never holds a secret.
 - A route `value`, `location` and `space` have a `problem`, as in [Inherited values](library.md#inherited-values), or `null`. `space.id` and `space.name` are `null` when `space.yml` is missing.
 - `identity` is `{"ssh": [...], "tls_spki": [...]}` or `null`.
 - `complete` decides the exit code. `problems` counts what `check` would report.

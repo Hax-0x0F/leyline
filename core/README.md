@@ -18,7 +18,7 @@ the references to it in the same change
 ([Deleting](docs/writing-objects.md#deleting-spaces-locations-and-resources)).
 In a workspace folder it writes each file in place. In a `.leyline` file
 it makes the same changes with the same checks and saves the whole file,
-and never overwrites a conflict that it finds; renaming and moving notes
+and never overwrites a conflict that it finds. Renaming and moving notes
 work only in a folder
 ([Writing in a `.leyline` file](docs/single-file.md#writing-in-a-leyline-file)).
 Outside workspaces it writes only the drafts of notes, in a folder that the
@@ -55,13 +55,13 @@ core/
 The crates use edition 2024, the current Rust edition. `rust-toolchain.toml`
 pins one exact release (1.100.1) with rustfmt and clippy, so formatting and
 lints give the same result on every computer and in CI. rustup selects it in
-`core/` by itself; `scripts/check.sh` fails if another `rustc` is used.
+`core/` by itself, and `scripts/check.sh` fails if another `rustc` is used.
 `rust-version` is the same release, because no other one is tested.
 
 ## Problem codes
 
 The codes are stable: a code never changes its meaning. New codes can be
-added. Errors make `check` fail; warnings do not.
+added. Errors make `check` fail, but warnings do not.
 
 | Code | Severity | Meaning |
 |---|---|---|

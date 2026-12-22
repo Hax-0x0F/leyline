@@ -42,7 +42,7 @@ The helper keeps helper.sb and applies it itself. In the bundle, the
   than `SANDBOX_NAMED` are "reserved", so the profile string that Leyline
   passes is outside the documented contract. Named profiles are killed when
   built against SDK 27. Apple's notarization requirements name no check of
-  APIs; nothing was notarized.
+  APIs, and nothing was notarized.
 - Work to move it: small. Change one rule, put the profile in the bundle and
   sign the helper and its libraries with the app's identity.
 - Risk from a future macOS: the highest of the three. Apple can remove the
@@ -64,7 +64,7 @@ with `IOSurfaceCreateXPCObject`, the app's port with
   private API. A second connection from the app reaches the same process.
 - From documentation only: one instance per app is the only service type
   for an app's own services, and the system can end an idle service. The
-  App Sandbox profile allows 170 Mach services, the pasteboard among them;
+  App Sandbox profile allows 170 Mach services, the pasteboard among them.
   the pasteboard could not be tested in the spike's session.
 - Work to move it: large. Spawning and the stdin and stdout protocol become
   XPC messages, and every session shares one process unless the service
@@ -100,7 +100,7 @@ whose bundle id derives from the app's (`LEYLINE_BUNDLE_ID`, never hard-coded).
 
 ### Considered and not pursued
 
-- `com.apple.security.inherit` needs a sandboxed parent; the app has none.
+- `com.apple.security.inherit` needs a sandboxed parent, and the app has none.
 - `sandbox-exec` wraps the same deprecated call.
 - Sandboxing the whole app contradicts [ADR 0007](0007-platforms-and-packaging.md).
 
@@ -140,8 +140,8 @@ C is the fallback because it passes the same checks with a supported
 mechanism. Leyline switches to C when any of these happens:
 
 - the spike's `a-seatbelt` run fails, or `sandbox_init` warns or is
-  refused, on a new macOS major release or beta;
-- Apple's notary service rejects the helper for the call;
+  refused, on a new macOS major release or beta.
+- Apple's notary service rejects the helper for the call.
 - the user prefers a supported mechanism over the narrower profile.
 
 B is not chosen: it puts every session into one process.
@@ -154,7 +154,7 @@ B is not chosen: it puts every session into one process.
   claims support for it.
 - The packaged build signs the helper and FreeRDP's libraries with the app's
   identity. The spike shows that an ad hoc signature fails library
-  validation; whether the self-signed release identity passes is open.
+  validation. Whether the self-signed release identity passes is open.
 - Moving to C later means bookmarks for the shared folder, a container per
   helper bundle id, and accepting the wider default profile. The spike is
   the starting point.

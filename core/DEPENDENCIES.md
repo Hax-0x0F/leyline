@@ -45,14 +45,14 @@ are both compatible with GPL-3.0-or-later.
 
 A JSON Schema library (`jsonschema` 0.64.0, MIT) was considered and not used:
 it would add about 55 crates. Schema v0 uses a small set of keywords, which
-`leyline-core` evaluates itself from the schema file; loading fails if the
+`leyline-core` evaluates itself from the schema file. Loading fails if the
 schema starts to use any other keyword.
 
 ## Indirect dependencies
 
 For macOS and Linux, including build-time and test-only crates. Crates marked
 "bindgen" are only in the `uniffi-bindgen` program, which the `bindgen`
-feature of `leyline-ffi` builds to write the Swift bindings; they are never
+feature of `leyline-ffi` builds to write the Swift bindings. They are never
 linked into the app.
 
 | Crate | Version | Licence |
@@ -175,18 +175,18 @@ were checked by hand (prototype 12 in [prototypes](../docs/prototypes.md)).
 `leyline-vault` reads KDBX with keepass-rs (MIT), accepted on 2026-12-02 with
 isolation: a separate helper process for each database, alive while the vault
 is unlocked and ended by locking, one exact version, and these risks written
-down (O12; the helper's lifetime was changed the same day from one read to
+down (O12, and the helper's lifetime was changed the same day from one read to
 the unlocked period, ADR 0004). Checked on 2026-12-02 against
 <https://crates.io/crates/keepass/0.18.5> and its issues, as recorded in
 [prototype 5](../prototypes/05-kdbx/README.md):
 
-- **Exact pin `=0.18.5`.** The API changes often; an update needs prototype 5's harness and `leyline-vault`'s tests again.
-- **#391: some buffers with secrets are not cleared.** The helper keeps the whole decrypted database for as long as the vault is unlocked: up to the automatic lock time (1 to 240 minutes) after the last vault read, and longer while reads continue. Values, including ones from buffers keepass-rs does not clear, stay in the helper's memory until locking ends the process. Only the helper holds them: the app gets metadata, and each value once, by delivery. Same-user malware can read that memory (threat model); on Linux the helper is not dumpable, and on macOS that protection waits for a signed release with the hardened runtime.
-- **#395: a malformed header can crash the parser.** `leyline-vault` reads the outer header itself first (signatures, version, KDF settings) and refuses runaway KDF settings before keepass-rs derives a key; the parser runs only in the helper, and the tests make 2 000 random changes in a child process. keepass-rs keeps the last of a repeated header field, and the header hash is not keyed. So the check reads the whole header and refuses any repeated field or KDF setting (fixed on 2026-12-02 after a review found that a second KDF field passed the check).
+- **Exact pin `=0.18.5`.** The API changes often, and an update needs prototype 5's harness and `leyline-vault`'s tests again.
+- **#391: some buffers with secrets are not cleared.** The helper keeps the whole decrypted database for as long as the vault is unlocked: up to the automatic lock time (1 to 240 minutes) after the last vault read, and longer while reads continue. Values, including ones from buffers keepass-rs does not clear, stay in the helper's memory until locking ends the process. Only the helper holds them: the app gets metadata, and each value once, by delivery. Same-user malware can read that memory (threat model). On Linux the helper is not dumpable, and on macOS that protection waits for a signed release with the hardened runtime.
+- **#395: a malformed header can crash the parser.** `leyline-vault` reads the outer header itself first (signatures, version, KDF settings) and refuses runaway KDF settings before keepass-rs derives a key. The parser runs only in the helper, and the tests make 2 000 random changes in a child process. keepass-rs keeps the last of a repeated header field, and the header hash is not keyed. So the check reads the whole header and refuses any repeated field or KDF setting (fixed on 2026-12-02 after a review found that a second KDF field passed the check).
 - **#373: no saving of KDBX 4.0**, and **#389: history order**: Leyline never saves, and does not read history.
-- **Duplicate UUIDs:** keepass-rs 0.18.5 refuses a whole database in which two entries or groups share a UUID (`DuplicateEntryId`), so it never picks one of them. Its error type is not exported, so `leyline-vault` recognises it by its variant's name and reports `DuplicateIds`. KeePassXC 2.8.0 drops one of two such entries on import, so no fixture can be made with the tools at hand; this path is not tested with a file.
-- **Features:** no default features. `serialization` (dumps every value), `utilities`, `totp` and `challenge_response` are banned in `deny.toml`. `save_kdbx4` is enabled only by the dev-dependency that builds the fixtures; without it keepass-rs has no `Database::save`, so a normal build cannot write.
-- **Licences:** its tree is MIT or Apache-2.0 (`rust-argon2` 3.0.0, `quick-xml` 0.42.0, `chrono` 0.4.45, `secrecy` 0.10.3, the RustCrypto crates). `flate2` 1.1.11 uses its default `miniz_oxide` backend here, so `zlib-rs` 0.6.9 is in `Cargo.lock` but not built, and the Zlib exception decided for it (O13) is not needed; it would be added, for that crate only, if a feature turned it on.
+- **Duplicate UUIDs:** keepass-rs 0.18.5 refuses a whole database in which two entries or groups share a UUID (`DuplicateEntryId`), so it never picks one of them. Its error type is not exported, so `leyline-vault` recognises it by its variant's name and reports `DuplicateIds`. KeePassXC 2.8.0 drops one of two such entries on import, so no fixture can be made with the tools at hand. This path is not tested with a file.
+- **Features:** no default features. `serialization` (dumps every value), `utilities`, `totp` and `challenge_response` are banned in `deny.toml`. `save_kdbx4` is enabled only by the dev-dependency that builds the fixtures. Without it keepass-rs has no `Database::save`, so a normal build cannot write.
+- **Licences:** its tree is MIT or Apache-2.0 (`rust-argon2` 3.0.0, `quick-xml` 0.42.0, `chrono` 0.4.45, `secrecy` 0.10.3, the RustCrypto crates). `flate2` 1.1.11 uses its default `miniz_oxide` backend here, so `zlib-rs` 0.6.9 is in `Cargo.lock` but not built, and the Zlib exception decided for it (O13) is not needed. It would be added, for that crate only, if a feature turned it on.
 
 ## UniFFI
 

@@ -10,7 +10,7 @@ it and edits its notes, spaces and resources with the same flows as a
 folder ([Editing notes](editing-notes.md#editing-notes),
 [Editing spaces, locations and resources](editing-objects.md#editing-spaces-locations-and-resources)).
 The core reads, checks and saves the file
-([core: saving `.leyline` files](../../../core/docs/single-file.md)); the
+([core: saving `.leyline` files](../../../core/docs/single-file.md)), and the
 shell asks and reports.
 
 - **Opening:** File › Open Workspace… takes a folder or a `.leyline` file.
@@ -55,7 +55,7 @@ shell asks and reports.
   Leyline stores the files in it without compression. A save
   panel opens next to the file. The copy never replaces a file that is
   there: Leyline asks for another name. After the copy, an alert says where
-  it is, with **OK**; the opened file does not change. The copy has the
+  it is, with **OK**, and the opened file does not change. The copy has the
   workspace's id, so it cannot be opened while the file is open (a second
   copy of an open workspace is refused,
   [making workspaces](making-workspaces.md)): close the file first.
@@ -64,14 +64,14 @@ shell asks and reports.
   note section, and which side changed each one, in words. It offers
   **Reapply My Changes**, **Save a Copy…**, **Reload and Discard My
   Changes** and **Keep Editing** (Escape). Reapply is the default only
-  when nothing needs a choice; when a field or section changed differently
+  when nothing needs a choice. When a field or section changed differently
   on both sides, no button is the default, so Return does not choose.
   Reapply opens the file again as it is on disk and keeps the change in
   the editor or form. A note keeps its text and the version it was based
   on, so a note also changed on disk is still a conflict at the next Save,
   and its bar names the sections that changed on both sides. A form puts
   back only the fields the person changed, and its notice names each field
-  that changed on both sides with the value on disk; the form shows the
+  that changed on both sides with the value on disk, and the form shows the
   person's value. Either way, only Save writes it.
 - **Removed on disk:** when the note, space or resource being edited was
   removed from the file on disk, there is nothing to reapply the change to.
@@ -102,7 +102,7 @@ shell asks and reports.
 - **Backups and bases** are kept in
   `~/Library/Application Support/<bundle id>/Files`, on this computer only.
   Settings › Files sets how many backups of each file are kept (five by
-  default, 1 to 50); a new number applies to files opened after the
+  default, 1 to 50). A new number applies to files opened after the
   change. File › **Show Backups in Finder** selects the open file's
   backups, which keep a deleted note until newer saves replace them. A
   backup opens read-only, with Save a Copy (above). A Debug build takes

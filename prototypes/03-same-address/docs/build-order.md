@@ -119,7 +119,7 @@ record of step 5):
 `--reuid`, `--regid`, `--clear-groups`, `--inh-caps`, `--ambient-caps`,
 `--bounding-set` and `--nnp`, described in
 [`setpriv(1)`](https://man7.org/linux/man-pages/man1/setpriv.1.html), read on
-2026-12-02. That page describes util-linux 2.43 (a development version); the
+2026-12-02. That page describes util-linux 2.43 (a development version), and the
 guest has 2.42.3, so R12 shows the capability sets that it sets.
 
 | # | Item | Exact version | Size | Licence | Source |
@@ -128,7 +128,7 @@ guest has 2.42.3, so R12 shows the capability sets that it sets.
 | 9 | `libcap-ng`, its one new dependency, not pinned | `0.8.5-r2`, index checksum `Q1P2Qf9SCQ39rUJZv0U0SL3EXvlLY=` | 11,389 bytes, 40,160 installed | GPL-2.0-or-later AND LGPL-2.1-or-later | the same |
 
 The build showed that the image already had `libcap-ng`, for QEMU, so the
-only new bytes were `setpriv`'s 15,077; what the guest gains is still both
+only new bytes were `setpriv`'s 15,077. What the guest gains is still both
 packages.
 
 **Downloaded again by the host, not new:** the guest image is built again, so

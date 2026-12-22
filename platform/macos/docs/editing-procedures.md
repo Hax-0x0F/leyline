@@ -14,7 +14,7 @@ The core writes the file and decides what is allowed
   for “name”…** on a resource's page. A sheet asks for the space (or the
   shared procedures), the title, the effect, who looks after it, and the platforms
   and resources it applies to. From a resource's page the resource is
-  chosen already; a resource without an id has its platform chosen instead.
+  chosen already. A resource without an id has its platform chosen instead.
   **Create** saves the file at once, as New Note does: the title as a
   level-1 heading and the five sections that the check expects, so the new
   procedure has no `procedure-missing-section`. Its text then opens in the
@@ -23,7 +23,7 @@ The core writes the file and decides what is allowed
   procedure's bar, or File › Edit Procedure Details…, opens the same sheet.
   The effect is a pop-up of the schema's values. A new procedure has none
   until one is chosen: **Create** stays off and the sheet says why, so that no
-  procedure claims to only read by default. Who looks after it is free text;
+  procedure claims to only read by default. Who looks after it is free text, and
   platforms and resources are chosen from the workspace. A procedure of a
   space lists only that space's resources, and a shared one lists every
   space's. Every other field of the front matter stays as it is, and the
@@ -34,18 +34,18 @@ The core writes the file and decides what is allowed
   ([Editing notes](editing-notes.md#editing-notes)): Save, Cancel, drafts,
   conflicts and the check for secrets work as for a note. While editing, a
   line above the text says that section headings keep their English words
-  (`## Steps`), because the check reads them; the interface around them is
+  (`## Steps`), because the check reads them. The interface around them is
   in English or Polish.
 - **Rename or Move…** (the folder button, or File › Rename or Move…) asks
   for a file name and a space, or the shared procedures. The procedure keeps
-  its id; one that names resources of its space cannot move to another
+  its id. One that names resources of its space cannot move to another
   space, and the alert says why. Links in notes to the old file are listed
   among the links to fix. Not in a `.leyline` file, as for notes.
 - **Delete** (the trash button, or File › Move to Trash) goes through the
   deletion of objects ([Deleting](editing-objects.md#editing-spaces-locations-and-resources)):
   one confirmation lists what names the procedure, here the procedures that
   extend a shared one, which are cleared in the same change. In a folder the
-  file goes to the Trash; in a `.leyline` file it is gone for good, and the
+  file goes to the Trash. In a `.leyline` file it is gone for good, and the
   confirmation says so. Edit › Undo puts it back while the app runs.
 - **A procedure that does not pass its checks** is shown for reading only,
   and its bar says to fix it in another editor first.

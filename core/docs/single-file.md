@@ -45,7 +45,7 @@ be saved in place or as a copy:
 - `SingleFile::object_change` checks a space or resource as `Workspace::save_object` does ([Writing spaces and resources](writing-objects.md#writing-spaces-and-resources)): the form, a generated resource, secrets in every text field, the minimal edit of the YAML text, and the result read again with the whole workspace.
 - Each gives a `FileChange`: the path, the new bytes (none for a removal), the version the change was based on, the file's new version, and for an object its id and access entries' ids. `FileChange::edits` gives what `SingleFile::save` and `save_copy` take.
 - `SingleFile::can_write` says whether the file can be changed at all: not when it opens read-only, for the reasons that `Report::read_only_reasons` gives.
-- `SingleFile::check_writable` says whether a save could replace the file, as far as can be told without one: a read-only volume or a folder where no file can be made (`ReadOnlyFolder`), or a link, a hard link, a read-only or a locked file (`Unsafe`). The shell says so when the file opens; only a copy can then be saved.
+- `SingleFile::check_writable` says whether a save could replace the file, as far as can be told without one: a read-only volume or a folder where no file can be made (`ReadOnlyFolder`), or a link, a hard link, a read-only or a locked file (`Unsafe`). The shell says so when the file opens, and only a copy can then be saved.
 
 What differs from a folder:
 
@@ -86,7 +86,7 @@ Workspaces are text, so the 256 MiB default is far away.
 A conflict (`SaveError::Conflict`) names what is at the path now, with its
 bytes, and nothing was overwritten. It also says:
 
-- `restored_older`: the file on disk is a version that this open file started from or replaced (`SingleFile::earlier`; `SingleFile::remember` carries them to the same path opened again). A sync tool or a person probably put an older version back. A version in the store's base or backups is not enough, because another copy of Leyline on this computer shares the store and may have saved it after this file was opened ([finding](../../docs/findings/single-file.md#an-older-version-that-a-sync-tool-restores-looks-like-a-change-made-elsewhere)). Its differences look like changes made elsewhere, so taking them would undo saved work. The shell must say so.
+- `restored_older`: the file on disk is a version that this open file started from or replaced (`SingleFile::earlier`, and `SingleFile::remember` carries them to the same path opened again). A sync tool or a person probably put an older version back. A version in the store's base or backups is not enough, because another copy of Leyline on this computer shares the store and may have saved it after this file was opened ([finding](../../docs/findings/single-file.md#an-older-version-that-a-sync-tool-restores-looks-like-a-change-made-elsewhere)). Its differences look like changes made elsewhere, so taking them would undo saved work. The shell must say so.
 - `comparison`: `compare_versions` of the version that was opened, the new one and the one on disk.
 - `written` and `kept`: a rare race, as for notes. Another program changed the file between the check and the exchange, and the exchange back failed. The new version is then in place, and the other one is kept under the temporary name.
 
@@ -97,7 +97,7 @@ which next to it compares each field and section as written.
 top-level field**, so a moved object file is still the same object, and its
 path is the field `(file)`. **Markdown is compared by section:** the text
 before the first heading, then each ATX heading with its text, outside fenced
-code; blank lines at the end of a section do not count. Every other file is
+code. Blank lines at the end of a section do not count. Every other file is
 compared by its bytes.
 
 Each difference is `Mine`, `Theirs`, `Both` (the same change on each side) or
@@ -125,20 +125,20 @@ shell, which opens such a file read-only and offers a copy elsewhere
 
 Each `.leyline` file has a folder named by the SHA-256 of the path it was
 opened at, with `base.leyline` (the version last opened or saved) and backups
-named by time and version. `keep` sets how many backups stay; the macOS shell shows
+named by time and version. `keep` sets how many backups stay. The macOS shell shows
 it in Settings › Files, and File › Show Backups in Finder shows a file's
 backups (`SaveStore::folder_of`, [macOS](../../platform/macos/docs/editing-leyline-files.md#editing-leyline-files)). Pruning removes only a backup whose bytes still have the
 version in its name, so one that a person or a program changed is kept. The
 store's own temporary files that a crash left (`.<pid>-<n>.tmp`) are removed
 at the next backup once they are an hour old. A moved or copied file has another path, so it starts
 without a base or backups. Opening replaces the base with the opened
-version, because the base is the version this person started from; an
+version, because the base is the version this person started from. An
 earlier saved version is then only in the backups.
 
 ### After a crash
 
 `clean_leftovers` looks at the temporary files of this file, named exactly
-as a save names them; those of a neighbour such as `<name>.old.leyline` are
+as a save names them. Those of a neighbour such as `<name>.old.leyline` are
 not its own. It removes only
 those whose bytes are the file on disk, a backup or the base, each read under
 a lock just before it is removed. It lists the others, which hold a version
@@ -156,8 +156,8 @@ version, and the next save works (`src/single_file/tests.rs`).
 
 - **Other programs and sync tools** may ignore the lock. A program that writes into the file in place before the exchange is detected. One that keeps the file open and writes after the exchange writes into the old file, which the save then removes.
 - **The race that remains:** a change between the exchange and the read of the replaced file is still detected and put back. If the exchange back fails, the new version stays and the other is kept.
-- **Another computer** on a shared or synced folder may not see the lock, and a sync tool can later restore or duplicate a version. A restored version that this run of Leyline had open is marked; any other looks like a change made elsewhere.
-- **File systems without an exchange** never replace the file: HFS+, exFAT and FAT on macOS were tested; network shares were not ([below](#synced-folders-and-network-shares)).
+- **Another computer** on a shared or synced folder may not see the lock, and a sync tool can later restore or duplicate a version. A restored version that this run of Leyline had open is marked. Any other looks like a change made elsewhere.
+- **File systems without an exchange** never replace the file: HFS+, exFAT and FAT on macOS were tested. Network shares were not ([below](#synced-folders-and-network-shares)).
 - **What a rename does not keep:** the file's owner, extended attributes, access control lists and Finder tags.
 - **ZIP64 fields of entries** are written only for values over 4 GiB, which the default limits never reach. Tests cover the ZIP64 end record (over 65 535 files), not those fields.
 
@@ -165,7 +165,7 @@ version, and the next save works (`src/single_file/tests.rs`).
 
 `SingleFile::volume` says what the core can tell about the file's volume:
 
-- `kind`: `Local`; `Network`, where macOS's `statfs` lacks `MNT_LOCAL` or Linux's file system type is NFS, SMB, 9P, AFS, Ceph or Lustre; `Synced`, for a path under `~/Library/CloudStorage` (File Provider, such as Dropbox) or `~/Library/Mobile Documents` (iCloud Drive), or a folder above the file with Syncthing's default marker `.stfolder`; or `Unknown`, such as a FUSE file system. A sync tool with other places or another marker is not found.
+- `kind`: `Local`. `Network`, where macOS's `statfs` lacks `MNT_LOCAL` or Linux's file system type is NFS, SMB, 9P, AFS, Ceph or Lustre. `Synced`, for a path under `~/Library/CloudStorage` (File Provider, such as Dropbox) or `~/Library/Mobile Documents` (iCloud Drive), or a folder above the file with Syncthing's default marker `.stfolder`. Or `Unknown`, such as a FUSE file system. A sync tool with other places or another marker is not found.
 - `file_system`: the name on macOS (`apfs`, `exfat`, `smbfs`), the type number on Linux.
 - `exchange`: `Yes` for APFS, `No` for HFS+, exFAT and FAT, where every save ends with `NoExchange` and only a copy can be saved ([finding](../../docs/findings/single-file.md#common-file-systems-on-macos-cannot-exchange-two-files)), and `Unknown` elsewhere.
 

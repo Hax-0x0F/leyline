@@ -33,7 +33,7 @@ New Workspace no longer makes a plain folder. A folder workspace made before thi
 
 - `git init` at the workspace's top, through the runner of [ADR 0025](0025-git-workspaces-in-the-app.md#2-what-repository-content-can-reach-and-how-it-is-turned-off), with the branch named `main` on the command line.
 - `leyline.yml` is written and committed as the first commit ([ADR 0029](0029-automatic-commit-and-pull.md), or the commit sheet if that ADR is rejected).
-- **A remote is optional.** The person types its URL. Leyline shows it, without any user name or token, with its host in large type, and asks for confirmation. Leyline then writes `remote.origin.url` and the branch's upstream with `git config`, through the runner. This is the one remote of the workspace; editing remotes later stays out of scope.
+- **A remote is optional.** The person types its URL. Leyline shows it, without any user name or token, with its host in large type, and asks for confirmation. Leyline then writes `remote.origin.url` and the branch's upstream with `git config`, through the runner. This is the one remote of the workspace, and editing remotes later stays out of scope.
 - The first push goes through the push sheet of [ADR 0025](0025-git-workspaces-in-the-app.md#5-push-who-may-get-a-change-before-it-leaves), with its second confirmation for a new host.
 
 ### 3. A clone is fetched, checked, then checked out
@@ -43,12 +43,12 @@ Leyline does not run `git clone`. It makes the same result in steps, so nothing 
 1. A new empty folder, `git init`, and the URL confirmed as in section 2.
 2. `git ls-remote --symref -- <url> HEAD` names the default branch. `git fetch -- <url> +refs/heads/<branch>:refs/remotes/origin/<branch>` fetches it, with the credentials and host key rules of [ADR 0025](0025-git-workspaces-in-the-app.md#3-credentials).
 3. **The tree is checked from git's objects**, with `git ls-tree -r -z` and `git cat-file`:
-   - no entry with mode `120000` (a symbolic link) or `160000` (a submodule), and no `.gitmodules`;
-   - a `leyline.yml` with `kind: workspace` at the top;
+   - no entry with mode `120000` (a symbolic link) or `160000` (a submodule), and no `.gitmodules`.
+   - a `leyline.yml` with `kind: workspace` at the top.
    - every object file passes the checks of a single file, with the usual size limits. Files outside the layout are warnings, as in any folder workspace.
 4. Only then `git merge --ff-only` moves the unborn branch to the checked commit and checks its tree out, with `core.symlinks=false`. A tracked file that then differs from the commit refuses the clone. Otherwise the upstream is set to `origin/<branch>`. Leyline does not run `checkout` ([ADR 0025](0025-git-workspaces-in-the-app.md#7-what-leyline-never-does)).
 
-A refusal names what was found and where, for example "`docs/link` is a symbolic link". The folder that Leyline made goes to the Trash. A fresh repository has no config from the server, so the config checks of [ADR 0025](0025-git-workspaces-in-the-app.md#2-what-repository-content-can-reach-and-how-it-is-turned-off) pass by construction; they still run before every later operation.
+A refusal names what was found and where, for example "`docs/link` is a symbolic link". The folder that Leyline made goes to the Trash. A fresh repository has no config from the server, so the config checks of [ADR 0025](0025-git-workspaces-in-the-app.md#2-what-repository-content-can-reach-and-how-it-is-turned-off) pass by construction, but they still run before every later operation.
 
 ### 4. Open Workspace on a folder without git
 
@@ -61,7 +61,7 @@ Leyline offers "Make it a git repository". It runs section 2, and the first comm
 
 ### 6. Tests
 
-An integration test with synthetic data in a temporary folder: a new repository with a first commit; a clone of a local bare remote (the `file` protocol allowed only in this test, as in [ADR 0025](0025-git-workspaces-in-the-app.md#8-the-two-person-conflict-test)); and refused clones for a symbolic link, a `.gitmodules` file, a submodule entry and a missing `leyline.yml`. In each refused case the working tree stays empty.
+An integration test with synthetic data in a temporary folder: a new repository with a first commit, and a clone of a local bare remote (the `file` protocol allowed only in this test, as in [ADR 0025](0025-git-workspaces-in-the-app.md#8-the-two-person-conflict-test)). It also covers refused clones for a symbolic link, a `.gitmodules` file, a submodule entry and a missing `leyline.yml`. In each refused case the working tree stays empty.
 
 ## Consequences
 

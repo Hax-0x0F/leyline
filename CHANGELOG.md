@@ -104,7 +104,7 @@ RDP. An `rdp` access entry opens in a tab, like an SSH entry.
 - The server's identity comes first. The first connection shows the key's fingerprint and asks, and a changed key is a hard stop. The password goes to the server only after its identity matched, and a vault is read only then.
 - Logins from vaults or typed in Leyline. A typed password carries over to the session's reconnections and is cleared on Disconnect, locking or the end of the session.
 - Share the clipboard or one folder with the server, off by default and for one connection. Stop Sharing ends both for the rest of the session.
-- Reconnection after a lost link. A link lost in the first 10 seconds comes back without a question; later the tab asks first.
+- Reconnection after a lost link. A link lost in the first 10 seconds comes back without a question. Later the tab asks first.
 - The desktop follows the tab's size.
 
 ### Fixed
@@ -140,7 +140,7 @@ Editing in the app. A new user can now build a workspace without another tool.
 ### Known limits
 
 - Quick unlock with Touch ID is off in this build.
-- A `.leyline` file encrypted with age is refused; optional encryption comes later.
+- A `.leyline` file encrypted with age is refused. Optional encryption comes later.
 - RDP comes in a later release.
 
 ## [0.1.0] - 2026-12-08

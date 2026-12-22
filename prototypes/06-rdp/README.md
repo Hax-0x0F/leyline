@@ -17,11 +17,11 @@ It is **a throwaway test kit**: not the macOS shell and not core code. The helpe
 ```
 
 Needs macOS 26 or later, Xcode's Swift, Rust 1.100, `python3` and FreeRDP
-3.34 from Homebrew (`brew install freerdp`; it brings `winpr-hash` and the
+3.34 from Homebrew (`brew install freerdp`, it brings `winpr-hash` and the
 server library). With `FREERDP_PREFIX=<folder>`, the helper uses a FreeRDP
 built into that folder (`include`, `lib`, `lib/pkgconfig`), such as
 `platform/macos/freerdp`'s, and its sandbox reads that folder instead of
-`/opt/homebrew`; the synthetic server keeps Homebrew's
+`/opt/homebrew`. The synthetic server keeps Homebrew's
 ([third-slice.md](third-slice.md#freerdp_prefix)). The build goes to `$TMPDIR/leyline-p6-build`. The tests
 take about five minutes, open a few windows and write about 10 MB of
 synthetic files into the run's temporary folder. `P6_ONLY=clipboard,ARC`
@@ -145,7 +145,7 @@ that you may use. It is the only part that reaches another host.
 2. `./run.sh live --host <host> --user <user> --fingerprint <sha256>` asks
    for the password without echo (or reads one line from standard input),
    connects, and shows the desktop in a window. `DOMAIN\user` and
-   `user@domain` both work; `--port` defaults to 3389.
+   `user@domain` both work, and `--port` defaults to 3389.
 
 It prints each step: the sandbox, the certificate and whether it matched,
 when the password was read, the picture's size, the time to the first frame,
@@ -156,20 +156,20 @@ must be one. Copy the output into the live run section of
 
 ## Decisions made in the first slice
 
-- The app connects and passes the socket; the helper has no network.
+- The app connects and passes the socket, and the helper has no network.
 - Hand-written `extern "C"` declarations, with offsets read from the headers by `build.rs`, instead of bindgen.
 - The Mach send right reaches the helper through the task's registered ports (`mach_ports_register`), not an XPC service. Registered ports are inherited by every child, so the app registers, spawns and unregisters under one lock.
-- The identity may be the certificate's or the public key's SHA-256; one value matches either.
+- The identity may be the certificate's or the public key's SHA-256. One value matches either.
 - The helper exits with 10 (first use), 11 (identity), 12 (login), 13 (a second connection was refused) or 14 (other).
 
 ## Decisions made in the second slice
 
-- The helper loads its channels itself, by name; nothing else is loaded.
-- The app opens every clipboard file and passes descriptors; the helper's sandbox has no rule for clipboard files.
+- The helper loads its channels itself, by name, and nothing else is loaded.
+- The app opens every clipboard file and passes descriptors, and the helper's sandbox has no rule for clipboard files.
 - The shared folder is reachable only through a Seatbelt extension that the switch releases.
-- The redirection switch is one way and lives in the helper's code; FreeRDP's channels stay open.
-- A reconnection gets its socket from the app; the password is passed again only if the app allows it. The third slice replaced this with the rule of 2026-12-08.
-- Input that the app marks as an agent's is queued at 15 ms per key and dropped at the person's first input; `agent resume` follows only after the person hands control back.
+- The redirection switch is one way and lives in the helper's code, and FreeRDP's channels stay open.
+- A reconnection gets its socket from the app, and the password is passed again only if the app allows it. The third slice replaced this with the rule of 2026-12-08.
+- Input that the app marks as an agent's is queued at 15 ms per key and dropped at the person's first input, and `agent resume` follows only after the person hands control back.
 
 ## Licences
 

@@ -38,7 +38,7 @@ person**, with no viewing or control by Claude.
 | API stability | SONAME follows the major version; CI checks the ABI with libabigail against 3.6.0 on every change. No written ABI promise was found. Experimental codecs are marked "unstable ABI/API" | every crate is before 1.0, with frequent breaking releases (for example `ironrdp-cliprdr` 0.9.0 came 4 days after 0.8.0, with a breaking dependency change) |
 
 Sources: FreeRDP `ChangeLog`, `LICENSE`, `.github/workflows/abi-checker.yml`
-at tag `3.34.1`; IronRDP `Cargo.toml` and `crates/*/CHANGELOG.md` at
+at tag `3.34.1`. IronRDP `Cargo.toml` and `crates/*/CHANGELOG.md` at
 `b13befa`, and the crates.io API.
 
 ## 1. Clipboard
@@ -80,7 +80,7 @@ Linux file transfer would have to be written.
 GPL-3.0-or-later. The question is the H.264 decoder. On macOS, VideoToolbox is
 part of the system, so Leyline ships no decoder. On Linux, the choices are
 FFmpeg from the distribution or Flatpak runtime, or Cisco's OpenH264 binary
-loaded at runtime. Cisco's patent licence covers only its own binary; a build
+loaded at runtime. Cisco's patent licence covers only its own binary, and a build
 from source does not get it (IronRDP's `ironrdp-egfx` README and
 `THIRD_PARTY_NOTICES`). **Decided on 2026-12-02:** H.264 comes from the same
 place as the package: the Flatpak runtime's codec extensions in a Flatpak, and
@@ -149,7 +149,7 @@ the server.
 ## Embedding
 
 Both are used **as libraries inside a helper process** ([ADR 0001](adr/0001-rust-core-native-ui.md)).
-The helper connects, decodes into its own buffer and receives input; the shell
+The helper connects, decodes into its own buffer and receives input, and the shell
 draws the buffer and sends input. Neither project offers a native widget for
 AppKit, GTK 4 or Qt 6 that Leyline could use in another process.
 
@@ -171,7 +171,7 @@ officially targets only .NET.
 **Handing frames to the shell.** None of these projects use a separate process,
 so this is Leyline's own design, the same for both libraries:
 
-- **macOS:** the helper writes into an `IOSurface` and passes it with `IOSurfaceCreateXPCObject` or a Mach port; the shell wraps it as an `MTLTexture` (`makeTexture(descriptor:iosurface:plane:)`) or a layer's contents. Apple documents each call; the combination is to be shown by prototype 6.
+- **macOS:** the helper writes into an `IOSurface` and passes it with `IOSurfaceCreateXPCObject` or a Mach port, and the shell wraps it as an `MTLTexture` (`makeTexture(descriptor:iosurface:plane:)`) or a layer's contents. Apple documents each call, but the combination is to be shown by prototype 6.
 - **GNOME:** a shared memory buffer (for example memfd) mapped in the shell and given to `GdkMemoryTextureBuilder`, which accepts an update region (GTK 4.16). `GdkDmabufTextureBuilder` (4.14) can follow if a decoder produces DMA buffers.
 - **KDE:** a `QImage` built over the mapped buffer, as KRDC does over its own buffer. `QRhi` has no compatibility guarantee.
 
@@ -202,9 +202,9 @@ and FreeRDP's pace means Leyline must update it quickly.
 
 ## Other libraries
 
-- **rdesktop:** its README says it "is no longer maintained"; last release 1.9.0 of 2019-10-11. Not a candidate.
+- **rdesktop:** its README says it "is no longer maintained", last release 1.9.0 of 2019-10-11. Not a candidate.
 - **gtk-frdp:** a GTK 3 widget over FreeRDP, without releases (its `meson.build` says 0.2.0). Not a separate stack, and in-process.
-- **Microsoft's Windows App:** not checked; not an open library.
+- **Microsoft's Windows App:** not checked. Not an open library.
 - **Servers for the lab:** gnome-remote-desktop 51.1 (FreeRDP-based, AVC444 and clipboard files over FUSE) and FreeRDP's shadow server can serve Linux tests next to Windows on KVM ([testing](testing.md)).
 
 Nothing else seemed worth adding to prototype 6.
@@ -216,13 +216,13 @@ Nothing else seemed worth adding to prototype 6.
 - Whether FreeRDP's "Gfx runtime scale" (3.34.0) changes anything else at runtime.
 - Which RDP stack Remote Desktop Manager uses on macOS and Linux. A forum post by a Devolutions developer, not official documentation, calls FreeRDP the most complete stack and IronRDP a long-term goal on all platforms.
 - Whether the Flatpak runtime's codec extensions and the system FFmpeg on Fedora provide H.264 decoding, and under which licence (prototypes 6 and 7).
-- NVD severities for FreeRDP's CVEs; the counts above are from GitHub's own ratings.
+- NVD severities for FreeRDP's CVEs. The counts above are from GitHub's own ratings.
 - A written ABI policy for FreeRDP 3.x.
 
 ## Decision (2026-12-02)
 
 The maintainer decided, on the facts above. ADR 0008 records it and stays
-proposed; prototype 6 still has to pass.
+proposed, and prototype 6 still has to pass.
 
 1. **FreeRDP 3 only**, in a helper process for all three shells. It meets requirements 1 to 3 today: file transfer both ways on macOS and Linux, VideoToolbox on macOS, every GFX codec, a full set of quality options, a complete RD Gateway and auto-reconnect. **An external program is the fallback, for a person only**: Claude neither sees nor controls it.
 2. **IronRDP is not pursued.** Its safety record and Rust core fit Leyline, but at the time of the comparison it had no Linux clipboard files, an unreleased macOS clipboard, software-only H.264 on macOS and Linux, a gateway without reconnection, and APIs that break often.

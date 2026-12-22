@@ -27,12 +27,12 @@ let edit = workspace.propose_stale_fixes("spaces/lab/notes/backups.md");
 start, with the byte range of the whole link and of its destination, and
 the line. It reads:
 
-- inline links such as `[text](https://example.com/ "title")`, with a destination in `<>` or with balanced parentheses, and images (`!` before the link), which are never loaded;
-- reference links `[text][label]`, `[label][]` and `[label]`, and their definitions `[label]: destination` on one line. A use shares its destination's range with the definition, so a fix changes the definition once;
+- inline links such as `[text](https://example.com/ "title")`, with a destination in `<>` or with balanced parentheses, and images (`!` before the link), which are never loaded.
+- reference links `[text][label]`, `[label][]` and `[label]`, and their definitions `[label]: destination` on one line. A use shares its destination's range with the definition, so a fix changes the definition once.
 - autolinks `<https://…>` and `<name@example.com>`.
 
 Links in code spans, fenced code and indented code are left out. A link
-in a list item's indented paragraph is read; the same text after a blank
+in a list item's indented paragraph is read. The same text after a blank
 line outside a list is indented code. Backslash escapes count. A note with
 more than `MAX_LINKS` (10 000) links has the rest left out.
 
@@ -48,7 +48,7 @@ is read in about linear time.
 
 The destination is read without opening anything (`LinkTarget`):
 
-- **An object:** a relative path whose fragment is `id=<uuid>`, or `id=<uuid>&access=<access id>` in either order. The id is a lowercase UUID; the access id is the access entry's `id`, which the schema makes a slug such as `ssh`. Any other key, or a key twice, makes it no object link.
+- **An object:** a relative path whose fragment is `id=<uuid>`, or `id=<uuid>&access=<access id>` in either order. The id is a lowercase UUID, and the access id is the access entry's `id`, which the schema makes a slug such as `ssh`. Any other key, or a key twice, makes it no object link.
 - **A note:** a relative path ending in `.md`, with no id. A fragment, such as a heading, is kept as written and never checked, because links to headings are not promised.
 - **Web and mail:** `http`, `https` and `mailto:` links, and e-mail autolinks.
 - **Other:** another scheme (`file:`, `ssh:` and so on), `//host` links, a link within the note (`#…`), a path with a query, a file that is not `.md`, and text whose `%XX` escapes are not UTF-8 or hold a NUL.
@@ -64,7 +64,7 @@ that reading the workspace did not read: a path through a symbolic link
 leads nowhere, because reading never follows links.
 
 - **An object** is found by its id, wherever its file is now. If the link's path does not lead to that file, `stale` holds the fixed destination. An access id that the resource no longer has sets `access_missing`, and the resource opens instead. No object with the id, or several, is broken (`NoObject`, `SeveralObjects`).
-- **A note** is found by its path: a note or procedure file that was read there. Otherwise it is broken (`NoFile`), with suggestions: notes with the same file name, also in another case or Unicode form, the note's own space first, at most `MAX_SUGGESTIONS` (20). In a git workspace, `note_suggestions(note, missing, Some(&git))` first offers the rename of the missing file, as git recorded it ([Git: rename suggestions](git.md#rename-suggestions)); it runs git, so a shell calls it off its main thread, while `LinkState` keeps reading only memory.
+- **A note** is found by its path: a note or procedure file that was read there. Otherwise it is broken (`NoFile`), with suggestions: notes with the same file name, also in another case or Unicode form, the note's own space first, at most `MAX_SUGGESTIONS` (20). In a git workspace, `note_suggestions(note, missing, Some(&git))` first offers the rename of the missing file, as git recorded it ([Git: rename suggestions](git.md#rename-suggestions)). It runs git, so a shell calls it off its main thread, while `LinkState` keeps reading only memory.
 - **A path that leaves the workspace** is broken (`OutsideWorkspace`): an absolute path, or `..` above the workspace folder. `..` up to the workspace's own top folder is inside it.
 - Web, mail and other links are `NotResolved`. Leyline opens no link by itself: a shell opens an object's details or a note, and shows a web address before it goes to the browser.
 
@@ -74,7 +74,7 @@ broken or whose path is out of date (`ResolvedLink::needs_fix`).
 ### Writing a link
 
 `note_link(from, to)` and `object_link(from, object_path, id, access)` give
-a destination relative to the note at `from`; `Workspace::link_to_object`
+a destination relative to the note at `from`. `Workspace::link_to_object`
 finds the object's file by its id and refuses an access id that the
 resource does not have. `markdown_link(text, destination)` makes the whole
 inline link, escaping `\`, `[` and `]` in the text.
@@ -114,15 +114,15 @@ rules for a new note's name) and returns a `NoteMove`:
 - `unfixed`: procedures that link to the note. Leyline does not write procedures, so their links will break, and the shell says so.
 
 `move_note(folder, plan, secrets, limits)` runs after the person confirms:
-the checks of `save_link_edits` for the whole plan; then the move; then
-`own` saved at `to`; then each edit. A shell that moves without fixing
+the checks of `save_link_edits` for the whole plan, then the move, then
+`own` saved at `to`, then each edit. A shell that moves without fixing
 links leaves `own` and `edits` out.
 
 The move is one rename that never replaces a file (`RENAME_EXCL` on macOS,
-`RENAME_NOREPLACE` on Linux; elsewhere the new path is checked just before
+`RENAME_NOREPLACE` on Linux, and elsewhere the new path is checked just before
 a plain rename). Before it, the note must still be the version that was
 read, have no conflict markers in a git working tree, and not be read-only
-or locked, as for a delete; missing folders at `to` are made, and removed
+or locked, as for a delete. Missing folders at `to` are made, and removed
 if the move fails. After it, the moved file is read: if another program
 changed it in the meantime, it is moved back and the move is a `Changed`
 conflict.
@@ -133,5 +133,5 @@ conflict.
 - **Saving is not one step.** The move and each note are written one after another. If a later save fails, the earlier ones stay, and the links left behind are listed again by `links_to_fix`.
 - **A rename that changes only case** (`backups.md` to `Backups.md`) is refused as a similar name, as for a new note.
 - **Links to other files** (`Other`), such as pictures, are neither resolved nor moved with a note.
-- **Drafts** of a moved note stay under its old path; the shell moves or removes them.
+- **Drafts** of a moved note stay under its old path, and the shell moves or removes them.
 - **Procedures** are read for links when a note moves, but never written.

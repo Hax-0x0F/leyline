@@ -21,7 +21,7 @@ prototypes/macos-mockup/run.sh en     # English
 `run.sh` builds a release with Swift Package Manager, wraps it in
 `.build/Leyline Mock-up.app` with an ad hoc signature, and opens it. `swift run`
 in this folder also works, without a proper app bundle. The language follows the
-system; `-AppleLanguages '(pl)'` or `'(en)'` chooses one.
+system. `-AppleLanguages '(pl)'` or `'(en)'` chooses one.
 
 Checked with Xcode 27.2 (27B52), Swift 6.4.2 and macOS 27.2.1, on
 2026-12-02. The deployment target is macOS 26, so the window gets Liquid Glass

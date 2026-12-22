@@ -21,9 +21,9 @@ The paths a new person takes through the macOS app, from a fresh profile to the 
 
 ### 2. Describe a site
 
-1. A space and its SSH defaults; two locations. Each opens its form at once, with the cursor in Name; an empty name is refused at Save.
-2. A device and a service; the service under the device as its parent, once by the form and once by a drag; Undo moves it back.
-3. Access entries on the device: SSH, a web panel, RDP, added in the form's sheet (Edit… or ⌘I). The resource's details show a Connect for each; the space's page shows them.
+1. A space and its SSH defaults; two locations, each with a colour. Each opens its form at once, with the cursor in Name; an empty name is refused at Save.
+2. A device and a service, each with a description and a category; the service under the device as its parent, once by the form and once by a drag; Undo moves it back. The sidebar shows each with its symbol, in its colour or its location's, and the tab draws the colour as a bar.
+3. Access entries on the device: SSH, a web panel, RDP, added in the form's sheet (Edit… or ⌘I). The resource's details show a Connect for each; the space's page leads with a table of its resources.
 4. Each save is one commit with a one-line message in the interface language, naming only the saved paths.
 
 ### 3. Notes and procedures
@@ -35,8 +35,9 @@ The paths a new person takes through the macOS app, from a fresh profile to the 
 ### 4. Connect
 
 1. A click on a row selects it and connects nothing; Return, the details' prominent Connect, the toolbar's Connect, a double click (the last-used entry) and Connect With from the context menu connect.
-2. SSH to a test server: the step in words with Cancel, the host key question, the login picker, a password, connected.
-3. A tab restored at launch is not connected: it shows the name, the address, Connect and Close. After a failure it shows the error as text and Reconnect.
+2. SSH to a test server: the step in words with Cancel, the host key question, the login picker, a password, connected. The status line says the time, the address, the route and the encryption; the overview table then shows the Last Connected time and connects from its button.
+3. A tab restored at launch is not connected: it shows the name, the address, Connect and Close. After a failure it shows the error as text and Reconnect, and the line above says the state only.
+4. Reachability: each row of the sidebar has a mark whose words are its VoiceOver label, the details and the table; Settings › Reachability turns the checks off, and every mark is then hollow with "Checks off".
 
 ### 5. Delete and undo
 
@@ -63,4 +64,4 @@ The paths a new person takes through the macOS app, from a fresh profile to the 
 
 ## Loops that cover them
 
-`ui-workspace.sh` (journeys 1 and 6), `ui-objects.sh` and `ui-tree.sh` (2), `ui-notes.sh` and `ui-procedures.sh` (3), `ui-sidebar.sh`, `ui-ssh.sh` and `ui-ssh-login.sh` (4), `ui-delete.sh` (5), `ui-git.sh` (commits), `ui-leyline.sh` (`.leyline` files). The loops check each step on its own; only a walk from a fresh profile shows the way between them.
+`ui-workspace.sh` (journeys 1 and 6), `ui-objects.sh` and `ui-tree.sh` (2), `ui-notes.sh` and `ui-procedures.sh` (3), `ui-sidebar.sh`, `ui-ssh.sh` and `ui-ssh-login.sh` (4), `ui-look.sh` (the look of 2 and 4), `ui-delete.sh` (5), `ui-git.sh` (commits), `ui-leyline.sh` (`.leyline` files). The loops check each step on its own; only a walk from a fresh profile shows the way between them.

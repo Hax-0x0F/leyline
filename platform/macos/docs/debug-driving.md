@@ -232,6 +232,16 @@ $S quit
   (a row's context menu; `sidebar.logInAs` is the submenu of several Log In As… items) and `sidebar.access.<resource id>.<access id>` (a row's buttons; `….connectWith` is the one button of a narrow row, and `ui.sh sidebar-width <points>`, `sidebar-fit <object id>` and `sidebar-compact-menu <object id>` narrow the sidebar and read how a row fits). `ssh-log-in-as
   <file> <access>` opens an entry as its Log In As… in the context menu does, and `ssh-tab-log-in-as` is
   Session › Log In As… on the selected tab.
+- **Reachability:** `ui.sh reachability <object id> "<reachable|unreachable|unknown>
+  [reason] [number]"` sets a result as a check would, `reachability-check`
+  checks the shown resources now and `reachability-state` lists them. With
+  `--ui-test` the app checks nothing by itself. `settings-pane reachability`
+  shows the switches.
+- **The look loop test,** `scripts/ui-look.sh [en|pl]`, shows the main
+  window on a synthetic workspace with a location of 40 resources, colours, a
+  description and a note with a table and a comment, in light and dark, and
+  saves `look-*` snapshots of the table, the details, the edit sheet, the
+  note, a Telnet session, a failed one and Settings.
 - **Settings:** `ui.sh settings-open`, `settings-state` (each vault, its
   state and mapping, the minutes and the `bw` check), `settings-map-kdbx
   <vault> <path> [key file]` (the sheet's Save, without the open panel),

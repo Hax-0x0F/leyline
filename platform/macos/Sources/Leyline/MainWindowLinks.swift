@@ -176,12 +176,14 @@ extension MainWindowController {
         }
         let sorted = folders.sorted()
         let popup = NSPopUpButton(frame: .zero, pullsDown: false)
-        for folder in sorted { popup.addItem(withTitle: SafeText.line(folder)) }
+        // menu.addItem keeps two folders with one name; addItem(withTitle:) would merge them.
+        for folder in sorted {
+            popup.menu?.addItem(NSMenuItem(title: SafeText.line(NoteText.folderLabel(folder, in: workspace)), action: nil, keyEquivalent: ""))
+        }
         popup.selectItem(at: sorted.firstIndex(of: current) ?? 0)
         popup.setAccessibilityIdentifier("moveNote.folder")
         popup.setAccessibilityLabel(LN("Folder"))
-        let name = path.split(separator: "/").last.map(String.init) ?? path
-        let field = NSTextField(string: name)
+        let field = NSTextField(string: NoteText.fileName(of: path))
         field.setAccessibilityIdentifier("moveNote.name")
         field.setAccessibilityLabel(LN("Name"))
         field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true

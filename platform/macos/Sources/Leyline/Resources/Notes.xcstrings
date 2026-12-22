@@ -2193,6 +2193,22 @@
         }
       }
     },
+    "Shared notes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared notes"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wspólne notatki"
+          }
+        }
+      }
+    },
     "Show %@": {
       "localizations": {
         "en": {

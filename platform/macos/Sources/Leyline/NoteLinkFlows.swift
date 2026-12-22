@@ -141,7 +141,10 @@ struct AlertLinkPrompts: MovePrompts {
     func choose(_ sheet: NoteMoveSheet) async -> MoveChoice {
         let proposal = sheet.proposal
         let alert = NSAlert()
-        alert.messageText = LNf("Move “%@” to “%@”?", SafeText.line(proposal.from), SafeText.line(proposal.to))
+        let name = NoteText.fileName(of: proposal.to)
+        let folder = NoteText.folder(of: proposal.to)
+        let target = folder == NoteText.folder(of: proposal.from) ? name : NoteText.folderLabel(folder, in: workspace) + " › " + name
+        alert.messageText = LNf("Move “%@” to “%@”?", SafeText.line(title), SafeText.line(target))
         var info: [String] = []
         if sheet.rows.isEmpty, sheet.own.isEmpty, sheet.unfixed.isEmpty {
             info.append(LN("No other note links to it, and its own links need no change."))

@@ -278,9 +278,9 @@ contains "$front" "nas01-renamed.yml#id=eeeeeeee-0000-4000-8000-000000000024"
 n=$(lines)
 "$ui" move-note
 wait_log "$n" "alert shown title=.*Rename or move"
-"$ui" alert-field "backups-old.md"
+"$ui" alert-field "backups-old"
 "$ui" alert-press 0
-wait_log "$n" "alert shown title=.*Move .*backups.md.* to "
+wait_log "$n" "alert shown title=.*Move .*Backups.* to .*backups-old"
 "$ui" snapshot notes-move >/dev/null
 "$ui" alert-press 0
 wait_log "$n" "note moved from="

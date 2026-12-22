@@ -198,6 +198,26 @@ enum NoteText {
     static func folder(of path: String) -> String {
         path.split(separator: "/", omittingEmptySubsequences: false).dropLast().joined(separator: "/")
     }
+
+    /// A note folder by the name a person knows: its space, or the shared
+    /// notes, then any folders below. File paths stay out of dialogs (ADR 0033).
+    @MainActor
+    static func folderLabel(_ folder: String, in workspace: LoadedWorkspace) -> String {
+        let parts = folder.split(separator: "/").map(String.init)
+        if parts.count >= 3, parts[0] == "spaces", parts[2] == "notes" {
+            return ([workspace.spaceName(parts[1])] + parts.dropFirst(3).map { D($0) }).joined(separator: " › ")
+        }
+        if parts.first == "notes" {
+            return ([LN("Shared notes")] + parts.dropFirst().map { D($0) }).joined(separator: " › ")
+        }
+        return D(folder)
+    }
+
+    /// A note's file name without `.md`.
+    static func fileName(of path: String) -> String {
+        let name = path.split(separator: "/").last.map(String.init) ?? path
+        return name.lowercased().hasSuffix(".md") ? String(name.dropLast(3)) : name
+    }
 }
 
 // MARK: - Alerts

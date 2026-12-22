@@ -9,7 +9,8 @@
 #   ui.sh open overview <space> [<location id>] | resource <file> | document <path> | report
 #   ui.sh palette <query>            Open Quickly with a query; palette-open opens the first
 #   ui.sh filter <text>              filter the sidebar
-#   ui.sh appearance light|dark|light-contrast|dark-contrast|system
+#   ui.sh appearance light|dark|light-contrast|dark-contrast|system   the contrast values fail while the
+#                                    system's Increase Contrast is off (macOS 27.2)
 #   ui.sh state | reading | close-tab | quit
 #   ui.sh new-note | edit | editor | note-info | save | cancel-edit | window-close | close-workspace
 #   ui.sh new-workspace              File › New Workspace…: opens its kind sheet (ax press

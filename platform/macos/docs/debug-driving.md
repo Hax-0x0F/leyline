@@ -37,7 +37,7 @@ $S open document spaces/lab/notes/backups.md
 $S open overview lab           # or: resource <file>, report
 $S palette router              # Open Quickly with a query; palette-open opens the first
 $S filter rack
-$S appearance dark             # light, dark, light-contrast, dark-contrast or system
+$S appearance dark             # light, dark or system; see Increase Contrast below
 $S snapshot overview           # the app renders its own windows to PNG
 $S snapshot overview --window  # real captures of this app's windows
 $S state                       # or: reading (whether a reading tab has loaded)
@@ -46,6 +46,12 @@ $S ax press toolbar.check      # AXPress by identifier (see below for -25205)
 $S quit
 ```
 
+- **Increase Contrast** cannot be faked. While the system's setting is off,
+  macOS 27.2 gives the plain appearance for the high-contrast names, with the
+  same system colours, so `appearance light-contrast` and `dark-contrast`
+  answer `error`. `settings-terminal contrast on` shows the terminal's own
+  contrast palettes (`ui-terminal.sh`). For every other view a person turns on
+  Increase Contrast in System Settings and looks.
 - **Requests** are distributed notifications named after the Debug app's
   bundle id and a channel made from this checkout's path
   (`<bundle id>.<channel>.request`). `run.sh --debug` writes the channel into

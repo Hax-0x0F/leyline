@@ -107,9 +107,16 @@ enum DebugBridge {
             switch info["value"] {
             case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
             case "light": NSApp.appearance = NSAppearance(named: .aqua)
-            // The Increase Contrast variants, without changing the system's setting.
-            case "dark-contrast": NSApp.appearance = NSAppearance(named: .accessibilityHighContrastDarkAqua)
-            case "light-contrast": NSApp.appearance = NSAppearance(named: .accessibilityHighContrastAqua)
+            // The Increase Contrast variants. While the system's setting is
+            // off, macOS 27.2 gives the plain appearance for these names: say
+            // so, so that a plain picture never passes as a contrast check.
+            case "dark-contrast", "light-contrast":
+                let name: NSAppearance.Name = info["value"] == "dark-contrast"
+                    ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua
+                guard let high = NSAppearance(named: name), high.name == name else {
+                    return log("error no high-contrast appearance: a person turns on Increase Contrast in System Settings", request: id)
+                }
+                NSApp.appearance = high
             default: NSApp.appearance = nil
             }
             log("appearance \(info["value"] ?? "system") effective=\(NSApp.effectiveAppearance.name.rawValue)", request: id)

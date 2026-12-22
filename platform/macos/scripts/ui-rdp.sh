@@ -171,8 +171,9 @@ EOF
 
 : >"$tmp/shots"
 first=true
-# English also in light with Increase Contrast, for the three sheets.
-for combo in en:light en:dark en:light-contrast pl:light pl:dark; do
+# Increase Contrast is not run here: the app cannot make it while the
+# system's setting is off (debug-driving.md), so a person checks it.
+for combo in en:light en:dark pl:light pl:dark; do
   lang="${combo%%:*}"
   appearance="${combo#*:}"
   echo "== $lang, $appearance"

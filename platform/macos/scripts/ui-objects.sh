@@ -307,4 +307,30 @@ wait_log "$n" "object refused path=\"$switch\" reason=workspace"
 "$ui" alert-press 0
 "$ui" quit >/dev/null 2>&1 || true
 
+echo "== 11. changes waiting to be combined"
+sleep 1
+stop_app
+conflict="$test_dir/conflict"
+mkdir -p "$conflict"
+cp -R "$here/fixtures/example-workspace/." "$conflict/"
+"$here/scripts/ui-merge-repo.sh" "$conflict"
+# The chosen git says 2.54.0, which lacks the fix, and runs the real one; the
+# ssh reaches nothing.
+printf '#!/bin/sh\nif [ "$1" = --version ]; then echo "git version 2.54.0"; exit 0; fi\nexec /usr/bin/git "$@"\n' >"$test_dir/git"
+printf '#!/bin/sh\nexit 255\n' >"$test_dir/no-ssh"
+chmod +x "$test_dir/git" "$test_dir/no-ssh"
+"$ui" launch -AppleLanguages "($lang)" --logins-state "$no_logins" --git-program "$test_dir/git" --git-ssh-program "$test_dir/no-ssh" \
+  --git-state-dir "$test_dir/git-state" --open "$conflict" --select "$switch_id"
+"$ui" open resource "$switch"
+"$ui" ax tree 60 >"$test_dir/banner.txt"
+grep -qF "$(T 'Changes are waiting to be combined. Nothing is saved until then.')" "$test_dir/banner.txt" ||
+  fail "the resource has no banner"
+"$ui" ssh-resize 900 640 >/dev/null
+"$ui" snapshot --window "objects-banner-$lang" | tail -n 1
+n=$(lines)
+"$ui" ax press object.warning.combine >/dev/null
+wait_log "$n" "git merge preview"
+"$ui" ax press git.merge.later >/dev/null
+"$ui" quit >/dev/null 2>&1 || true
+
 echo "PASS: editing spaces and resources"

@@ -149,6 +149,9 @@ markers hidden away from the cursor and a table drawn as a grid.
   file's backups on this computer
   ([Editing `.leyline` files](editing-leyline-files.md#editing-leyline-files)). The move is by path; what that leaves open, and File
   Provider folders, are in the core's README.
+- **Changes waiting to be combined:** the note says that notes are not saved
+  until then, with **Combine…**, which opens the merge sheet
+  ([git workspaces](git-workspaces.md)).
 - **Conflict copies:** a note with a sync tool's conflict copy (Syncthing,
   Dropbox) has a warning under its bar that names the copy. The copy is not
   listed as a note; the check report lists it. Nothing is merged or deleted.

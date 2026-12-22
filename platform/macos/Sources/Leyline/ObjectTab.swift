@@ -98,6 +98,12 @@ final class ObjectTabController: NSViewController {
     /// New Location… and Delete… in a pull-down, so that the bar stays
     /// narrow next to its text in a narrow tab (issue #66).
     private let moreButton = NSPopUpButton(frame: .zero, pullsDown: true)
+    /// The banner under the bar while git has an operation in progress.
+    private let warningRow = NSStackView()
+    private let warningLabel = NSTextField(wrappingLabelWithString: "")
+    private let combineButton = NSButton(title: "", target: nil, action: nil)
+    private var lineUnderBar: NSLayoutConstraint?
+    private var lineUnderWarning: NSLayoutConstraint?
     private let content = NSView()
     /// The sheet that holds the form while it is edited (ADR 0033, section 1).
     private(set) var sheet: ObjectFormSheet?
@@ -190,6 +196,8 @@ final class ObjectTabController: NSViewController {
         line.boxType = .separator
         line.translatesAutoresizingMaskIntoConstraints = false
         content.translatesAutoresizingMaskIntoConstraints = false
+        buildWarningRow()
+        root.addSubview(warningRow)
         root.addSubview(bar)
         root.addSubview(line)
         root.addSubview(content)
@@ -199,7 +207,14 @@ final class ObjectTabController: NSViewController {
         let lowest = bar.heightAnchor.constraint(equalToConstant: 0)
         lowest.priority = .fittingSizeCompression
         let insets = ContentBar.insets
+        let underBar = line.topAnchor.constraint(equalTo: bar.bottomAnchor)
+        lineUnderBar = underBar
+        lineUnderWarning = line.topAnchor.constraint(equalTo: warningRow.bottomAnchor)
         NSLayoutConstraint.activate([
+            underBar,
+            warningRow.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            warningRow.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            warningRow.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             lowest,
             bar.heightAnchor.constraint(greaterThanOrEqualToConstant: ContentBar.minimumHeight),
             placeLabel.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: insets.left),
@@ -212,7 +227,6 @@ final class ObjectTabController: NSViewController {
             bar.topAnchor.constraint(equalTo: root.topAnchor),
             bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            line.topAnchor.constraint(equalTo: bar.bottomAnchor),
             line.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             line.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             content.topAnchor.constraint(equalTo: line.bottomAnchor),
@@ -224,6 +238,41 @@ final class ObjectTabController: NSViewController {
         addChild(reading)
         fill(reading.view)
         updateBar()
+    }
+
+    private func buildWarningRow() {
+        let icon = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil) ?? NSImage())
+        icon.contentTintColor = .systemYellow
+        icon.setContentHuggingPriority(.required, for: .horizontal)
+        icon.setAccessibilityElement(false)
+        warningLabel.font = .preferredFont(forTextStyle: .subheadline)
+        warningLabel.isSelectable = true
+        warningLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        warningLabel.setContentCompressionResistancePriority(.required, for: .vertical)
+        warningLabel.setAccessibilityIdentifier("object.warning")
+        CombineButton.style(combineButton, id: "object.warning.combine", target: self, action: #selector(combineChanges(_:)))
+        warningRow.orientation = .horizontal
+        warningRow.alignment = .firstBaseline
+        warningRow.spacing = 6
+        warningRow.edgeInsets = NSEdgeInsets(top: 0, left: ContentBar.insets.left, bottom: 6, right: ContentBar.insets.right)
+        warningRow.translatesAutoresizingMaskIntoConstraints = false
+        for view in [icon, warningLabel, combineButton] { warningRow.addArrangedSubview(view) }
+        warningRow.isHidden = true
+    }
+
+    private func updateWarningRow() {
+        let operation = workspace?.writing.gitOperation
+        warningLabel.stringValue = operation.map(ObjectText.gitOperation) ?? ""
+        warningLabel.setAccessibilityLabel(LN("Warning") + ": " + warningLabel.stringValue)
+        combineButton.isHidden = operation != .merge
+        warningRow.isHidden = operation == nil
+        lineUnderBar?.isActive = false
+        lineUnderWarning?.isActive = false
+        (operation == nil ? lineUnderBar : lineUnderWarning)?.isActive = true
+    }
+
+    @objc private func combineChanges(_ sender: Any?) {
+        GitLineActions.perform(.combine, in: workspaceID, host: view.window)
     }
 
     private func fill(_ child: NSView) {
@@ -283,6 +332,7 @@ final class ObjectTabController: NSViewController {
         }
         moreButton.isHidden = editing || isNew || moreButton.numberOfItems < 2
         sheet?.setSaving(saving)
+        updateWarningRow()
         // The bar says only why nothing can be edited, in one line; the
         // rest is in More › Info.
         if let refusal {
@@ -293,13 +343,10 @@ final class ObjectTabController: NSViewController {
     }
 
     /// More › Info: the file's path, the workspace's kind, who gets a change
-    /// and what git is doing, in a popover.
+    /// in a popover.
     @objc private func showInfo(_ sender: Any?) {
         guard let workspace else { return }
-        var place = ObjectText.place(path: path, in: workspace, resource: isResource, location: isLocation)
-        if let operation = workspace.writing.gitOperation {
-            place.notice = [place.notice, ObjectText.gitOperation(operation)].compactMap { $0 }.joined(separator: " ")
-        }
+        let place = ObjectText.place(path: path, in: workspace, resource: isResource, location: isLocation)
         let kind = workspace.isFile ? LO("one file") : LO("a folder")
         let text = [place.line, LOf("Workspace: %@ (%@)", workspace.name, kind), place.notice, place.help]
             .compactMap { $0 }.joined(separator: "\n\n")
@@ -1037,5 +1084,21 @@ final class ObjectTabController: NSViewController {
         if isNew { return "path=\(path.debugDescription) editing=\(editing) new=true dirty=\(isDirty) saving=\(saving) problems=\(model.problems.compactMap(\.pointer)) suspected=\(model.suspected.sorted())" }
         let placed = model.problems.compactMap(\.pointer)
         return "path=\(path.debugDescription) editing=\(editing) dirty=\(isDirty) saving=\(saving) changed=\(model.changedPointers) problems=\(placed) unplaced=\(model.unplacedProblems.count) suspected=\(model.suspected.sorted()) access=\(model.access.map { $0.entryID ?? "new" }) notice=\(model.notice != nil)"
+    }
+}
+
+/// The button of the "changes to combine" banner, in notes and objects
+/// (HIG, Buttons: a title that says the action; the ellipsis says that a
+/// sheet asks for more).
+@MainActor
+enum CombineButton {
+    static func style(_ button: NSButton, id: String, target: AnyObject, action: Selector) {
+        button.title = LG("Combine…")
+        button.bezelStyle = .push
+        button.controlSize = .small
+        button.target = target
+        button.action = action
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        button.setAccessibilityIdentifier(id)
     }
 }

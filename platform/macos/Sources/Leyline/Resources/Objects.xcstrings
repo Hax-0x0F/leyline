@@ -897,6 +897,22 @@
         }
       }
     },
+    "Changes are waiting to be combined. Nothing is saved until then.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes are waiting to be combined. Nothing is saved until then."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiany czekają na połączenie. Do tego czasu nic nie jest zapisywane."
+          }
+        }
+      }
+    },
     "Choose a Resource": {
       "localizations": {
         "en": {

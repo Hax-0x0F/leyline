@@ -160,9 +160,12 @@ extension NoteWrites {
 // MARK: - Words
 
 extension NoteText {
-    /// A git operation in progress, in words. The operation's name is git's
-    /// own command, which is not translated.
+    /// An unfinished operation in words. A merge is Leyline's own, so it has
+    /// no git word and the banner offers to finish it. The others were
+    /// started in another tool: their names are git's commands, which are
+    /// not translated.
     static func gitOperation(_ operation: GitOperationKind) -> String {
+        if operation == .merge { return LN("Changes are waiting to be combined. Notes are not saved until then.") }
         let name = switch operation {
         case .merge: "merge"
         case .rebase: "rebase"

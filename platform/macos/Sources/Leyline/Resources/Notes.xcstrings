@@ -657,6 +657,22 @@
         }
       }
     },
+    "Changes are waiting to be combined. Notes are not saved until then.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes are waiting to be combined. Notes are not saved until then."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiany czekają na połączenie. Do tego czasu notatki nie są zapisywane."
+          }
+        }
+      }
+    },
     "Check the Trash for “%@”": {
       "localizations": {
         "en": {

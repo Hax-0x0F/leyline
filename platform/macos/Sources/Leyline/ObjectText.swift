@@ -337,7 +337,9 @@ enum ObjectText {
         }
     }
 
+    /// As `NoteText.gitOperation`, for spaces, resources and locations.
     static func gitOperation(_ operation: GitOperationKind) -> String {
+        if operation == .merge { return LO("Changes are waiting to be combined. Nothing is saved until then.") }
         let name = switch operation {
         case .merge: "merge"
         case .rebase: "rebase"

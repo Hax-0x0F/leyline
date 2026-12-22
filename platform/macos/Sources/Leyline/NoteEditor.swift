@@ -472,6 +472,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
     /// Warnings at the note: conflict copies, a git operation in progress.
     private let warningRow = NSStackView()
     private let warningLabel = NSTextField(wrappingLabelWithString: "")
+    /// Opens the merge sheet while a merge waits.
+    private let combineButton = NSButton(title: "", target: nil, action: nil)
     /// Links of the note that need a fix, with the actions.
     private let linkRow = NSStackView()
     private let linkLabel = NSTextField(wrappingLabelWithString: "")
@@ -596,6 +598,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         warningRow.edgeInsets = NSEdgeInsets(top: 0, left: ContentBar.insets.left, bottom: 6, right: ContentBar.insets.right)
         warningRow.addArrangedSubview(warningIcon)
         warningRow.addArrangedSubview(warningLabel)
+        CombineButton.style(combineButton, id: "note.warning.combine", target: self, action: #selector(combineChanges(_:)))
+        warningRow.addArrangedSubview(combineButton)
         warningRow.isHidden = true
         linkLabel.font = .preferredFont(forTextStyle: .subheadline)
         linkLabel.isSelectable = true
@@ -730,6 +734,7 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         warningLabel.stringValue = warnings.joined(separator: "\n")
         warningLabel.setAccessibilityLabel(LN("Warning") + ": " + warningLabel.stringValue)
         warningRow.isHidden = warnings.isEmpty
+        combineButton.isHidden = !(isNote && workspace?.writing.gitOperation == .merge)
         updateLinkRow()
         cancelButton.isHidden = !editing
         saveButton.isHidden = !editing
@@ -779,8 +784,12 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
         moreButton.isHidden = editing || moreButton.numberOfItems < 2
     }
 
-    /// More › Info: the file's path, the workspace's kind, who gets a
-    /// change and what git is doing.
+    @objc private func combineChanges(_ sender: Any?) {
+        GitLineActions.perform(.combine, in: workspaceID, host: view.window)
+    }
+
+    /// More › Info: the file's path, the workspace's kind and who gets a
+    /// change.
     @objc func showInfo(_ sender: Any?) {
         guard let workspace else { return }
         let place = NoteText.place(path: path, in: workspace)

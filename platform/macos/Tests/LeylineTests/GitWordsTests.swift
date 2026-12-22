@@ -57,7 +57,7 @@ import Testing
 
     /// Keys of catalogues that the Sync menu's task did not change.
     private static let elsewhere: [String: (reason: String, keys: [String])] = [
-        "Notes": ("More › Info, and notes' own messages about a repository", [
+        "Notes": ("More › Info, and notes' own messages about a repository; the first is an operation that another tool started and only it can finish", [
             "A git %@ is in progress in this workspace’s repository. Notes are not saved until it is finished or aborted with git.",
             "A sync tool made a conflict copy of this note: %@. Compare them, keep what you need in this note, then remove the copy. Leyline never merges or deletes it.",
             "It is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once.",
@@ -66,7 +66,7 @@ import Testing
             "The note on disk has git conflict markers from line %lld. Resolve the conflict with git or another editor first.",
             "The text has git conflict markers from line %lld. Remove them before you save.",
         ]),
-        "Objects": ("More › Info, and forms' own messages about a repository", [
+        "Objects": ("More › Info, and forms' own messages about a repository; the first is an operation that another tool started and only it can finish", [
             "A git %@ is in progress in this workspace’s repository. Nothing is saved until it is finished or aborted with git.",
             "Others get the location after a commit and push.",
             "Others get the resource after a commit and push.",

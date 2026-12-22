@@ -17,6 +17,8 @@
 #      Save, which removes the draft;
 #   9. closing the window with unsaved changes asks; Cancel keeps the app
 #      running, and Don't Save quits;
+#  12. (run last) while changes wait to be combined, the note says so in
+#      English and Polish with Combine…, which opens the merge sheet;
 #  11. (run before 9) Markdown styled as it is typed: a note with headings, a
 #      checklist and links opens unchanged (not dirty) in English and Polish,
 #      in light and dark mode, snapshots are taken, and a save writes exactly
@@ -72,6 +74,10 @@ stop_app() {
     sleep 1
   fi
 }
+
+# An interface string in the language of the run, by its English key
+# (scripts/xc_text.py, from the string catalogs): T <en|pl> <key>.
+T() { python3 -I "$here/scripts/xc_text.py" "$1" "$2" || exit 1; }
 
 # A Debug app left from an earlier run may be waiting for an answer about
 # unsaved changes, so Quit alone may not end it.
@@ -393,5 +399,33 @@ sleep 2
 if "$ui" state >/dev/null 2>&1; then fail "the app did not quit after Don't Save"; fi
 lacks "$note" "Unsaved at quit."
 if grep -rqF "Unsaved at quit." "$drafts"; then fail "Don't Save left a draft"; fi
+
+echo "== 12. changes waiting to be combined"
+conflict="$here/.build/ui/notes-test/conflict"
+mkdir -p "$conflict"
+cp -R "$here/fixtures/example-workspace/." "$conflict/"
+"$here/scripts/ui-merge-repo.sh" "$conflict"
+# The chosen git says 2.54.0, which lacks the fix, and runs the real one; the
+# ssh reaches nothing.
+printf '#!/bin/sh\nif [ "$1" = --version ]; then echo "git version 2.54.0"; exit 0; fi\nexec /usr/bin/git "$@"\n' >"$here/.build/ui/notes-test/git"
+printf '#!/bin/sh\nexit 255\n' >"$here/.build/ui/notes-test/no-ssh"
+chmod +x "$here/.build/ui/notes-test/git" "$here/.build/ui/notes-test/no-ssh"
+for lang in en pl; do
+  "$ui" quit >/dev/null 2>&1 || true
+  sleep 1
+  stop_app
+  "$ui" launch -AppleLanguages "($lang)" --drafts "$drafts" --logins-state "$no_logins" --git-program "$here/.build/ui/notes-test/git" --git-ssh-program "$here/.build/ui/notes-test/no-ssh" \
+    --git-state-dir "$here/.build/ui/notes-test/git-state" --open "$conflict" --document spaces/lab/notes/backups.md
+  "$ui" ax tree 60 >"$here/.build/ui/notes-test/banner.txt"
+  grep -qF "$(T "$lang" 'Changes are waiting to be combined. Notes are not saved until then.')" \
+    "$here/.build/ui/notes-test/banner.txt" || fail "the note has no banner ($lang)"
+  "$ui" ssh-resize 900 640 >/dev/null
+  "$ui" snapshot --window "notes-banner-$lang" | tail -n 1
+  n=$(lines)
+  "$ui" ax press note.warning.combine >/dev/null
+  wait_log "$n" "git merge preview"
+  "$ui" ax press git.merge.later >/dev/null
+done
+"$ui" quit >/dev/null 2>&1 || true
 
 echo "PASS: editing notes"

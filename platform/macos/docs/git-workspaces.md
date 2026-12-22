@@ -178,6 +178,8 @@ The one call outside that queue is the fetch of the fetch by itself.
   of words are folded, each box starts at its first change, and **Show All**
   unfolds all three. A removed side says "Removed". A text that differs only
   in its line endings says so.
+- **While it waits,** a note and a resource's, space's or location's view say
+  that nothing is saved until then, with **Combine…**.
 - **Files that are not Leyline's** keep the side by side view, in the same
   sheet (**Choose by Hand…**): each with the three versions and the text,
   which starts with git's markers. **Keep Yours**, **Keep From Others** and

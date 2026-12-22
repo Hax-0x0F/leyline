@@ -120,6 +120,10 @@ final class GitAutoWorkspace {
     /// server, so the wait ends here.
     nonisolated static let fetchSeconds: UInt32 = 60
 
+    /// The words of a commit that could not be tried: the repository or
+    /// its settings did not open.
+    nonisolated static let unavailable = "unavailable"
+
     struct Save: Equatable, Codable {
         let paths: [String]
         let message: String
@@ -220,7 +224,9 @@ final class GitAutoWorkspace {
             case let .failure(failure):
                 // The files stay written; Add to History… in the Sync menu
                 // still records them by hand.
-                // They stay kept: the next launch tries them again.
+                // A refused commit is dropped: the line shows the files. One
+                // that could not be tried stays for the next launch.
+                if case .Failed(GitAutoWorkspace.unavailable) = failure {} else { work.keep([]) }
                 queue.removeAll()
                 commitStop = failure
                 return
@@ -393,13 +399,14 @@ extension GitAutoWork {
         // The repository the fetch by itself runs on: the model may open
         // another one meanwhile, after a save read the workspace again.
         let fetching = FetchingRepo()
-        // By folder, not by the workspace's id: the paths are this copy's.
-        let folder = WorkspaceStore.shared.workspace(id)?.url.path
+        // By folder, since the paths are this copy's, and by the workspace's
+        // id, so another workspace made at the same path gets none of them.
+        let folder = WorkspaceStore.shared.workspace(id).map { "\($0.dataID)\n\($0.url.path)" }
         return GitAutoWork(
             commit: { paths, message in
                 let model = GitModels.shared.model(id)
                 guard let repo = await model.openRepoQuietly(), let logins = await model.quietLogins() else {
-                    return .failure(.Failed(message: "unavailable"))
+                    return .failure(.Failed(message: GitAutoWorkspace.unavailable))
                 }
                 let result = await NoteWrites.shared.git { try repo.commitSave(paths: paths, message: message, logins: logins) }
                 switch result {

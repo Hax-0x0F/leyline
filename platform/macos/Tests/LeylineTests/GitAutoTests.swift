@@ -78,6 +78,20 @@ final class FakeGitWork {
         #expect(fake.kept.isEmpty)
     }
 
+    /// A refused commit is not tried again after a quit; one that could not
+    /// be tried is.
+    @Test func onlyACommitThatCouldNotBeTriedSurvivesItsFailure() async {
+        for (message, left) in [("index.lock exists", 0), (GitAutoWorkspace.unavailable, 1)] {
+            let fake = FakeGitWork()
+            fake.authorGiven = true
+            fake.commitResults = [.failure(.Failed(message: message))]
+            let auto = fake.make()
+            auto.saved(paths: ["a.md"], message: "Change note A")
+            await auto.settled()
+            #expect(fake.kept.count == left, "\(message)")
+        }
+    }
+
     @Test func eachSaveIsOneCommitInTheOrderOfTheSaves() async {
         let fake = FakeGitWork()
         fake.authorGiven = true

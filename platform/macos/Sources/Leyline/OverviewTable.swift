@@ -124,6 +124,9 @@ struct OverviewTable: View {
                 .width(min: 80, ideal: 105)
                 TableColumn(L("Connect")) { row in
                     Button(L("Connect")) { connect(row.id) }
+                        // A button in a table cell is borderless by
+                        // default, which reads as dimmed text (HIG, Buttons).
+                        .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(!row.resource.canConnect)
                         .accessibilityLabel(Lf("Connect to %@", row.name))

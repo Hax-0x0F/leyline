@@ -32,6 +32,8 @@ final class ReachabilityCenter {
     @ObservationIgnored private var checkers: [UUID: (core: ObjectIdentifier, checker: ReachabilityChecker)] = [:]
     @ObservationIgnored private var timer: Timer?
     /// The resources on screen, by workspace.
+    /// Told of each connection a person starts, for tests.
+    @ObservationIgnored var onPersonConnects: (String) -> Void = { _ in }
     @ObservationIgnored var shown: () -> [(LoadedWorkspace, [String])] = { [] }
 
     /// Whether the app connects by itself. A GUI loop reaches synthetic
@@ -138,6 +140,7 @@ final class ReachabilityCenter {
     /// The person connects to `host`. From the first local one on, checks
     /// may reach the local network.
     func personConnects(to host: String) {
+        onPersonConnects(host)
         guard !LocalDefaults.store.bool(forKey: Self.connectedKey) else { return }
         Task {
             guard await Task.detached(operation: { LocalAddress.isLocalLookingUp(host) }).value else { return }

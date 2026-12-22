@@ -40,7 +40,7 @@ final class ConnectionBar: NSView {
         stateLabel.font = .systemFont(ofSize: NSFont.systemFontSize)
         stateLabel.lineBreakMode = .byWordWrapping
         stateLabel.setAccessibilityIdentifier("ssh.state")
-        targetLabel.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        targetLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         targetLabel.textColor = .secondaryLabelColor
         // A long address wraps too (it has no spaces, so AppKit breaks it by
         // character when one word is wider than the line) rather than being
@@ -61,11 +61,21 @@ final class ConnectionBar: NSView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     /// Sets the state's text; it is also the accessibility value, as the
-    /// target's is.
-    func set(state: String, target: String) {
+    /// target's is. Only `address`, where the target holds it, is set in
+    /// monospace; the rest is prose (HIG, Typography).
+    func set(state: String, target: String, address: String? = nil) {
         stateLabel.stringValue = state
         stateLabel.setAccessibilityValue(state)
-        targetLabel.stringValue = Self.wrappable(target)
+        let text = Self.wrappable(target)
+        let styled = NSMutableAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor,
+        ])
+        let range = address.map { (text as NSString).range(of: $0) }
+        if let range, range.location != NSNotFound {
+            styled.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
+                                range: range)
+        }
+        targetLabel.attributedStringValue = styled
         targetLabel.setAccessibilityValue(target)
         invalidateLayoutForContent()
     }

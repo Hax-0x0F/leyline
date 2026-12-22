@@ -225,8 +225,7 @@ final class RDPTabController: NSViewController, RDPPrompts {
     /// buttons (ADR 0033, section 3).
     private func updateLine(_ text: String) {
         if overlay.model.phase == .hidden {
-            bar.set(state: text, target: barTarget)
-            styleTarget()
+            bar.set(state: text, target: barTarget, address: barAddress)
             return
         }
         for button in [actionButton, logInAsButton, disconnectButton] { button.isHidden = true }
@@ -282,23 +281,6 @@ final class RDPTabController: NSViewController, RDPPrompts {
     var barTarget: String {
         SessionLine.text(connectedAt: clock.connectedAt, address: barAddress, encryption: LS("Encrypted (TLS)"))
     }
-    /// Only the address is in monospace; the access entry after it is prose in
-    /// the system font (HIG, Typography). The label belongs to the shared bar,
-    /// so the styling is applied here, after `set`.
-    private func styleTarget() {
-        let label = bar.targetLabel
-        let text = NSMutableAttributedString(string: label.stringValue, attributes: [
-            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor,
-        ])
-        let address = (label.stringValue as NSString).range(of: barAddress)
-        if address.location != NSNotFound {
-            text.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
-                              range: address)
-        }
-        label.attributedStringValue = text
-        bar.invalidateLayoutForContent()
-    }
-
     var barAddress: String { (connection.user.map { D($0) + "@" } ?? "") + connection.addressText }
 
     var sharingText: String {

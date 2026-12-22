@@ -338,11 +338,14 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
             state = .waitingForConsent
             return
         }
-        ReachabilityCenter.shared.personConnects(to: target.host)
         Alerts.task(owner: alertOwner) { [self] in await load() }
     }
 
+    /// Reached only through a person's action: `open()`, the panel's consent
+    /// and Try Again, Reload after a stop, and a confirmed certificate. A
+    /// restored tab loads nothing.
     private func load() async {
+        ReachabilityCenter.shared.personConnects(to: target.host)
         guard let startURL else {
             state = .stopped(LW("Leyline cannot make an address from this access entry’s URL, so it does not open it."), hard: false)
             return

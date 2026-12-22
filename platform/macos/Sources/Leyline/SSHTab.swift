@@ -315,7 +315,7 @@ final class SSHTabController: NSViewController {
     /// buttons (ADR 0033, section 3).
     private func updateLine(_ text: String) {
         if overlay.model.phase == .hidden {
-            bar.set(state: text == Self.plainTelnetText ? LS("Connected") : text, target: barTarget)
+            bar.set(state: text == Self.plainTelnetText ? LS("Connected") : text, target: barTarget, address: targetText)
             return
         }
         for button in [actionButton, logInAsButton, disconnectButton] { button.isHidden = true }

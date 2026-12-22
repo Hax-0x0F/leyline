@@ -17,13 +17,18 @@ import Testing
                                loginWords: nil, warning: nil, canConnect: !noEntry, noEntry: noEntry)
     }
 
-    /// Shows the table of these resources and reads it from AppKit.
-    private func shown<T>(_ resources: [OverviewTable.Resource], workspace: UUID,
+    /// Shows the table of these resources and reads it from AppKit, after
+    /// `change`, as a person's resizing would.
+    private func shown<T>(_ resources: [OverviewTable.Resource], workspace: UUID, width: CGFloat? = nil,
+                          change: (NSTableView) -> Void = { _ in },
                           _ read: (NSTableView) throws -> T) async throws -> T {
         _ = NSApplication.shared
         let table = OverviewTable(workspaceID: workspace, workspaceDataID: "test", resources: resources,
                                   open: { _ in }, connect: { _ in }, addAccess: { _, _ in })
-        let host = NSHostingView(rootView: table.frame(width: width))
+        let width = width ?? self.width
+        // Without a fixed width, so that `change` can narrow the window.
+        let host = NSHostingView(rootView: table.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
+        host.sizingOptions = []
         host.frame = NSRect(x: 0, y: 0, width: width, height: 400)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -32,10 +37,15 @@ import Testing
         func find(_ view: NSView) -> NSTableView? {
             (view as? NSTableView) ?? view.subviews.lazy.compactMap(find).first
         }
-        for _ in 0 ..< 20 {
-            window.layoutIfNeeded()
-            try await Task.sleep(for: .milliseconds(30))
+        func settle() async throws {
+            for _ in 0 ..< 20 {
+                window.layoutIfNeeded()
+                try await Task.sleep(for: .milliseconds(30))
+            }
         }
+        try await settle()
+        change(try #require(find(host)))
+        try await settle()
         return try read(try #require(find(host)))
     }
 
@@ -97,5 +107,29 @@ import Testing
         }
         #expect(rows.contains { $0 > OverviewTable.rowHeight }, "no row has two lines: \(rows)")
         #expect(last <= room + 1, "the rows end at \(last) pt of \(room): \(rows)")
+        #expect(room - last <= OverviewTable.secondLine, "empty room under the rows: \(last) pt of \(room)")
+    }
+
+    /// In a narrow tab, or after a column is made narrower, words wrap that
+    /// had one line at the ideal widths: the table still shows every row.
+    @Test(arguments: [(500.0, nil), (nil, 90.0)] as [(Double?, Double?)])
+    func theTableKeepsItsRowsWhenColumnsNarrow(page: Double?, reachability: Double?) async throws {
+        let workspace = UUID()
+        let found = ReachabilityResult(mark: .reachable, why: .answered(port: 65535), text: "")
+        let ids = ["a", "b", "c", "d"]
+        ReachabilityCenter.shared.record(ids.map { ResourceReachability(resource: $0, summary: found, entries: []) },
+                                         due: ids, in: workspace) { _ in false }
+        let resources = ids.map { resource($0, noEntry: $0 == "d") }
+        let (rows, last, room) = try await shown(resources, workspace: workspace) { table in
+            if let page { table.window?.setContentSize(NSSize(width: page, height: 400)) }
+            if let reachability { table.tableColumns[3].width = reachability }
+        } _: { table in
+            ((0 ..< table.numberOfRows).map { table.rect(ofRow: $0).height },
+             table.rect(ofRow: table.numberOfRows - 1).maxY,
+             (table.enclosingScrollView?.frame.height ?? 0) - (table.headerView?.frame.height ?? 0))
+        }
+        #expect(rows.contains { $0 > OverviewTable.rowHeight }, "nothing wrapped: \(rows)")
+        #expect(last <= room + 1, "the rows end at \(last) pt of \(room): \(rows)")
+        #expect(room - last <= OverviewTable.secondLine, "empty room under the rows: \(last) pt of \(room)")
     }
 }

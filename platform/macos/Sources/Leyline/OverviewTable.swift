@@ -76,25 +76,30 @@ struct OverviewTable: View {
     static let rowHeight: CGFloat = 28
     /// A row whose words take a second line is this much higher.
     static let secondLine: CGFloat = 12
-    /// The columns' ideal widths that decide how the words wrap. With the
-    /// others they fill the page of the default window (ADR 0033, section 8).
+    /// The ideal widths of the two columns whose words wrap. With the others
+    /// they fill the page of the default window (ADR 0033, section 8).
     static let loginWidth: CGFloat = 84
     static let reachabilityWidth: CGFloat = 183
 
-    /// Whether the row's words need a second line at the ideal widths. The
-    /// reachability cell has its mark before the words.
-    static func twoLines(_ row: Row) -> Bool {
+    /// The width that the cells of those columns have now: a narrow tab, or a
+    /// column that the person narrows, wraps more words than the ideal does.
+    @State private var reachabilityRoom = Self.reachabilityWidth
+    @State private var loginRoom = Self.loginWidth
+
+    /// Whether the row's words need a second line in cells of these widths.
+    /// The reachability cell has its mark before the words.
+    static func twoLines(_ row: Row, reachability: CGFloat, login: CGFloat) -> Bool {
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
         func wider(_ text: String, than room: CGFloat) -> Bool {
             (text as NSString).size(withAttributes: [.font: font]).width > room
         }
-        return wider(ReachabilityText.cell(row.state), than: reachabilityWidth - 30)
-            || row.resource.noEntry && wider(L("No access entries"), than: loginWidth - 4)
+        return wider(ReachabilityText.cell(row.state), than: reachability - 30)
+            || row.resource.noEntry && wider(L("No access entries"), than: login - 4)
     }
 
     /// The header, the table's padding and every row.
-    static func height(_ rows: [Row]) -> CGFloat {
-        rows.reduce(36) { $0 + rowHeight + (twoLines($1) ? secondLine : 0) }
+    static func height(_ rows: [Row], reachability: CGFloat, login: CGFloat) -> CGFloat {
+        rows.reduce(36) { $0 + rowHeight + (twoLines($1, reachability: reachability, login: login) ? secondLine : 0) }
     }
 
     private var rows: [Row] {
@@ -127,23 +132,9 @@ struct OverviewTable: View {
                 }
                 .width(min: 80, ideal: 95)
                 TableColumn(L("Login"), value: \.login, comparator: .localizedStandard) { row in
-                    // Why Connect is not offered, in the row itself.
-                    if row.resource.noEntry {
-                        Text(L("No access entries")).foregroundStyle(.secondary).lineLimit(2)
-                            .help(LS("This resource has no access entries."))
-                    } else {
-                    HStack(spacing: 4) {
-                        // A symbol and the name alone, so it fits in every
-                        // language; the words are its help and label.
-                        if row.resource.loginWords != nil {
-                            Image(systemName: "person.badge.key").foregroundStyle(.secondary)
-                        }
-                        Text(row.login).lineLimit(1)
-                    }
-                    .help(row.resource.loginWords ?? row.login)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(row.resource.loginWords ?? row.login)
-                    }
+                    loginCell(row)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { loginRoom = $0 }
                 }
                 .width(min: 60, ideal: Self.loginWidth)
                 TableColumn(L("Reachability"), value: \.reachability) { row in
@@ -151,6 +142,8 @@ struct OverviewTable: View {
                         .help(row.reachability)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(row.reachability)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { reachabilityRoom = $0 }
                 }
                 .width(min: 90, ideal: Self.reachabilityWidth)
                 TableColumn(L("Last Connected"), value: \.lastSort) { row in
@@ -197,8 +190,29 @@ struct OverviewTable: View {
             }
             // As high as its rows, so the page scrolls and the table does so
             // only sideways, in a narrow tab.
-            .frame(height: Self.height(rows))
+            .frame(height: Self.height(rows, reachability: reachabilityRoom, login: loginRoom))
             .accessibilityIdentifier("overview.table")
+        }
+    }
+
+    @ViewBuilder
+    private func loginCell(_ row: Row) -> some View {
+        // Why Connect is not offered, in the row itself.
+        if row.resource.noEntry {
+            Text(L("No access entries")).foregroundStyle(.secondary).lineLimit(2)
+                .help(LS("This resource has no access entries."))
+        } else {
+            HStack(spacing: 4) {
+                // A symbol and the name alone, so it fits in every language;
+                // the words are its help and label.
+                if row.resource.loginWords != nil {
+                    Image(systemName: "person.badge.key").foregroundStyle(.secondary)
+                }
+                Text(row.login).lineLimit(1)
+            }
+            .help(row.resource.loginWords ?? row.login)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(row.resource.loginWords ?? row.login)
         }
     }
 

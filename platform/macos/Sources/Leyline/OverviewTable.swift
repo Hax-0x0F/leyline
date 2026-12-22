@@ -94,7 +94,7 @@ struct OverviewTable: View {
                     }
                     .lineLimit(1)
                 }
-                .width(min: 100, ideal: 170)
+                .width(min: 100, ideal: 160)
                 TableColumn(L("Address"), value: \.address, comparator: .localizedStandard) { row in
                     Text(row.address).lineLimit(1).help(row.address)
                 }
@@ -116,12 +116,12 @@ struct OverviewTable: View {
                 TableColumn(L("Reachability"), value: \.reachability) { row in
                     ReachabilityLabel(state: row.state).lineLimit(1).help(row.reachability)
                 }
-                .width(min: 90, ideal: 190)
+                .width(min: 90, ideal: 175)
                 TableColumn(L("Last Connected"), value: \.lastSort) { row in
                     Text(row.last.map(Format.dateAndTime) ?? L("Never"))
                         .foregroundStyle(row.last == nil ? .secondary : .primary).lineLimit(1)
                 }
-                .width(min: 80, ideal: 105)
+                .width(min: 80, ideal: 130)
                 TableColumn(L("Connect")) { row in
                     Button(L("Connect")) { connect(row.id) }
                         // A button in a table cell is borderless by

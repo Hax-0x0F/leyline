@@ -355,8 +355,10 @@ fn by_itself(error: GitError) -> GitError {
         "no more authentication methods",
         "confirm user presence",
     ];
+    // The first is also how libcurl's "Could not resolve host:" starts.
     let unreachable = [
-        "could not resolve hostname",
+        "could not resolve host",
+        "couldn't connect to server",
         "network is unreachable",
         "no route to host",
         "connection timed out",
@@ -401,6 +403,18 @@ mod tests {
             by_itself(failed("fatal: something else")),
             GitError::Failed { .. }
         ));
+        // git 2.54.0 over HTTPS with `LC_ALL=C`, seen on 2026-12-22.
+        for offline in [
+            "fatal: unable to access 'https://example.com/x.git/': \
+             Could not resolve host: example.com",
+            "fatal: unable to access 'https://example.com/x.git/': \
+             Failed to connect to example.com port 443 after 4 ms: Couldn't connect to server",
+        ] {
+            assert!(
+                matches!(by_itself(failed(offline)), GitError::Unreachable { .. }),
+                "{offline}"
+            );
+        }
         assert_eq!(by_itself(GitError::NeedsTouch), GitError::NeedsTouch);
     }
 }

@@ -187,7 +187,14 @@ fn is_loopback_host(host: &str) -> bool {
     let host = host.trim_end_matches('.').to_ascii_lowercase();
     host == "localhost"
         || host.ends_with(".localhost")
-        || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+        || host.parse::<IpAddr>().is_ok_and(is_this_computer)
+}
+
+/// Whether a connection to `ip` reaches this computer: loopback, and the
+/// unspecified address, each also in its IPv4-mapped form.
+fn is_this_computer(ip: IpAddr) -> bool {
+    let ip = ip.to_canonical();
+    ip.is_loopback() || ip.is_unspecified()
 }
 
 /// What to do for an access entry, from the rules of ADR 0033 section 5.
@@ -311,7 +318,8 @@ pub fn probe(target: &Target, limit: Duration, local: LocalNetwork) -> Reachabil
     if local == LocalNetwork::AfterFirstConnect && is_local_name(&target.host) {
         return Reachability::unknown(Reason::UntilFirstConnect);
     }
-    let addrs = match resolve(&target.host, port, limit) {
+    let named = target.host.parse::<IpAddr>().is_err();
+    let mut addrs = match resolve(&target.host, port, limit) {
         Ok(addrs) => addrs,
         Err(Lookup::TimedOut) => return no_answer,
         Err(Lookup::NotFound) => {
@@ -321,6 +329,13 @@ pub fn probe(target: &Target, limit: Duration, local: LocalNetwork) -> Reachabil
             };
         }
     };
+    // A name that resolves to this computer: the plan sees only spellings.
+    if named {
+        addrs.retain(|a| !is_this_computer(a.ip()));
+        if addrs.is_empty() {
+            return Reachability::unknown(Reason::Loopback);
+        }
+    }
     if local == LocalNetwork::AfterFirstConnect && addrs.iter().any(|a| is_local_network(a.ip())) {
         return Reachability::unknown(Reason::UntilFirstConnect);
     }
@@ -656,6 +671,15 @@ mod tests {
         assert!(is_local_name("nas.local"));
         assert!(is_local_name("NAS.LOCAL."));
         assert!(!is_local_name("nas.example.com"));
+    }
+
+    #[test]
+    fn every_spelling_of_this_computer_is_loopback() {
+        for host in ["::1", "0.0.0.0", "::", "::ffff:127.0.0.1", "Localhost."] {
+            assert!(is_loopback_host(host), "{host}");
+        }
+        assert!(!is_loopback_host("192.0.2.1"));
+        assert!(!is_loopback_host("::ffff:192.0.2.1"));
     }
 
     #[test]

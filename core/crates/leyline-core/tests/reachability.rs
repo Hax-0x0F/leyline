@@ -341,3 +341,23 @@ fn the_off_switch_checks_nothing_and_clears_the_results() {
         "results of a switched-off workspace are dropped"
     );
 }
+
+#[test]
+fn a_name_that_resolves_to_this_computer_is_not_connected_to() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    // `localhost` stands for any name that resolves to this computer: the
+    // plan refuses that one by its spelling, and this is the step after.
+    let result = probe_reachability(
+        &ReachabilityTarget {
+            host: "localhost".to_owned(),
+            port,
+        },
+        Duration::from_secs(3),
+        LocalNetwork::Allowed,
+    );
+    assert_eq!(result.state, ReachabilityState::Unknown);
+    assert_eq!(result.reason, ReachabilityReason::Loopback);
+    listener.set_nonblocking(true).expect("nonblocking");
+    assert!(listener.accept().is_err(), "the check connected");
+}

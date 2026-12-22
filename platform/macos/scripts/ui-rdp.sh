@@ -60,6 +60,9 @@ fail() {
 
 lines() { wc -l <"$log" | tr -d ' '; }
 
+# The width of the picture shown, in the desktop's pixels; empty without one.
+desktop_width() { "$ui" rdp-state | sed -n 's/.*desktop=\([0-9]*\)x.*/\1/p'; }
+
 wait_log() {
   from="$1"
   pattern="$2"
@@ -183,6 +186,9 @@ for combo in en:light en:dark pl:light pl:dark; do
   "$ui" launch -AppleLanguages "($lang)" --open "$ws" --rdp-state-dir "$tmp/state" \
     --rdp-helper "$helper" --no-external-apps --logins-state "$tmp/no-logins-state.json" >/dev/null
   "$ui" appearance "$appearance" >/dev/null
+  # A known size: the app keeps the window's size between runs, and the step
+  # that narrows it needs a change of width.
+  "$ui" ssh-resize 1200 800 >/dev/null
 
   echo "-- 1. first use, login, connected"
   n=$(lines)
@@ -202,12 +208,13 @@ for combo in en:light en:dark pl:light pl:dark; do
   "$ui" rdp-state | grep -q "user=session " || fail "the bar does not name the user"
   "$ui" rdp-state | grep -q "desktop=-" && fail "no picture is shown"
   if [ "$first" = true ]; then
-    before="$("$ui" rdp-state | sed -n 's/.*desktop=\([0-9x]*\).*/\1/p')"
+    before="$(desktop_width)"
     "$ui" ssh-resize 900 640 >/dev/null
     i=0
-    until [ "$("$ui" rdp-state | sed -n 's/.*desktop=\([0-9x]*\).*/\1/p')" != "$before" ]; do
+    # Narrower, not only another size: the window was 1200 wide.
+    until w="$(desktop_width)" && [ -n "$w" ] && [ "$w" -lt "$before" ]; do
       i=$((i + 1))
-      [ $i -lt 30 ] || fail "the desktop did not follow the window's size ($before)"
+      [ $i -lt 30 ] || fail "the desktop did not follow the window's size ($before, now $w)"
       sleep 0.2
     done
   fi

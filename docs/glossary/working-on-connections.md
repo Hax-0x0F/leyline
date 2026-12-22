@@ -207,7 +207,7 @@ Part of [Glossary](../glossary.md).
 
 ### Merge
 
-- **PL:** undecided. Candidates: *Scalanie*, *Merge*. Until it is decided, the PL interface uses the EN term.
+- **PL:** Scalanie (decided), chosen on 2026-12-22. The interface says *Scal zmiany* for combining changes; *połączenie* and *Połącz* are only for devices and servers.
 - **Is:** the part of a [pull](#pull) that joins the remote's commits with this computer's when neither contains the other. It ends in a merge commit; when git cannot join a file, it waits as a [merge conflict](#merge-conflict) until the person finishes or aborts it.
 - **Is not:** a rebase, or a [conflict](#conflict) that Leyline refuses at a save.
 - **ADR:** [0025](../adr/0025-git-workspaces-in-the-app.md#6-pull-and-conflicts)

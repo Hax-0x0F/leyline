@@ -6,7 +6,7 @@ import Testing
 /// such a word is listed here with the reason it may keep it.
 @Suite struct GitWordsTests {
     private static let english = #"\b(git|commits?|committed|committing|uncommitted|push(ed|es|ing)?|pull(ed|s|ing)?|fetch(ed|es|ing)?|merg(e|ed|es|ing)|unmerged|branch(es)?|remotes?|repository|repositories|upstream|clon(e|ed|es|ing)|checkout|rebas\w*|diverged)\b"#
-    private static let polish = #"\b(git\w*|z?a?commit\w*|push\w*|pull\w*|fetch\w*|merge\w*|scal\w*|ga[łl][ąęeź]\w*|remote\w*|repozytori\w*|klon\w*|checkout\w*)"#
+    private static let polish = #"\b(git\w*|z?a?commit\w*|push\w*|pull\w*|fetch\w*|merge\w*|ga[łl][ąęeź]\w*|remote\w*|repozytori\w*|klon\w*|checkout\w*)"#
     /// Removed before matching: the other "remote".
     private static let other = #"remote desktop|%(\d\$)?(@|lld|d)"#
 
@@ -72,7 +72,7 @@ import Testing
             "The resource is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once.",
             "The space is in a git repository above this folder: others get it after a commit and push. Anyone with access to this folder may also see it at once.",
         ]),
-        "Problems": ("the check report's advice", ["archive_size_fix", "conflict_copy_fix", "conflict_copy_of_unknown_fix", "same_id_fix"]),
+        "Problems": ("the check report's advice", ["archive_size_fix"]),
         "Workspaces": ("names the program git that the person chooses in Settings › Git, or a .git or .gitignore name on disk", [
             "Choose the git program first",
             "Leyline keeps the history of a new workspace with git, and runs git only with the program you choose in Settings › Git.",
@@ -83,6 +83,41 @@ import Testing
             "Leyline compares every change made elsewhere and never overwrites a conflict it finds. When others use the same data, a git workspace is safer.",
         ]),
     ]
+
+    /// In Polish "połącz" is for devices and servers; joining changes is
+    /// "scal", so the two never stand next to each other with one word.
+    private static let connect = #"\b(po|z|roz)?łąc[zł]"#
+    /// Keys of Git.xcstrings whose "łącz" is about reaching a server.
+    private static let reaching: Set<String> = [
+        "Leyline cannot use the remote’s address %@. It reaches SSH remotes, written as ssh://user@host/path or user@host:path, and HTTPS remotes, written as https://host/path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the form with a colon.",
+        "The server could not be reached. Leyline tries again in a few minutes.",
+        "The server could not be reached: %@",
+        "The server is not reached over SSH.",
+        "This is the first time this computer reaches %@ for sync. Compare the fingerprint with the server’s owner before you trust it.",
+    ]
+
+    @Test func combiningIsNeverCalledConnectingInPolish() throws {
+        let resources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Leyline/Resources")
+        var banners = 0
+        for name in ["Git", "Notes", "Objects"] {
+            let url = resources.appendingPathComponent(name + ".xcstrings")
+            let json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+            for (key, entry) in json?["strings"] as? [String: [String: Any]] ?? [:] {
+                let localized = entry["localizations"] as? [String: Any] ?? [:]
+                let pl = localized["pl"].map(Self.values) ?? []
+                let combining = key.range(of: "combine|combining", options: [.regularExpression, .caseInsensitive]) != nil
+                if combining, name != "Git" { banners += 1 }
+                // Notes and objects also speak of connections.
+                guard combining || (name == "Git" && !Self.reaching.contains(key)) else { continue }
+                for text in pl {
+                    #expect(text.range(of: Self.connect, options: [.regularExpression, .caseInsensitive]) == nil, "\(name): \(key)")
+                }
+            }
+        }
+        #expect(banners == 2)
+    }
 
     private static func values(_ node: Any) -> [String] {
         guard let map = node as? [String: Any] else { return [] }

@@ -668,7 +668,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zmiany czekają na połączenie. Do tego czasu notatki nie są zapisywane."
+            "value": "Zmiany czekają na scalenie. Do tego czasu notatki nie są zapisywane."
           }
         }
       }

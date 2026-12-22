@@ -908,7 +908,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zmiany czekają na połączenie. Do tego czasu nic nie jest zapisywane."
+            "value": "Zmiany czekają na scalenie. Do tego czasu nic nie jest zapisywane."
           }
         }
       }

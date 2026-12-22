@@ -208,7 +208,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ to nie jest plik, który Leyline umie połączyć."
+            "value": "%@ to nie jest plik, który Leyline umie scalić."
           }
         }
       }
@@ -1132,7 +1132,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wróć do łączenia"
+            "value": "Wróć do scalania"
           }
         }
       }
@@ -1468,7 +1468,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zmiany czekają na połączenie"
+            "value": "Zmiany czekają na scalenie"
           }
         }
       }
@@ -1484,7 +1484,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zmiany czekają na połączenie. Najpierw dokończ ich łączenie."
+            "value": "Zmiany czekają na scalenie. Najpierw dokończ ich scalanie."
           }
         }
       }
@@ -1500,7 +1500,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zmiany czekają na połączenie. Leyline nie zapisuje niczego innego w tym obszarze roboczym, dopóki nie zakończysz albo nie przerwiesz."
+            "value": "Zmiany czekają na scalenie. Leyline nie zapisuje niczego innego w tym obszarze roboczym, dopóki nie zakończysz albo nie przerwiesz."
           }
         }
       }
@@ -1564,7 +1564,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zmiany do połączenia"
+            "value": "Zmiany do scalenia"
           }
         }
       }
@@ -1948,7 +1948,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wybierz, co zostawić tam, gdzie obie strony zmieniły to samo. Reszta jest już połączona."
+            "value": "Wybierz, co zostawić tam, gdzie obie strony zmieniły to samo. Reszta jest już scalona."
           }
         }
       }
@@ -1980,7 +1980,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Połącz zmiany"
+            "value": "Scal zmiany"
           }
         }
       }
@@ -1996,7 +1996,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Połącz zmiany: %@"
+            "value": "Scal zmiany: %@"
           }
         }
       }
@@ -2012,7 +2012,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Połącz zmiany…"
+            "value": "Scal zmiany…"
           }
         }
       }
@@ -2028,7 +2028,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Najpierw je połącz: Zakończ dodaje wynik do historii."
+            "value": "Najpierw je scal: Zakończ dodaje wynik do historii."
           }
         }
       }
@@ -2044,7 +2044,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Połączone"
+            "value": "Scalone"
           }
         }
       }
@@ -2060,7 +2060,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Połącz…"
+            "value": "Scal zmiany…"
           }
         }
       }
@@ -2076,7 +2076,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Łączenie zmian…"
+            "value": "Scalanie zmian…"
           }
         }
       }
@@ -2092,7 +2092,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przerwano łączenie. Obszar roboczy jest taki jak przed pobraniem zmian."
+            "value": "Przerwano scalanie. Obszar roboczy jest taki jak przed pobraniem zmian."
           }
         }
       }
@@ -2108,7 +2108,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie przerwano łączenia"
+            "value": "Nie przerwano scalania"
           }
         }
       }
@@ -2476,7 +2476,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pliki, których Leyline nie łączy"
+            "value": "Pliki, których Leyline nie scala"
           }
         }
       }
@@ -2572,7 +2572,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zakończenie usunie wtedy ten plik. Nadal możesz przerwać łączenie."
+            "value": "Zakończenie usunie wtedy ten plik. Nadal możesz przerwać scalanie."
           }
         }
       }
@@ -2864,7 +2864,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wróć, aby dokończyć łączenie."
+            "value": "Wróć, aby dokończyć scalanie."
           }
         }
       }
@@ -2880,7 +2880,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pobrano zmiany od innych i połączono je z Twoimi."
+            "value": "Pobrano zmiany od innych i scalono je z Twoimi."
           }
         }
       }
@@ -3648,7 +3648,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Żadnego miejsca nie zmieniły obie strony. Sprawdź, co połączono, i zakończ."
+            "value": "Żadnego miejsca nie zmieniły obie strony. Sprawdź, co scalono, i zakończ."
           }
         }
       }
@@ -4872,7 +4872,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przerwij łączenie"
+            "value": "Przerwij scalanie"
           }
         }
       }
@@ -4888,7 +4888,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przerwij łączenie…"
+            "value": "Przerwij scalanie…"
           }
         }
       }
@@ -4904,7 +4904,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przerwać łączenie?"
+            "value": "Przerwać scalanie?"
           }
         }
       }
@@ -5080,7 +5080,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zmiany są połączone. Wyślij… udostępnia wynik."
+            "value": "Zmiany są scalone. Wyślij… udostępnia wynik."
           }
         }
       }
@@ -5096,7 +5096,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zmiany nie są jeszcze połączone"
+            "value": "Zmiany nie są jeszcze scalone"
           }
         }
       }
@@ -5112,7 +5112,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Teraz nie można połączyć zmian. %@"
+            "value": "Teraz nie można scalić zmian. %@"
           }
         }
       }
@@ -5176,7 +5176,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Połączone pliki nie przechodzą sprawdzenia Leyline:"
+            "value": "Scalone pliki nie przechodzą sprawdzenia Leyline:"
           }
         }
       }
@@ -5480,7 +5480,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Serwer i ten komputer mają nowe zmiany. Pobierz zmiany łączy je razem."
+            "value": "Serwer i ten komputer mają nowe zmiany. Pobierz zmiany je scala."
           }
         }
       }
@@ -5832,7 +5832,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie ma czego łączyć."
+            "value": "Nie ma czego scalać."
           }
         }
       }

@@ -287,7 +287,7 @@ sleep 1
 now="$("$ui" groups)"
 [ "$(echo "$tabs" | grep -o ', ' | wc -l)" = "$(echo "$now" | grep -o ', ' | wc -l)" ] ||
   fail "selecting another resource added a tab: $tabs then $now"
-tail -n +"$((n + 1))" "$log" | grep -q "tab opened\|open resource access" && fail "selecting a resource connected"
+tail -n +"$((n + 1))" "$log" | grep -q -e "tab opened" -e "open resource access" && fail "selecting a resource connected"
 # Command-I opens the form in a sheet.
 n=$(lines)
 "$ui" object-command-i >/dev/null

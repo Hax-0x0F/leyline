@@ -197,4 +197,4 @@ automation below. On Linux it skips this step.
 | [RDP](docs/rdp.md) | the RDP helper, its sandbox, packaging, signing and the Swift client |
 | [Quick unlock](docs/quick-unlock.md) | unlocking a vault with Touch ID: its rules, screens and checks by hand |
 | [Signing](docs/signing.md) | `local.env`, the identity, bundle id and provisioning profile, and what the person sees when they change |
-| [Driving the Debug app](docs/debug-driving.md) | the Debug-only control channel used by tests |
+| [Driving the Debug app](docs/debug-driving.md) | the Debug-only control channel used by tests, with the [session loop tests](docs/session-loops.md) |

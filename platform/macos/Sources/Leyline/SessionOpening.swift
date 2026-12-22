@@ -476,7 +476,7 @@ extension MainWindowController {
                 // after a network failure, once the host answers.
                 session.connect(logInAs: logInAs && session.kind != .telnet)
             }
-            if let web = existing.controller as? WebTabController, web.state.isStopped { web.open() }
+            if let web = existing.controller as? WebTabController, web.notStarted || web.state.isStopped { web.open() }
             if let rdp = existing.controller as? RDPTabController, rdp.canConnect, !rdp.state.isRunning {
                 rdp.connect(logInAs: logInAs)
             }

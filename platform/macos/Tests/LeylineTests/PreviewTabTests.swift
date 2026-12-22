@@ -121,7 +121,7 @@ extension NoteEditingTests {
         let router = dir.appendingPathComponent("spaces/lab/resources/router01.yml")
         let text = try String(contentsOf: router, encoding: .utf8)
             .replacingOccurrences(of: "    url: https://router01.lab.example.com/\n",
-                                  with: "    url: https://router01.lab.example.com/\n    route: eeeeeeee-0000-4000-8000-000000000013\n")
+                                  with: "    url: https://router01.lab.example.com/\n    route: eeeeeeee-0000-4000-8000-000000000013\n    emergency: true\n")
         try text.write(to: router, atomically: true, encoding: .utf8)
         guard case let .success(workspace) = await WorkspaceStore.shared.open(dir) else { throw CocoaError(.fileReadUnknown) }
         defer {
@@ -149,7 +149,7 @@ extension NoteEditingTests {
 
         // Connect for the same entry, from the sidebar or the details, is
         // the person asking: the restored tab starts (here with the warning
-        // of plain HTTP, so nothing is loaded).
+        // of an emergency entry, so nothing is loaded).
         main.openAccess(workspace, file: "spaces/lab/resources/router01.yml", accessID: "panel")
         #expect(session.state == .waitingForConsent)
         #expect(session.overlay.model.phase == .hidden)

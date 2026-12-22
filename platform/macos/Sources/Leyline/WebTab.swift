@@ -63,7 +63,7 @@ final class WebTabController: NSViewController, WKNavigationDelegate, WKUIDelega
     /// What the tab shows while it was restored at launch and nothing is
     /// loaded yet (ADR 0033, section 2).
     let overlay = SessionOverlayHost()
-    private var notStarted = false
+    private(set) var notStarted = false
     private(set) var security: WebSecurity = .none { didSet { updateBar() } }
     /// Called when the state changes, so the tab's symbol can follow.
     var onStateChange: (() -> Void)?

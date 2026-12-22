@@ -116,12 +116,14 @@ struct OverviewTable: View {
                 TableColumn(L("Reachability"), value: \.reachability) { row in
                     ReachabilityLabel(state: row.state).lineLimit(1).help(row.reachability)
                 }
-                .width(min: 90, ideal: 175)
+                .width(min: 90, ideal: 145)
                 TableColumn(L("Last Connected"), value: \.lastSort) { row in
                     Text(row.last.map(Format.dateAndTime) ?? L("Never"))
                         .foregroundStyle(row.last == nil ? .secondary : .primary).lineLimit(1)
+                        .help(row.last.map(Format.dateAndTime) ?? L("Never"))
                 }
-                .width(min: 80, ideal: 130)
+                // A date with its time, in English too ("12/22/2026, 12:15 PM").
+                .width(min: 80, ideal: 160)
                 TableColumn(L("Connect")) { row in
                     Button(L("Connect")) { connect(row.id) }
                         // A button in a table cell is borderless by

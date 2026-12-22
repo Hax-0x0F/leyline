@@ -602,3 +602,14 @@ extension NoteEditingTests {
             == LGf("%@ (renamed, as the history shows)", "spaces/lab/notes/backup-plan.md"))
     }
 }
+
+/// The key panel opens where ssh keeps keys, so a person does not have to
+/// find the hidden folder. The test builds the panel and never shows it.
+@Suite struct PublicKeyPanelTests {
+    @MainActor @Test func thePanelStartsInTheSSHFolder() {
+        let panel = PublicKeyPanel.make()
+        #expect(PublicKeyPanel.folder.path == FileManager.default.homeDirectoryForCurrentUser.path + "/.ssh")
+        #expect(panel.directoryURL?.standardizedFileURL.path == PublicKeyPanel.folder.standardizedFileURL.path)
+        #expect(panel.showsHiddenFiles)
+    }
+}

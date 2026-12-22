@@ -452,13 +452,7 @@ final class GitWorkspaceModel {
     }
 
     private func choosePublicKey() async -> String? {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.resolvesAliases = false
-        panel.showsHiddenFiles = true
-        panel.allowedContentTypes = [UTType(filenameExtension: "pub") ?? .data]
+        let panel = PublicKeyPanel.make()
         panel.message = LG("Choose the public key file (.pub) for this server.")
         panel.prompt = LG("Choose")
         let response: NSApplication.ModalResponse
@@ -647,5 +641,24 @@ final class AuthorFields: NSStackView, NSTextFieldDelegate {
 
     func update() {
         save?.isEnabled = GitRules.authorIsComplete(name: name.stringValue, email: email.stringValue)
+    }
+}
+
+/// The open panel for a public key: it starts in `~/.ssh`, where ssh keeps
+/// keys and which the Finder hides. Leyline reads only the chosen file.
+@MainActor
+enum PublicKeyPanel {
+    static let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh", isDirectory: true)
+
+    static func make() -> NSOpenPanel {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.resolvesAliases = false
+        panel.showsHiddenFiles = true
+        panel.allowedContentTypes = [UTType(filenameExtension: "pub") ?? .data]
+        panel.directoryURL = folder
+        return panel
     }
 }

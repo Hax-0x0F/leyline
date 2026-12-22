@@ -331,13 +331,7 @@ extension AppDelegate {
             GitWorkspaceModel.debugKeyFile = nil
             return chosen
         }
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.resolvesAliases = false
-        panel.showsHiddenFiles = true
-        panel.allowedContentTypes = [UTType(filenameExtension: "pub") ?? .data]
+        let panel = PublicKeyPanel.make()
         panel.message = LWSf("Choose the public key file (.pub) that %@ knows. The SSH agent or ssh signs with the private key, which Leyline never reads.", D(host))
         panel.prompt = LWS("Choose")
         let response: NSApplication.ModalResponse

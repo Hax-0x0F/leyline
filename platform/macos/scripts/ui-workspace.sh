@@ -621,9 +621,16 @@ sleep 2
 n=$(lines)
 post git-sync >/dev/null
 wait_log "$n" "git sync done .*paused=true"
+# git-sync returns at once while the app's own fetch runs (syncing=true in the
+# log), and that fetch redraws the line only when it has ended.
+refused="$(T 'The server did not accept the token for %@.' example.com | sed 's/\.$//')"
+i=0
+until "$ui" ax tree 60 | grep -qF "$refused"; do
+  i=$((i + 1))
+  [ $i -lt 50 ] || fail "the line does not say that the server refused the token"
+  sleep 0.2
+done
 "$ui" alert | grep -q "alert none" || fail "the fetch by itself opened a window: $("$ui" alert)"
-"$ui" ax tree 60 | grep -qF "$(T 'The server did not accept the token for %@.' example.com | sed 's/\.$//')" ||
-  fail "the line does not say that the server refused the token"
 "$ui" snapshot "workspace-$lang-token-line" --window | tail -n 2 || true
 rm "$test_dir/https-refuse"
 

@@ -693,7 +693,15 @@ struct ObjectFormView: View {
 
     private var descriptionField: some View {
         field("description", help: LO("A short line under the name that says what it is for.")) {
-            TextField(LO("Description"), text: $model.descriptionText, axis: .vertical).lineLimit(1 ... 6)
+            // A wrapped paragraph reads from the left, unlike a short value
+            // at the end of its row (HIG, Text fields). A grouped form
+            // aligns a titled field to the end whatever it is told, so the
+            // title is the row's own.
+            LabeledContent(LO("Description")) {
+                TextField(LO("Description"), text: $model.descriptionText, axis: .vertical).lineLimit(1 ... 6)
+                    .labelsHidden()
+                    .multilineTextAlignment(.leading)
+            }
         }
     }
 

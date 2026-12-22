@@ -11,6 +11,29 @@ extension NoteEditingTests {
         ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap { textFields(in: $0) }
     }
 
+    /// A description of two lines reads from the left (issue #125).
+    @Test func aWrappedDescriptionIsNotPushedToTheRight() async throws {
+        _ = NSApplication.shared
+        let words = "value-description " + String(repeating: "that wraps onto a second line ", count: 6)
+        let form = SpaceForm(name: "value-name", description: words, colour: nil, tags: [], defaults: [])
+        let model = ObjectFormModel(kind: .space(folder: "lab"), form: .space(form), version: "v")
+        let size = NSSize(width: 640, height: 900)
+        let host = NSHostingView(rootView: ObjectFormView(model: model).frame(width: size.width, height: size.height))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+
+        var description: NSTextField?
+        for _ in 0 ..< 100 where description == nil {
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+            description = Self.textFields(in: host).first { $0.stringValue == words }
+        }
+        let field = try #require(description)
+        #expect(field.alignment == .left || field.alignment == .natural, "alignment \(field.alignment.rawValue)")
+    }
+
     @Test func theAccessEntriesFollowTheAddress() async throws {
         _ = NSApplication.shared
         let access = AccessForm(id: "ssh", label: "value-label", protocol: .ssh, host: nil, port: nil, url: nil,

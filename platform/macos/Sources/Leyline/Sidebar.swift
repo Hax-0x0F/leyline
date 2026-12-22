@@ -438,9 +438,14 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         D(workspace.url.lastPathComponent) + "\n" + D(workspace.url.path)
     }
 
+    /// The height of a source list's group row, at every sidebar icon size.
+    /// With `heightOfRowByItem`, AppKit no longer chooses it, and the section
+    /// headers would be as high as the other rows.
+    private static let groupRowHeight: CGFloat = 19
+
     func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
         if case .git? = (item as? SidebarNode)?.kind { return GitStatusCell.rowHeight }
-        return outlineView.rowHeight
+        return (item as? SidebarNode)?.isGroup == true ? Self.groupRowHeight : outlineView.rowHeight
     }
 
     func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {

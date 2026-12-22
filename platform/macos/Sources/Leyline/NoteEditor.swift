@@ -798,24 +798,8 @@ final class DocumentTabController: NSViewController, NSTextViewDelegate {
             .compactMap { $0 }.joined(separator: "\n\n")
         let label = NSTextField(wrappingLabelWithString: text)
         label.isSelectable = true
-        label.preferredMaxLayoutWidth = 380
         label.setAccessibilityIdentifier("note.info.text")
-        let box = NSView()
-        label.translatesAutoresizingMaskIntoConstraints = false
-        box.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.topAnchor.constraint(equalTo: box.topAnchor, constant: 12),
-            label.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -12),
-            label.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 12),
-            label.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -12),
-            label.widthAnchor.constraint(lessThanOrEqualToConstant: 380),
-        ])
-        let content = NSViewController()
-        content.view = box
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentViewController = content
-        popover.show(relativeTo: moreButton.bounds, of: moreButton, preferredEdge: .minY)
+        InfoPopover.show(label, for: workspace, id: "note.info", relativeTo: moreButton)
         DebugBridge.log("note info shown path=\(path.debugDescription) text=\(text.debugDescription)")
     }
 

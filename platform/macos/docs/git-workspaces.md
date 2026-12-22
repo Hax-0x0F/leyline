@@ -94,10 +94,11 @@ The one call outside that queue is the fetch of the fetch by itself.
 - **The sync details window** (Sync › Sync Details) shows the program,
   the remote with its URL without credentials, the bound key's fingerprint
   and file, the person's description of who reads the remote, the author,
-  the branch and its upstream, the changed files (files that are not
+  the branch and its upstream, the latest commit, the changed files (files that are not
   Leyline's are marked), and the commits not pushed and not pulled, the
   latter as of the last fetch. **Check for Changes**, **Get Changes**,
-  **Add to History…** and **Send…** are at its foot and in the Sync menu. Every command opens the
+  **Add to History…** and **Send…** are at its foot and in the Sync menu. **More › Info** of a
+  note or object opens it with **Sync Details**. Every command opens the
   window, so its questions have one place.
 - **What runs by itself:** the commit of each save and the fetch by itself,
   above. The status, which is local and changes nothing, is read when the

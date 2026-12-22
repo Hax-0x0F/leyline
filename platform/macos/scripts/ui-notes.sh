@@ -18,7 +18,8 @@
 #   9. closing the window with unsaved changes asks; Cancel keeps the app
 #      running, and Don't Save quits;
 #  12. (run last) while changes wait to be combined, the note says so in
-#      English and Polish with Combine…, which opens the merge sheet;
+#      English and Polish with Combine…, which opens the merge sheet, and More
+#      › Info has Sync Details, which shows the latest commit;
 #  11. (run before 9) Markdown styled as it is typed: a note with headings, a
 #      checklist and links opens unchanged (not dirty) in English and Polish,
 #      in light and dark mode, snapshots are taken, and a save writes exactly
@@ -421,6 +422,13 @@ for lang in en pl; do
     "$here/.build/ui/notes-test/banner.txt" || fail "the note has no banner ($lang)"
   "$ui" ssh-resize 900 640 >/dev/null
   "$ui" snapshot --window "notes-banner-$lang" | tail -n 1
+  "$ui" note-info >/dev/null
+  "$ui" snapshot "notes-info-$lang" | tail -n 3
+  n=$(lines)
+  "$ui" ax press note.info.sync >/dev/null
+  wait_log "$n" "git window shown"
+  wait_log "$n" "git status "
+  "$ui" snapshot "notes-sync-details-$lang" | tail -n 3
   n=$(lines)
   "$ui" ax press note.warning.combine >/dev/null
   wait_log "$n" "git merge preview"

@@ -17,7 +17,7 @@ Entering and leaving the form works as for notes
   unless nothing can be edited ([ADR 0033](../../../docs/adr/0033-main-window-layout-and-look.md),
   sections 1 and 6). **More › Info** has the file's path (`File:
   spaces/lab/space.yml`, cut in the middle when it is long), the workspace's
-  kind and who gets a change, in a popover. While changes wait to be combined, a line under the
+  kind and who gets a change, in a popover with **Sync Details**. While changes wait to be combined, a line under the
   bar says that nothing is saved until then, with **Combine…** for the
   [merge sheet](git-workspaces.md); a rebase, cherry-pick or revert started
   elsewhere is finished with git. In a `.leyline`

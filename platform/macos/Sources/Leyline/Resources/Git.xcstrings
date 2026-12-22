@@ -3157,6 +3157,22 @@
         }
       }
     },
+    "Latest commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latest commit"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostatni commit"
+          }
+        }
+      }
+    },
     "Leyline cannot use the remote’s address %@. It reaches SSH remotes, written as ssh://user@host/path or user@host:path, and HTTPS remotes, written as https://host/path: a user name of letters, digits, dots, hyphens and underscores, no password, and no brackets in the form with a colon.": {
       "localizations": {
         "en": {

@@ -151,7 +151,8 @@ markers hidden away from the cursor and a table drawn as a grid.
   Provider folders, are in the core's README.
 - **Changes waiting to be combined:** the note says that notes are not saved
   until then, with **Combine…**, which opens the merge sheet
-  ([git workspaces](git-workspaces.md)).
+  ([git workspaces](git-workspaces.md)). **More › Info** has **Sync Details**
+  in a workspace that syncs.
 - **Conflict copies:** a note with a sync tool's conflict copy (Syncthing,
   Dropbox) has a warning under its bar that names the copy. The copy is not
   listed as a note; the check report lists it. Nothing is merged or deleted.

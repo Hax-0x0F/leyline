@@ -39,7 +39,7 @@ import Testing
             "%@ has the attribute %@ in .gitattributes, which would choose between two changes without you. Leyline did not get the changes. Change the attribute with another tool.",
         ]),
         ("what the person approves before a send, and the sync details: ADR 0033 keeps the facts", [
-            "Remote", "Branch", "%@ on the remote", "Branch %@, with %@ on %@",
+            "Remote", "Branch", "Latest commit", "%@ on the remote", "Branch %@, with %@ on %@",
             "Everyone who can read this repository on this host, now or later, may get these changes. Leyline cannot see who that is.",
             "This workspace never sent to %@ from this computer. Check the host: everyone who can read the repository there may get these changes.",
         ]),

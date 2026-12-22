@@ -352,24 +352,8 @@ final class ObjectTabController: NSViewController {
             .compactMap { $0 }.joined(separator: "\n\n")
         let label = NSTextField(wrappingLabelWithString: text)
         label.isSelectable = true
-        label.preferredMaxLayoutWidth = 380
         label.setAccessibilityIdentifier("object.info.text")
-        let content = NSViewController()
-        let box = NSView()
-        label.translatesAutoresizingMaskIntoConstraints = false
-        box.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.topAnchor.constraint(equalTo: box.topAnchor, constant: 12),
-            label.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -12),
-            label.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 12),
-            label.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -12),
-            label.widthAnchor.constraint(lessThanOrEqualToConstant: 380),
-        ])
-        content.view = box
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentViewController = content
-        popover.show(relativeTo: moreButton.bounds, of: moreButton, preferredEdge: .minY)
+        InfoPopover.show(label, for: workspace, id: "object.info", relativeTo: moreButton)
         DebugBridge.log("object info shown path=\(path.debugDescription)")
     }
 
@@ -1100,5 +1084,61 @@ enum CombineButton {
         button.action = action
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
         button.setAccessibilityIdentifier(id)
+    }
+}
+
+/// The popover of More › Info: its text and, for a workspace that syncs, a
+/// button to the sync details, where the latest commit, branch and server
+/// address are (HIG, Popovers: a small amount of information).
+@MainActor
+final class InfoPopover: NSObject {
+    private let popover = NSPopover()
+    private let workspace: LoadedWorkspace
+    private static var current: InfoPopover?
+
+    private init(_ workspace: LoadedWorkspace) { self.workspace = workspace }
+
+    static func show(_ label: NSTextField, for workspace: LoadedWorkspace, id: String, relativeTo anchor: NSView) {
+        let info = InfoPopover(workspace)
+        let width: CGFloat = 320
+        label.preferredMaxLayoutWidth = width
+        let box = NSView()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(label)
+        var constraints = [
+            label.topAnchor.constraint(equalTo: box.topAnchor, constant: 12),
+            label.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 12),
+            label.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -12),
+            // A fixed width: the wrapped text's height follows from it, so
+            // the popover cuts no line.
+            label.widthAnchor.constraint(equalToConstant: width),
+        ]
+        var last: NSView = label
+        if GitWorkspaceModel.isGitWorkspace(workspace) {
+            let details = NSButton(title: LG("Sync Details"), target: info, action: #selector(showDetails(_:)))
+            details.bezelStyle = .push
+            details.setAccessibilityIdentifier(id + ".sync")
+            details.translatesAutoresizingMaskIntoConstraints = false
+            box.addSubview(details)
+            constraints += [
+                details.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 10),
+                details.leadingAnchor.constraint(equalTo: label.leadingAnchor),
+                details.trailingAnchor.constraint(lessThanOrEqualTo: label.trailingAnchor),
+            ]
+            last = details
+        }
+        constraints.append(last.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -12))
+        NSLayoutConstraint.activate(constraints)
+        let content = NSViewController()
+        content.view = box
+        info.popover.behavior = .transient
+        info.popover.contentViewController = content
+        info.popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        current = info
+    }
+
+    @objc private func showDetails(_ sender: Any?) {
+        popover.close()
+        GitWindows.shared.show(workspace)
     }
 }

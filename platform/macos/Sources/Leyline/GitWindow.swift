@@ -168,6 +168,12 @@ struct GitWindowView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(LGf("Branch %@, with %@ on %@", D(status.branch), D(status.remoteBranch), D(status.remote)))
                 .accessibilityIdentifier("git.branch")
+            if let head = status.head {
+                LabeledContent(LG("Latest commit")) {
+                    Text(D(head)).font(.body.monospaced()).textSelection(.enabled)
+                }
+                .accessibilityIdentifier("git.head")
+            }
             if status.merging {
                 HStack {
                     Label(LG("Changes are waiting to be combined. Leyline saves nothing else in this workspace until you finish or stop."),

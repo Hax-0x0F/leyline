@@ -214,10 +214,10 @@ after a failure, and prints `PASS: SSH logins say why they cannot work`.
 
 **Leyline › Settings…** (⌘,) opens the standard settings window with two
 panes, **Vaults** and **Logins**, in a toolbar that marks the active pane. The
-window is titled for its pane, the last pane comes back, and minimise and
-zoom are off (HIG, *Settings*, local copy release 2026-09-27: "title the
-window for its pane, or *App Name Settings* with one pane; restore the last
-pane"). ADR 0004 already puts the automatic lock in "a vaults pane", so
+window is titled for its pane, the last pane comes back, minimise and zoom
+are off, and it is as high as the pane's content, up to the screen, where
+the pane scrolls (HIG, *Settings*, local copy release 2026-09-27: "panes fit
+their content"). ADR 0004 already puts the automatic lock in "a vaults pane", so
 personal logins have a pane of their own instead of another section of a
 long form; ADR 0020 says nothing about settings. Each pane is SwiftUI in an
 AppKit window (`NSTabViewController` with the toolbar style), and every

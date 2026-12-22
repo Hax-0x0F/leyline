@@ -548,7 +548,7 @@ struct SettingsView: View {
             quickSection
         }
         .formStyle(.grouped)
-        .frame(minWidth: 560, idealWidth: 620, maxWidth: .infinity, minHeight: 420, idealHeight: 640, maxHeight: .infinity)
+        .settingsPaneFrame()
         .sheet(item: $model.editing) { _ in
             VaultEditorView(model: model)
         }
@@ -1003,7 +1003,28 @@ struct FilesPaneView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(minWidth: 560, idealWidth: 620, maxWidth: .infinity, minHeight: 240, idealHeight: 640, maxHeight: .infinity)
+        .settingsPaneFrame()
+    }
+}
+
+extension View {
+    /// The frame of a settings pane: the window's width, and whatever height
+    /// the window has (`SettingsWindowSize`).
+    func settingsPaneFrame() -> some View {
+        frame(minWidth: 560, idealWidth: 620, maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// How high the settings window is: as high as the shown pane's content
+/// (HIG, Settings: panes fit their content).
+enum SettingsWindowSize {
+    /// `frame` of the window resized for `content` points, with `chrome`
+    /// points of title bar and toolbar above them. The top edge stays where
+    /// it is. The window is never higher than `screen`, where the pane
+    /// scrolls, and never reaches below it.
+    static func frame(_ frame: NSRect, content: CGFloat, chrome: CGFloat, screen: NSRect) -> NSRect {
+        let height = min((content + chrome).rounded(.up), screen.height)
+        return NSRect(x: frame.minX, y: max(frame.maxY - height, screen.minY), width: frame.width, height: height)
     }
 }
 
@@ -1013,6 +1034,7 @@ struct FilesPaneView: View {
 @MainActor
 final class SettingsTabs: NSTabViewController {
     static let paneKey = "LeylineSettingsPane"
+    var paneChanged: () -> Void = {}
 
     override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
         super.tabView(tabView, didSelect: tabViewItem)
@@ -1020,7 +1042,15 @@ final class SettingsTabs: NSTabViewController {
             LocalDefaults.store.set(id, forKey: Self.paneKey)
             view.window?.title = tabViewItem?.label ?? ""
         }
+        paneChanged()
     }
+}
+
+/// Where a pane says how high its content is; the window is made after the
+/// panes.
+@MainActor
+private final class PaneHeights {
+    var changed: (SettingsPane, CGFloat) -> Void = { _, _ in }
 }
 
 /// The standard settings window (App menu, ⌘,), with six panes: Vaults
@@ -1034,6 +1064,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     static let shared = SettingsWindowController()
     let model = SettingsModel()
     private let tabs = SettingsTabs()
+    /// The height of each pane's content, as last laid out.
+    private var contentHeights: [SettingsPane: CGFloat] = [:]
+    private let heights = PaneHeights()
 
     private init() {
         tabs.tabStyle = .toolbar
@@ -1046,7 +1079,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             (.git, LG("Git"), "arrow.triangle.branch", AnyView(GitSettingsPane())),
         ]
         for (pane, label, symbol, view) in panes {
-            let host = NSHostingController(rootView: view)
+            // The pane's Form is a scroll view; its content's height is the
+            // pane's.
+            let host = NSHostingController(rootView: view.onScrollGeometryChange(for: CGFloat.self, of: \.contentSize.height) { [heights] _, height in
+                heights.changed(pane, height)
+            })
+            host.sizingOptions = [.minSize]
             host.title = label
             let item = NSTabViewItem(viewController: host)
             item.identifier = pane.rawValue
@@ -1064,6 +1102,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         super.init(window: window)
         window.delegate = self
+        heights.changed = { [weak self] pane, height in
+            self?.contentHeights[pane] = height
+            // After this layout pass, which must not resize its own window.
+            DispatchQueue.main.async { self?.fit() }
+        }
+        tabs.paneChanged = { [weak self] in self?.fit() }
         let last = LocalDefaults.store.string(forKey: SettingsTabs.paneKey).flatMap(SettingsPane.init) ?? .vaults
         select(last)
     }
@@ -1084,6 +1128,17 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             tabs.selectedTabViewItemIndex = index
             window?.title = tabs.tabViewItems[index].label
         }
+    }
+
+    /// Gives the window the size of the shown pane's content.
+    private func fit() {
+        guard let window, let content = contentHeights[pane], content > 0,
+              let screen = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+        let chrome = window.frame.height - window.contentLayoutRect.height
+        let frame = SettingsWindowSize.frame(window.frame, content: content, chrome: chrome, screen: screen)
+        guard abs(frame.height - window.frame.height) >= 1 else { return }
+        window.setFrame(frame, display: true,
+                        animate: window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
     func show(current: LoadedWorkspace?, pane: SettingsPane? = nil) {

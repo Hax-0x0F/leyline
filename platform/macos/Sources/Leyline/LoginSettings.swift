@@ -362,7 +362,7 @@ struct LoginsPaneView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(minWidth: 560, idealWidth: 620, maxWidth: .infinity, minHeight: 420, idealHeight: 640, maxHeight: .infinity)
+        .settingsPaneFrame()
         .sheet(item: $model.slotEditing) { _ in SlotEditorView(model: model) }
         .confirmationDialog(removeTitle, isPresented: removingShown, titleVisibility: .visible) {
             Button(LT("Remove"), role: .destructive) {

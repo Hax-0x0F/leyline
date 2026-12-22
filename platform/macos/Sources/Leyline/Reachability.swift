@@ -262,7 +262,7 @@ struct ReachabilityPaneView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(minWidth: 560, idealWidth: 620, maxWidth: .infinity, minHeight: 240, idealHeight: 640, maxHeight: .infinity)
+        .settingsPaneFrame()
     }
 }
 

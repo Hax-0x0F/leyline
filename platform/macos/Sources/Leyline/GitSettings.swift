@@ -67,7 +67,7 @@ struct GitSettingsPane: View {
             }
         }
         .formStyle(.grouped)
-        .frame(minWidth: 560, idealWidth: 620, maxWidth: .infinity, minHeight: 360, idealHeight: 480, maxHeight: .infinity)
+        .settingsPaneFrame()
         .task { await model.check() }
         .accessibilityIdentifier("settings.git")
     }
